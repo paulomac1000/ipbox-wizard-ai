@@ -1,0 +1,735 @@
+"""Regression tests for capability-level evaluation evidence reporting."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate
+from scripts.evidence.aggregate import ScenarioInventory, build_report, validate_report
+from scripts.evidence.dimensions import (
+    Activation,
+    Compatibility,
+    Coverage,
+    EvidenceStatus,
+    Execution,
+    Provenance,
+)
+from scripts.evidence.identity import capture_identity, same_source
+from scripts.evidence.junitxml import JUnitError, parse_junit
+from scripts.evidence.producers import (
+    EvidenceError,
+    artifact_path,
+    begin_run,
+    finish_run,
+    load_identity_after,
+    load_receipts,
+)
+from scripts.evidence.registry import CAPABILITIES, validate_registry
+from scripts.evidence.suite_policy import SUITE_POLICIES, validate_suite_policies
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELS = ("m/one", "m/two")
+SCENARIOS = ("s1", "s2")
+RUN_ID = "20260101T000000Z-abcdef01"
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _junit(cases: list[tuple[str, str, str]]) -> str:
+    failures = sum(1 for _, _, outcome in cases if outcome == "failure")
+    errors = sum(1 for _, _, outcome in cases if outcome == "error")
+    skipped = sum(1 for _, _, outcome in cases if outcome == "skipped")
+    body: list[str] = []
+    for classname, name, outcome in cases:
+        inner = ""
+        if outcome == "failure":
+            inner = "<failure message='boom'/>"
+        elif outcome == "error":
+            inner = "<error message='boom'/>"
+        elif outcome == "skipped":
+            inner = "<skipped/>"
+        body.append(f"<testcase classname={classname!r} name={name!r}>{inner}</testcase>")
+    header = (
+        f"<testsuite tests='{len(cases)}' failures='{failures}' "
+        f"errors='{errors}' skipped='{skipped}'>"
+    )
+    return "<?xml version='1.0'?>" + header + "".join(body) + "</testsuite>"
+
+
+def _required_cases() -> list[tuple[str, str, str]]:
+    cases: dict[tuple[str, str], str] = {}
+    for capability in CAPABILITIES:
+        for test_id in capability.unit_tests:
+            module, name = test_id.split("::")
+            classname = module[:-3].replace("/", ".")
+            emitted = f"{name}[nan]" if name == "test_money_rejects_nonfinite" else name
+            cases[(classname, emitted)] = "passed"
+    return [(classname, name, outcome) for (classname, name), outcome in cases.items()]
+
+
+def _playback_cases(scenarios: tuple[str, ...]) -> list[tuple[str, str, str]]:
+    return [
+        ("tests.llm.test_scenarios", f"test_ipbox_scenario[{scenario}]", "passed")
+        for scenario in scenarios
+    ]
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    _write(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def _receipt(
+    run_dir: Path,
+    name: str,
+    artifacts: tuple[str, ...],
+    *,
+    run_id: str = RUN_ID,
+    exit_code: int = 0,
+) -> None:
+    rows = []
+    for relative in artifacts:
+        path = run_dir / relative
+        if path.is_file():
+            rows.append(
+                {
+                    "path": relative,
+                    "present": True,
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "bytes": path.stat().st_size,
+                }
+            )
+        else:
+            rows.append({"path": relative, "present": False})
+    payload = {
+        "schema_version": PRODUCER_RECEIPT_VERSION,
+        "run_id": run_id,
+        "name": name,
+        "argv": ["stub"],
+        "exit_code": exit_code,
+        "started_at": "2026-01-01T00:00:00Z",
+        "finished_at": "2026-01-01T00:00:10Z",
+        "stdout_sha256": "0" * 64,
+        "stdout_bytes": 0,
+        "stderr_sha256": "0" * 64,
+        "stderr_bytes": 0,
+        "artifacts": rows,
+    }
+    _write_json(run_dir / "receipts" / f"{name}.json", payload)
+
+
+def _benchmark_summary() -> dict:
+    return {
+        "scenario_count": len(SCENARIOS),
+        "cassette_root": "/synthetic",
+        "models": [
+            {
+                "model": model,
+                "recorded": len(SCENARIOS),
+                "missing": [],
+                "orphan_files": [],
+                "orphan_manifest_entries": [],
+                "integrity_errors": [],
+                "actual_cost_usd": 0.5 if index == 0 else 0.25,
+                "complete_and_valid": True,
+            }
+            for index, model in enumerate(MODELS)
+        ],
+        "all_complete_and_valid": True,
+    }
+
+
+def build_valid_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    monkeypatch.setattr(aggregate, "BENCHMARK_MODELS", MODELS)
+    monkeypatch.setattr(
+        aggregate,
+        "scenario_inventory",
+        lambda *args, **kwargs: ScenarioInventory(SCENARIOS),
+    )
+    root = tmp_path / "source"
+    root.mkdir()
+    _write(root / "README.md", "synthetic source\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+
+    _write(run_dir / "unit.junit.xml", _junit(_required_cases()))
+    _write(run_dir / "free-suite.junit.xml", _junit(_required_cases()))
+    _write_json(run_dir / "benchmark-summary.json", _benchmark_summary())
+
+    entries = []
+    for index, model in enumerate(MODELS):
+        junit_name = f"playback-{index}.junit.xml"
+        _write(run_dir / junit_name, _junit(_playback_cases(SCENARIOS)))
+        entries.append({"model": model, "junit": junit_name})
+    _write_json(
+        run_dir / "playback-manifest.json",
+        {"schema_version": "playback-manifest/1", "run_id": RUN_ID, "entries": entries},
+    )
+
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",))
+    _receipt(run_dir, "cassette-policy", ())
+    _receipt(run_dir, "vcr-precommit", ())
+    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",))
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    finish_run(run_dir, root)
+    return run_dir, root
+
+
+def _capability(report: dict, capability_id: str) -> dict:
+    return next(row for row in report["capabilities"] if row["capability_id"] == capability_id)
+
+
+def _suite(report: dict, suite_id: str) -> dict:
+    return next(row for row in report["suites"] if row["suite_id"] == suite_id)
+
+
+# ---------------------------------------------------------------------------
+# Registry and suite policy
+# ---------------------------------------------------------------------------
+
+
+def test_registry_is_one_canonical_source_of_capability_ids() -> None:
+    validate_registry()
+    ids = [capability.capability_id for capability in CAPABILITIES]
+    assert len(ids) == len(set(ids)) == 23
+    assert "tax.engine.nexus" in ids
+    assert "llm.decision_protocol.replay" in ids
+    assert "llm.reliability.drift" in ids
+
+
+def test_registry_binds_capabilities_to_real_test_functions() -> None:
+    for capability in CAPABILITIES:
+        for test_id in capability.unit_tests:
+            module, name = test_id.split("::")
+            source = (ROOT / module).read_text(encoding="utf-8")
+            assert f"def {name}(" in source, test_id
+
+
+def test_registry_never_lets_an_unimplemented_capability_declare_evidence() -> None:
+    from dataclasses import replace
+
+    pending = next(capability for capability in CAPABILITIES if capability.not_implemented)
+    with pytest.raises(ValueError, match="cannot declare required evidence"):
+        replace(pending, unit_tests=("tests/unit/test_calculator_core.py::test_x",))
+    with pytest.raises(ValueError, match="needs an owner"):
+        replace(pending, future_owner_issue=None)
+
+
+def test_suite_policy_keeps_only_active_suites_as_required_gates() -> None:
+    validate_suite_policies()
+    for policy in SUITE_POLICIES:
+        if policy.activation is Activation.ACTIVE:
+            assert policy.required is True
+        else:
+            assert policy.required is False
+            assert policy.owner_issue is not None
+            assert policy.reason.strip()
+
+
+# ---------------------------------------------------------------------------
+# Positive control
+# ---------------------------------------------------------------------------
+
+
+def test_valid_run_is_complete_and_release_admissible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    assert report["schema_version"] == SCHEMA_VERSION
+    assert report["evidence_status"] == EvidenceStatus.COMPLETE.value
+    assert report["release_admissible"] is True
+    assert report["matrix"]["complete"] is True
+    assert report["matrix"]["observed_executions"] == len(MODELS) * len(SCENARIOS)
+    assert report["run"]["source_stable_during_run"] is True
+    assert _capability(report, "tax.engine.nexus")["coverage"] == Coverage.DIRECT.value
+    assert _capability(report, "tax.engine.nexus")["execution"] == Execution.PASS.value
+    assert _capability(report, "llm.decision_protocol.replay")["execution"] == Execution.PASS.value
+    assert report["cost"]["scope"] == "accepted_cassettes_only"
+    assert report["cost"]["amount_usd"] == 0.75
+    assert report["cost"]["ledger_owner_issue"] == 13
+
+
+# ---------------------------------------------------------------------------
+# Evidence integrity
+# ---------------------------------------------------------------------------
+
+
+def test_missing_producer_receipt_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    (run_dir / "receipts" / "unit-tests.json").unlink()
+    with pytest.raises(EvidenceError, match="missing producer receipt"):
+        build_report(run_dir, root)
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["", "not xml", "<testsuite></testsuite>", "<other/>"],
+)
+def test_empty_or_malformed_report_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _write(run_dir / "unit.junit.xml", content)
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    with pytest.raises(EvidenceError):
+        build_report(run_dir, root)
+
+
+def test_junit_parser_maps_failure_error_and_skipped_tags(tmp_path: Path) -> None:
+    path = tmp_path / "outcomes.xml"
+    _write(
+        path,
+        _junit(
+            [
+                ("tests.unit.test_x", "test_pass", "passed"),
+                ("tests.unit.test_x", "test_fail", "failure"),
+                ("tests.unit.test_x", "test_error", "error"),
+                ("tests.unit.test_x", "test_skip", "skipped"),
+            ]
+        ),
+    )
+    report = parse_junit(path)
+    assert report.by_id["tests/unit/test_x.py::test_pass"].outcome == "passed"
+    assert report.by_id["tests/unit/test_x.py::test_fail"].outcome == "failed"
+    assert report.by_id["tests/unit/test_x.py::test_error"].outcome == "error"
+    assert report.by_id["tests/unit/test_x.py::test_skip"].outcome == "skipped"
+    assert report.failed == 2
+    assert report.skipped == 1
+
+
+def test_duplicate_test_ids_are_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "dup.xml"
+    _write(
+        path,
+        _junit(
+            [
+                ("tests.unit.test_x", "test_a", "passed"),
+                ("tests.unit.test_x", "test_a", "passed"),
+            ]
+        ),
+    )
+    with pytest.raises(JUnitError, match="duplicate test id"):
+        parse_junit(path)
+
+
+def test_artifact_hash_tampering_invalidates_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    (run_dir / "unit.junit.xml").write_text(
+        (run_dir / "unit.junit.xml").read_text(encoding="utf-8") + "\n",
+        encoding="utf-8",
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert report["release_admissible"] is False
+    assert any("sha256 mismatch" in problem for problem in report["blocking_problems"])
+
+
+def test_receipt_from_another_run_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), run_id="20260101T000000Z-00000000")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("belongs to run" in problem for problem in report["blocking_problems"])
+
+
+def test_source_change_during_run_invalidates_clean_execution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    after = load_identity_after(run_dir)
+    payload = after.to_dict()
+    payload["source_digest"] = "0" * 64
+    _write_json(run_dir / "identity-after.json", payload)
+    report = build_report(run_dir, root)
+    assert report["run"]["source_stable_during_run"] is False
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert _capability(report, "tax.engine.nexus")["provenance"] == Provenance.INVALID.value
+
+
+def test_dirty_run_is_labelled_and_not_release_admissible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    for name in ("run.json", "identity-after.json"):
+        path = run_dir / name
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        identity = payload.get("identity", payload)
+        identity["dirty"] = True
+        _write_json(path, payload)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.COMPLETE.value
+    assert report["release_admissible"] is False
+
+
+def test_stale_commit_is_not_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    for name in ("run.json", "identity-after.json"):
+        path = run_dir / name
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        identity = payload.get("identity", payload)
+        identity["commit_sha"] = "b" * 40
+        _write_json(path, payload)
+    report = build_report(run_dir, root)
+    assert report["run"]["evaluated_against_current_tree"] == Compatibility.STALE.value
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert report["release_admissible"] is False
+
+
+def test_artifact_reference_cannot_escape_the_run_directory(tmp_path: Path) -> None:
+    with pytest.raises(EvidenceError, match="escapes the run directory"):
+        artifact_path(tmp_path, "../outside.json")
+    with pytest.raises(EvidenceError, match="escapes the run directory"):
+        artifact_path(tmp_path, "/etc/passwd")
+
+
+# ---------------------------------------------------------------------------
+# Completeness
+# ---------------------------------------------------------------------------
+
+
+def test_missing_required_unit_test_blocks_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        case for case in _required_cases() if case[1] != "test_nexus_classification_and_aggregation"
+    ]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    report = build_report(run_dir, root)
+    nexus = _capability(report, "tax.engine.nexus")
+    assert nexus["execution"] == Execution.NOT_RUN.value
+    assert nexus["coverage"] == Coverage.PARTIAL.value
+    assert nexus["reason"] is not None
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert report["release_admissible"] is False
+
+
+def test_skipped_required_test_is_not_passed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        (
+            classname,
+            name,
+            "skipped" if name == "test_nexus_classification_and_aggregation" else outcome,
+        )
+        for classname, name, outcome in _required_cases()
+    ]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    report = build_report(run_dir, root)
+    nexus = _capability(report, "tax.engine.nexus")
+    assert nexus["execution"] == Execution.SKIPPED.value
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+
+
+def test_failed_required_test_fails_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        (
+            classname,
+            name,
+            "failure" if name == "test_nexus_classification_and_aggregation" else outcome,
+        )
+        for classname, name, outcome in _required_cases()
+    ]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    report = build_report(run_dir, root)
+    assert _capability(report, "tax.engine.nexus")["execution"] == Execution.FAIL.value
+    assert report["evidence_status"] == EvidenceStatus.FAIL.value
+
+
+def test_collection_error_blocks_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [*_required_cases(), ("", "tests/unit/test_broken.py", "error")]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert any("collection error" in problem for problem in report["blocking_problems"])
+
+
+def test_missing_playback_model_blocks_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["entries"] = manifest["entries"][:1]
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert MODELS[1] in report["matrix"]["missing_models"]
+    assert _capability(report, "llm.decision_protocol.replay")["execution"] != Execution.PASS.value
+
+
+def test_missing_playback_scenario_blocks_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _write(run_dir / "playback-0.junit.xml", _junit(_playback_cases((SCENARIOS[0],))))
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert report["matrix"]["missing_tests"]
+
+
+def test_duplicate_playback_result_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    duplicate = _playback_cases((SCENARIOS[0],)) * 2
+    _write(run_dir / "playback-0.junit.xml", _junit(duplicate))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_skipped_playback_test_blocks_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        (classname, name, "skipped" if scenario == SCENARIOS[0] else outcome)
+        for (classname, name, outcome), scenario in zip(
+            _playback_cases(SCENARIOS), SCENARIOS, strict=True
+        )
+    ]
+    _write(run_dir / "playback-0.junit.xml", _junit(cases))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+
+
+def test_nonzero_exit_with_green_report_fails_and_is_not_masked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), exit_code=1)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.FAIL.value
+    assert any("non-passing" in problem for problem in report["blocking_problems"])
+
+
+def test_contradictory_benchmark_summary_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    summary = _benchmark_summary()
+    summary["all_complete_and_valid"] = False
+    summary["models"][0]["complete_and_valid"] = False
+    _write_json(run_dir / "benchmark-summary.json", summary)
+    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+# ---------------------------------------------------------------------------
+# Semantic evidence and activation policy
+# ---------------------------------------------------------------------------
+
+
+def test_replay_is_never_promoted_to_live_and_unit_is_never_end_to_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    replay = _capability(report, "llm.decision_protocol.replay")
+    assert "REPLAY" in replay["evidence_kinds"]
+    assert "LIVE" not in replay["evidence_kinds"]
+    assert report["run"]["execution_mode"] == "mixed_offline"
+    extraction = _capability(report, "document.extraction")
+    assert extraction["coverage"] == Coverage.NONE.value
+    assert extraction["execution"] == Execution.NOT_RUN.value
+    assert extraction["future_owner_issue"] == 16
+
+
+def test_independent_oracle_is_explicitly_unproven(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    oracle = _capability(report, "tax.reference.independent_oracle")
+    assert oracle["coverage"] == Coverage.NONE.value
+    assert oracle["provenance"] == Provenance.UNKNOWN.value
+    assert oracle["future_owner_issue"] == 15
+    assert any("not implemented" in gate for gate in report["unresolved_gates"])
+
+
+def test_inactive_suite_is_never_reported_as_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    for suite_id in ("security.adversarial", "document.extraction", "agent.workflow"):
+        row = _suite(report, suite_id)
+        assert row["activation"] in {
+            Activation.NOT_ACTIVE.value,
+            Activation.PENDING_APPROVAL.value,
+        }
+        assert row["complete"] is False
+        assert row["observed_executions"] == 0
+        assert all(milestone["state"] != "ACHIEVED" for milestone in row["milestones"])
+
+
+def test_activated_complete_suite_is_the_only_achieved_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    for suite_id in ("deterministic.unit", "llm.replay.decision_protocol"):
+        row = _suite(report, suite_id)
+        assert row["activation"] == Activation.ACTIVE.value
+        assert row["complete"] is True
+        states = {milestone["milestone"]: milestone["state"] for milestone in row["milestones"]}
+        assert states["REGRESSION_BASELINE_ACCEPTED"] == "ACHIEVED"
+        assert states["RELIABILITY_EVALUATED"] == "PENDING_APPROVAL"
+
+
+def test_mock_evidence_cannot_satisfy_a_declared_capability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    report["capabilities"][0]["evidence_kinds"] = ["MOCK"]
+    with pytest.raises(EvidenceError, match="MOCK evidence"):
+        validate_report(report)
+
+
+# ---------------------------------------------------------------------------
+# Security and robustness
+# ---------------------------------------------------------------------------
+
+
+def test_report_never_contains_the_provider_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    secret = "sk-or-v1-this-must-not-leak"
+    monkeypatch.setenv("OPENROUTER_API_KEY", secret)
+    report = build_report(run_dir, root)
+    assert secret not in json.dumps(report, ensure_ascii=False)
+
+
+def test_validator_rejects_a_report_leaking_the_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    secret = "sk-or-v1-this-must-not-leak"
+    monkeypatch.setenv("OPENROUTER_API_KEY", secret)
+    report = build_report(run_dir, root)
+    report["capabilities"][0]["title"] = secret
+    with pytest.raises(EvidenceError, match="leaks"):
+        validate_report(report)
+
+
+def test_verifiers_never_execute_live_calls_or_rewrite_cassettes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    cassettes = sorted((ROOT / "tests/llm/vcr/cassettes").glob("*/*.yaml"))
+    before = {path: (path.stat().st_size, path.stat().st_mtime_ns) for path in cassettes}
+    report = build_report(run_dir, root)
+    after = {path: (path.stat().st_size, path.stat().st_mtime_ns) for path in cassettes}
+    assert before == after
+    assert report["run"]["execution_mode"] in {"mixed_offline", "offline_replay"}
+    assert all(artifact["path"] for artifact in report["artifacts"])
+
+
+# ---------------------------------------------------------------------------
+# Identity
+# ---------------------------------------------------------------------------
+
+
+def test_source_digest_includes_untracked_files(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    before = capture_identity(root)
+    assert before.dirty is False
+    _write(root / "untracked.txt", "new\n")
+    after = capture_identity(root)
+    assert after.dirty is True
+    assert after.source_digest != before.source_digest
+    assert after.source_file_count == before.source_file_count + 1
+
+
+def test_same_source_rejects_a_dirty_mismatch(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    clean = capture_identity(root)
+    dirty = type(clean)(**{**clean.to_dict(), "dirty": True})
+    assert same_source(clean, dirty) is False
+
+
+def test_receipts_and_artifacts_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, _root = build_valid_run(tmp_path, monkeypatch)
+    receipts = load_receipts(run_dir)
+    assert set(receipts) == {
+        "unit-tests",
+        "free-suite",
+        "cassette-policy",
+        "vcr-precommit",
+        "benchmark-report",
+        "playback-all",
+    }
+
+
+def test_makefile_keeps_the_canonical_gate_and_adds_evidence() -> None:
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "full: test verify" in makefile
+    assert "evidence" in makefile.splitlines()[0]
+    assert "python -m scripts.evidence generate" in makefile
+    assert "python -m scripts.evidence begin" in makefile
+
+
+def test_cli_inventory_lists_the_registry() -> None:
+    result = subprocess.run(
+        ["python", "-m", "scripts.evidence", "inventory"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "tax.engine.nexus" in result.stdout
+    assert "llm.reliability.drift" in result.stdout
+    assert os.environ.get("OPENROUTER_API_KEY", "absent") not in result.stdout
