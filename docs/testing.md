@@ -247,3 +247,35 @@ make full
 ```
 
 Po wypchnięciu zmian poczekaj na CI Python 3.11–3.13. Job 3.13 musi wykonać raport i pełny playback offline. Przed merge wszystkie wymagane joby muszą być zielone na dokładnym SHA, a aktualne uwagi reviewerów rozwiązane.
+
+## 11. Raport pokrycia możliwości i dowodów ewaluacji
+
+`make full` generuje po każdym przebiegu `reports/evidence-report.json` oraz
+`reports/evidence-report.md`. Kanoniczny kontrakt, znaczenie wymiarów i granice
+zaufania opisuje [`evidence-report.md`](evidence-report.md).
+
+Raport jest wiążący dla wydania tylko wtedy, gdy:
+
+- `evidence_status` wynosi `COMPLETE`;
+- `release_admissible` wynosi `true`;
+- `run.source_stable_during_run` wynosi `true`;
+- `matrix.complete` wynosi `true`, a `observed_executions` równa się
+  `expected_executions`;
+- `compatibility` wynosi `CURRENT`.
+
+Raport rozdziela pokrycie, wykonanie, wiarygodność, aktywację i zgodność.
+Historyczny playback jest oznaczony jako `REPLAY`, nigdy `LIVE`. Brak
+niezależnego orakla, ekstrakcji dokumentów, workflow agenta i oceny statystycznej
+jest jawnie raportowany jako `NOT_RUN`/`NONE` z właścicielem przyszłej integracji.
+
+W jednym wywołaniu `make` powstaje jeden katalog `reports/evidence/<run-id>/`.
+Artefakty z poprzedniego uruchomienia nie są akceptowane. `make evidence`
+uruchamiane bez `make test` i `make verify` kończy się błędem, ponieważ nie ma
+dowodów z tej samej rewizji.
+
+Negatywne regresje mechanizmu znajdują się w
+`tests/unit/test_capability_evidence.py`. Obejmują brakujący, pusty i uszkodzony
+raport, niezerowy exit code przy zielonym XML, zmianę artefaktu, obcy run id,
+zmianę źródeł w trakcie, brak modelu lub scenariusza, skipped, duplikat, błąd
+kolekcji, replay jako live, mock jako model, nieaktywną suite oraz wyciek
+sekretu.

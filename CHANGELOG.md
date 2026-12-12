@@ -2,6 +2,21 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.4 — 12 grudnia 2026
+
+### Raport pokrycia możliwości i dowodów ewaluacji
+
+- Dodano kanoniczny capability registry (`scripts/evidence/registry.py`) wiążący identyfikatory funkcjonalności z konkretnymi testami, scenariuszami, typem dowodu, ograniczeniami i właścicielem przyszłej integracji.
+- Dodano raport `reports/evidence-report.json` (`capability-evidence/1`) oraz podsumowanie `reports/evidence-report.md`, generowane przez `make full`.
+- Rozdzielono wymiary: applicability, coverage, execution, evidence kind, provenance, activation i compatibility. Stany niepotwierdzone wymagają jawnego uzasadnienia.
+- Raport wiąże dowody z run id, commit SHA, tree SHA, stanem dirty i digestem źródeł obejmującym także istotne pliki nieśledzone; zmiana źródeł w trakcie unieważnia dowód.
+- Kompletność jest wyliczana z kanonicznych oczekiwań (`BENCHMARK_MODELS` × scenariusze), a nie z obecnych plików. Duplikaty, skipy, błędy kolekcji, puste raporty i niezerowe exit code są odrzucane.
+- `verify_all_models.sh` zapisuje osobny JUnit per model oraz manifest playbacku; Deterministic CI publikuje te artefakty bez nowych uprawnień i bez sekretów.
+- Dodano politykę aktywacji suite z osobnymi milestone'ami `INFRASTRUCTURE_READY`, `CAPABILITY_EVALUATED`, `REGRESSION_BASELINE_ACCEPTED` i `RELIABILITY_EVALUATED`.
+- Przyszłe integracje (#11–#18) są jawnie oznaczone jako niewdrożone z właścicielem; raport nie tworzy pozornych producentów.
+- Historyczny replay pozostaje odróżniony od live evaluation, mock od wywołania modelu, a test jednostkowy od agentowego E2E.
+- Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
+
 ## 0.3 — 4 sierpnia 2026
 
 ### Instrukcje agentów, dokumentacja i bezpieczeństwo CI

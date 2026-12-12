@@ -1,0 +1,203 @@
+---
+description: Kanoniczny kontrakt capability registry, dowodów wykonania i raportu evidence dla ipbox-wizard-ai.
+doc_id: contract.capability-evidence
+type: contract
+status: active
+rigor: strict
+owners: [repository-maintainers]
+verification: Uruchom make full na czystej rewizji, sprawdź reports/evidence-report.json (schema capability-evidence/1, evidence_status COMPLETE, release_admissible true), następnie potwierdź, że raport nie zawiera sekretów, a negatywne przypadki z tests/unit/test_capability_evidence.py przechodzą.
+upstream: [AGENTS.md, Makefile, docs/testing.md, tests/llm/models.py]
+downstream: [README.md, docs/testing.md, CHANGELOG.md]
+review_triggers: [zmiana schematu raportu, zmiana capability registry, zmiana polityki aktywacji suite, zmiana bramki make full]
+---
+
+# Raport pokrycia możliwości i dowodów ewaluacji
+
+## Co to jest
+
+`scripts/evidence/` jest jednym kanonicznym mechanizmem, który odpowiada na cztery
+niezależne pytania:
+
+1. **jaka funkcjonalność** jest deklarowana jako pokryta (capability registry);
+2. **czy producer dowodu rzeczywiście wykonał testy** (JUnit + exit code);
+3. **czy dowód jest wiarygodny i związany z tą rewizją** (provenance, identity);
+4. **czy dana suite jest aktywną bramką** i który milestone jest osiągnięty.
+
+Mechanizm nie zastępuje bramek: rozszerza je o raport. `make full` pozostaje
+kanonicznym właścicielem lokalnej walidacji.
+
+## Uruchomienie
+
+```bash
+make full
+```
+
+`make full` wykonuje `test`, `verify` i `evidence`. W jednym wywołaniu `make`
+powstaje jeden izolowany katalog `reports/evidence/<run-id>/`, do którego każdy
+producer zapisuje artefakt i receipt. `make evidence` uruchamiane osobno nie ma
+artefaktów z tej samej rewizji i kończy się błędem — to celowe zachowanie
+fail-closed.
+
+Wynik:
+
+- `reports/evidence-report.json` — kontrakt maszynowy;
+- `reports/evidence-report.md` — zwięzłe podsumowanie dla człowieka.
+
+Samodzielne komendy diagnostyczne:
+
+```bash
+python -m scripts.evidence inventory
+python -m scripts.evidence inventory --json
+```
+
+## Format raportu
+
+`schema_version = "capability-evidence/1"`. Najważniejsze pola:
+
+| Pole | Znaczenie |
+|---|---|
+| `evidence_status` | `COMPLETE`, `INCOMPLETE`, `INVALID`, `BLOCKED`, `FAIL` |
+| `release_admissible` | czy raport może wejść do wydania |
+| `run.run_id` | identyfikator jednego wykonania |
+| `run.started_at`, `run.finished_at` | rzeczywisty zakres wykonania |
+| `run.identity` | commit SHA, tree SHA, dirty, digest źródeł, liczba plików |
+| `run.identity_after` | tożsamość po zakończeniu producentów |
+| `run.source_stable_during_run` | czy źródła nie zmieniły się w trakcie |
+| `run.execution_mode` | `local_unit`, `offline_replay`, `mixed_offline`, `UNKNOWN` |
+| `matrix` | oczekiwane i zaobserwowane wykonania playbacku |
+| `capabilities[]` | wymiary per capability z uzasadnieniem |
+| `suites[]` | aktywacja, kompletność i milestone'y |
+| `cost` | koszt zaakceptowanych kaset i jawne wyłączenia |
+| `claim_boundaries` | czego raport nie twierdzi |
+| `unresolved_gates` | bramki i integracje niewdrożone |
+| `blocking_problems` | konkretne problemy blokujące |
+| `artifacts[]` | ścieżka, producer, SHA-256 i rozmiar |
+
+## Wymiary
+
+Wymiary są rozdzielone, ponieważ jeden status nie może jednocześnie opisywać
+zastosowania, pokrycia, wykonania, wiarygodności, aktywacji i zgodności.
+
+| Wymiar | Wartości |
+|---|---|
+| applicability | `APPLICABLE`, `NOT_APPLICABLE`, `UNKNOWN` |
+| coverage | `DIRECT`, `PARTIAL`, `NONE`, `UNKNOWN` |
+| execution | `PASS`, `FAIL`, `SKIPPED`, `NOT_RUN`, `BLOCKED`, `UNKNOWN` |
+| evidence kind | `UNIT`, `CONTRACT`, `MOCK`, `REPLAY`, `LIVE` |
+| provenance | `VERIFIED`, `UNKNOWN`, `INVALID` |
+| activation | `ACTIVE`, `NOT_ACTIVE`, `PENDING_APPROVAL` |
+| compatibility | `CURRENT`, `STALE`, `UNKNOWN`, `INCOMPATIBLE` |
+
+Stan niepotwierdzony (`SKIPPED`, `NOT_RUN`, `BLOCKED`, `UNKNOWN`, `NONE`) oraz
+capability nieaktywne wymagają jawnego `reason`. `NOT_APPLICABLE` wymaga
+`applicability_reason`. Walidator raportu odrzuca raport bez uzasadnienia.
+
+## Znaczenie statusów raportu
+
+- `COMPLETE` — wszystkie aktywne, wymagane suite są kompletne i przeszły, źródła
+  były stabilne, brak problemów blokujących.
+- `INCOMPLETE` — brakuje wymaganego dowodu, testu, modelu lub rewizja jest
+  `STALE`/`INCOMPATIBLE`.
+- `INVALID` — artefakt został zmieniony, receipt należy do innego runu, źródła
+  zmieniły się w trakcie albo producer nie dostarczył dowodu.
+- `BLOCKED` — wymagana macierz jest niekompletna lub wystąpił błąd kolekcji.
+- `FAIL` — wymagany test lub producer zakończył się błędem.
+
+`COMPLETE` nie jest globalnym „PASS” ukrywającym problemy: raport zawsze wymienia
+`blocking_problems` i `unresolved_gates`. `release_admissible` dodatkowo wymaga
+`compatibility = CURRENT` i czystego drzewa.
+
+## Kompletność
+
+Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalogu:
+
+- modele: `BENCHMARK_MODELS` z `tests/llm/models.py`;
+- scenariusze: `meta.id` z `tests/llm/scenarios/*.yaml`;
+- oczekiwana macierz: `modele × scenariusze`;
+- każdy wymagany test musi być obecny, wykonany i zaliczony;
+- `skipped` nie jest `passed`;
+- duplikat testu, błąd kolekcji, pusty raport i zerowa liczba testów są
+  odrzucane;
+- exit code producenta jest nadrzędny wobec pozornie zielonego XML.
+
+368 plików kaset nie oznacza 368 wykonanych testów. Raport liczy wykonania
+playbacku, nie pliki.
+
+## Suite activation policy
+
+- `deterministic.unit` — `ACTIVE`, wymagana;
+- `llm.replay.decision_protocol` — `ACTIVE`, wymagana, macierz 8 × 46;
+- `security.adversarial` (#11), `llm.recording.publication` (#14),
+  `document.extraction` (#16), `agent.workflow` (#17) — `NOT_ACTIVE`;
+- `tax.mutation` (#15), `llm.reliability` (#18) — `PENDING_APPROVAL`.
+
+Suite nieaktywna nie jest zaliczona: raport pokazuje `complete=false` i zerowe
+wykonania. Aktywacja nowej suite wymagającej realnych nagrań wymaga osobnej
+zgody kosztowej i kompletnego, kwalifikowanego baseline.
+
+## Milestone'y
+
+Milestone'y są raportowane osobno, każdy z własnym dowodem:
+
+- `INFRASTRUCTURE_READY` — producenci dostarczyli poprawne artefakty;
+- `CAPABILITY_EVALUATED` — wszystkie zadeklarowane capability suite wykonane;
+- `REGRESSION_BASELINE_ACCEPTED` — kompletna macierz z zweryfikowanym provenance;
+- `RELIABILITY_EVALUATED` — właściciel #18; w tym raporcie `PENDING_APPROVAL`.
+
+## Granice zaufania
+
+Hash dowodzi, że artefakt jest tym, który wskazano, oraz że wiąże się z tym samym
+run id, commitem, drzewem i digestem źródeł. **Nie** jest podpisem zaufanego
+buildera ani kryptograficzną atestacją. Lokalnie wygenerowany raport nie jest
+niezależną atestacją CI.
+
+Raport nigdy nie twierdzi, że:
+
+- replay historyczny jest aktualną jakością modelu na żywo;
+- test jednostkowy jest agentowym E2E;
+- mock jest wywołaniem modelu;
+- wewnętrzny oracle Pythona jest niezależnym oraklem podatkowym;
+- suma kosztów zaakceptowanych kaset jest pełnym kosztem wszystkich prób;
+- replay przez API certyfikuje zewnętrzne platformy agentowe.
+
+## Właściciele przyszłych dowodów
+
+| Issue | Producer |
+|---|---|
+| #11 | Security boundary i adversarial intake |
+| #12 | Immutable request/response provenance |
+| #13 | HTTP admission i trwały attempt ledger |
+| #14 | Publication generations i promotion receipts |
+| #15 | Niezależne orakle domenowe i mutation results |
+| #16 | Document extraction corpus i grader |
+| #17 | Agent traces i workflow grader |
+| #18 | Live trials, statystyka i drift |
+
+Te capability są oznaczone `not_implemented=true`, `coverage=NONE`,
+`execution=NOT_RUN` i mają `future_owner_issue`. Nie są zastępowane pozornymi
+producentami.
+
+## Obsługa błędów
+
+- Brak lub pusty artefakt → błąd agregacji, brak raportu.
+- Zmieniony artefakt, obcy run id, zmiana źródeł → `INVALID` i blokada wydania.
+- Niezerowy exit code → `FAIL`, niezależnie od XML.
+- Kompletność poniżej oczekiwań → `INCOMPLETE` albo `BLOCKED`.
+- Raport nie zawiera sekretów; walidator odrzuca raport, w którym pojawi się
+  wartość `OPENROUTER_API_KEY`.
+- Ścieżki artefaktów nie mogą wyjść poza katalog runu.
+
+## Przykład
+
+Poniższy fragment jest **przykładowy** i nie pochodzi z rzeczywistego przebiegu:
+
+```json
+{
+  "schema_version": "capability-evidence/1",
+  "evidence_status": "COMPLETE",
+  "release_admissible": true,
+  "matrix": {"expected_executions": 368, "observed_executions": 368, "complete": true}
+}
+```
+
+Rzeczywisty raport znajduje się w `reports/evidence-report.json` po `make full`.
