@@ -1,0 +1,407 @@
+"""Canonical capability registry.
+
+The registry is the single source of truth for *what* each declared capability
+means, *which* concrete producer evidence must exist for it, and *who* owns the
+integration while it is still missing. It binds capabilities to exact test node
+ids and to the canonical scenario inventory; it never copies model or scenario
+lists and it never treats file existence as coverage.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from .dimensions import Applicability, EvidenceKind
+
+CAPABILITY_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
+
+DETERMINISTIC_UNIT_SUITE = "deterministic.unit"
+DECISION_REPLAY_SUITE = "llm.replay.decision_protocol"
+
+SUITE_IDS = frozenset({DETERMINISTIC_UNIT_SUITE, DECISION_REPLAY_SUITE})
+
+
+@dataclass(frozen=True, slots=True)
+class Capability:
+    """One functional capability and the evidence required to claim it."""
+
+    capability_id: str
+    title: str
+    invariant: str
+    suite_id: str
+    applicability: Applicability = Applicability.APPLICABLE
+    applicability_reason: str | None = None
+    unit_tests: tuple[str, ...] = ()
+    requires_full_matrix: bool = False
+    evidence_kinds: tuple[EvidenceKind, ...] = ()
+    limitations: tuple[str, ...] = ()
+    future_owner_issue: int | None = None
+    not_implemented: bool = False
+
+    def __post_init__(self) -> None:
+        if not CAPABILITY_ID_PATTERN.fullmatch(self.capability_id):
+            raise ValueError(f"invalid capability id {self.capability_id!r}")
+        for name in ("title", "invariant"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{self.capability_id}: {name} must be non-empty")
+        if self.suite_id not in SUITE_IDS:
+            raise ValueError(f"{self.capability_id}: unknown suite_id {self.suite_id!r}")
+        if self.applicability is Applicability.NOT_APPLICABLE and not self.applicability_reason:
+            raise ValueError(
+                f"{self.capability_id}: NOT_APPLICABLE requires an applicability reason"
+            )
+        if self.applicability is Applicability.APPLICABLE and self.applicability_reason:
+            raise ValueError(f"{self.capability_id}: applicability reason only allowed when N/A")
+        if self.not_implemented:
+            if self.future_owner_issue is None:
+                raise ValueError(f"{self.capability_id}: unimplemented capability needs an owner")
+            if self.unit_tests or self.requires_full_matrix:
+                raise ValueError(
+                    f"{self.capability_id}: unimplemented capability cannot declare "
+                    "required evidence"
+                )
+            if self.applicability is Applicability.NOT_APPLICABLE:
+                if self.evidence_kinds:
+                    raise ValueError(
+                        f"{self.capability_id}: N/A capability cannot declare evidence kinds"
+                    )
+            elif not self.evidence_kinds:
+                raise ValueError(
+                    f"{self.capability_id}: implemented-applicable pending capability needs "
+                    "the evidence kinds that will prove it"
+                )
+        else:
+            if not self.unit_tests and not self.requires_full_matrix:
+                raise ValueError(
+                    f"{self.capability_id}: implemented capability needs required evidence"
+                )
+            if not self.evidence_kinds:
+                raise ValueError(
+                    f"{self.capability_id}: implemented capability needs evidence kinds"
+                )
+        for test_id in self.unit_tests:
+            if (
+                "::" not in test_id
+                or not test_id.startswith("tests/unit/")
+                or not test_id.endswith("")
+            ):
+                raise ValueError(
+                    f"{self.capability_id}: unit test id must look like "
+                    f"tests/unit/test_x.py::test_y, got {test_id!r}"
+                )
+
+
+CAPABILITIES: tuple[Capability, ...] = (
+    Capability(
+        capability_id="tax.engine.arithmetic",
+        title="Deterministic money rounding and tax cascade arithmetic",
+        invariant="Half-up money rounding and the linear/scale cascade use one canonical engine.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_calculator_core.py::test_money_and_tax_round_half_up",
+            "tests/unit/test_calculator_core.py::test_money_rejects_nonfinite",
+            "tests/unit/test_tax_fx_verification.py::test_tax_cascade_linear_and_scale",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.revenue_allocation",
+        title="Qualified versus non-qualified revenue allocation",
+        invariant="Revenue split rejects bad money and contract errors; no silent fixing.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_allocations.py::test_revenue_allocation_document_and_key",
+            "tests/unit/test_allocations.py::test_revenue_allocation_rejects_contract_errors",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.mix_allocation",
+        title="MIX indirect-cost allocation",
+        invariant="MIX allocation follows the documented key and rejects per-item overrides.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_allocations.py::test_monthly_cost_allocation_trace_and_deferred",
+            "tests/unit/test_allocations.py::test_annual_mix_allocation",
+            "tests/unit/test_cost_audit.py::test_annual_revenue_mix_rejects_per_item_override",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.nexus",
+        title="NEXUS coefficient and ordinary-tax remainder",
+        invariant="NEXUS is min(1, ((A+B)*1.3)/(A+B+C+D)) and the remainder is taxed ordinarily.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_allocations.py::test_nexus_classification_and_aggregation",
+            "tests/unit/test_allocations.py::test_calculate_nexus_zero_and_mixed",
+            "tests/unit/test_nexus_ordinary_tax_and_w_policy.py::"
+            "test_linear_taxes_nexus_remainder_at_ordinary_rate",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.year_specific_rules",
+        title="Year-specific rule packs (2019-2026)",
+        invariant="Supported years expose their limits and unsupported years fail closed.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_tax_year_rules.py::test_all_ipbox_years_are_supported",
+            "tests/unit/test_tax_year_rules.py::test_historical_limits",
+            "tests/unit/test_tax_year_rules.py::test_unsupported_years_fail_closed",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.deductions",
+        title="Deductions and reliefs",
+        invariant="Health contribution, donations and reliefs apply once and require evidence.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_tax_fx_verification.py::"
+            "test_health_contribution_is_deducted_once_from_linear_income",
+            "tests/unit/test_tax_year_rules.py::test_donation_requires_explicit_verified_limit",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.rounding_conservation",
+        title="Cent-preserving allocation",
+        invariant="Monthly pools and multi-IP splits preserve every grosz.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_cost_audit.py::"
+            "test_monthly_pool_preserves_the_pool_target_and_distributes_cents",
+            "tests/unit/test_allocations.py::test_multi_ip_preserves_cents_and_zero_software",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.reconciliation",
+        title="Ledger and return reconciliation",
+        invariant="Equal grand totals must not hide a classification shift between ledgers.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_allocation_audit.py::test_return_reconciliation_detects_total_mismatch",
+            "tests/unit/test_real_world_regressions_synthetic.py::"
+            "test_equal_grand_totals_do_not_hide_return_ledger_shift",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="tax.engine.stop_review",
+        title="STOP and REVIEW decision channels",
+        invariant="STOP zeroes final figures and STOP/REVIEW channels stay independent.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_scenarios_and_evaluator.py::"
+            "test_stopped_report_zeros_every_financial_output",
+            "tests/unit/test_scenarios_and_evaluator.py::"
+            "test_atomic_decision_facts_prevent_stop_cascades",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
+    ),
+    Capability(
+        capability_id="tax.engine.correction_preview",
+        title="Correction preview without automatic posting",
+        invariant="A correction preview is produced without booking entries or filing returns.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_real_world_regressions_synthetic.py::"
+            "test_private_non_kup_produces_source_and_return_correction_preview",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+    ),
+    Capability(
+        capability_id="llm.transport.contract",
+        title="Provider transport identity and schema boundary",
+        invariant="Any material request change invalidates identity; transport never weakens "
+        "local schema.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_vcr_and_client.py::test_request_hash_changes_for_every_material_field",
+            "tests/unit/test_final_benchmark_gate.py::"
+            "test_transport_schema_compatibility_never_weakens_local_validation",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
+    ),
+    Capability(
+        capability_id="llm.decision_protocol.replay",
+        title="Historical decision-protocol replay across the full model matrix",
+        invariant="Every required model replays every required scenario offline and passes.",
+        suite_id=DECISION_REPLAY_SUITE,
+        unit_tests=(
+            "tests/unit/test_scenarios_and_evaluator.py::"
+            "test_runner_assembles_deterministic_report_after_small_model_decision",
+        ),
+        requires_full_matrix=True,
+        evidence_kinds=(EvidenceKind.REPLAY, EvidenceKind.CONTRACT),
+        limitations=(
+            "Replay proves protocol portability, not current live model quality.",
+            "It does not evaluate document extraction, agent behaviour or prompt-injection safety.",
+            "A passing cassette is not evidence of a truthful historical producer (owner #12).",
+        ),
+    ),
+    Capability(
+        capability_id="llm.recording.provenance",
+        title="Cassette request identity and tamper detection",
+        invariant="Playback rejects request, manifest and parsed-response tampering.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_vcr_and_client.py::test_playback_rejects_manifest_identity_tampering",
+            "tests/unit/test_vcr_and_client.py::test_playback_detects_stale_request",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
+        limitations=(
+            "Integrity of supplied data is not proof of a trustworthy producer.",
+            "Immutable request/response provenance is owned by issue #12.",
+        ),
+        future_owner_issue=12,
+    ),
+    Capability(
+        capability_id="llm.recording.attempt_accounting",
+        title="Rejected-attempt and cost accounting",
+        invariant="Rejected, billed attempts are immutable and counted, never discarded.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        unit_tests=(
+            "tests/unit/test_vcr_and_client.py::"
+            "test_rejected_attempts_are_immutable_and_all_costs_are_counted",
+            "tests/unit/test_final_audit_regressions.py::"
+            "test_global_paid_cost_counts_accepted_and_rejected_calls",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+        limitations=(
+            "The durable HTTP attempt ledger is owned by issue #13.",
+            "Reported cost covers accepted cassettes only, never all billed attempts.",
+        ),
+        future_owner_issue=13,
+    ),
+    Capability(
+        capability_id="llm.recording.publication",
+        title="Cassette publication generations and promotion receipts",
+        invariant="Publication would require generation identity and promotion receipts.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        applicability=Applicability.NOT_APPLICABLE,
+        applicability_reason="Repository has no cassette publication or promotion mechanism; "
+        "owned by issue #14.",
+        not_implemented=True,
+        future_owner_issue=14,
+    ),
+    Capability(
+        capability_id="tax.reference.independent_oracle",
+        title="Independent tax reference oracle",
+        invariant="Independent correctness needs a reference that does not share engine sources.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=15,
+        evidence_kinds=(EvidenceKind.UNIT,),
+        limitations=(
+            "The in-repo Python oracle shares engine sources and is not independent.",
+            "No claim of independent tax correctness is admissible yet.",
+        ),
+    ),
+    Capability(
+        capability_id="tax.reference.mutation_testing",
+        title="Mutation testing of the tax engine",
+        invariant="Mutation results would show whether tests detect injected faults.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=15,
+        evidence_kinds=(EvidenceKind.UNIT,),
+        limitations=("Owned by issue #15; no mutation run exists in this repository.",),
+    ),
+    Capability(
+        capability_id="document.extraction",
+        title="Tax-document extraction and evidence-grounded facts",
+        invariant="Extraction correctness needs a corpus and a grader bound to documents.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=16,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=("Owned by issue #16; decision-protocol replay does not test extraction.",),
+    ),
+    Capability(
+        capability_id="agent.workflow",
+        title="End-to-end agent workflow and tool use",
+        invariant="Agent correctness needs execution traces and a workflow grader.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=17,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=("Owned by issue #17; protocol replay is not agent end-to-end evaluation.",),
+    ),
+    Capability(
+        capability_id="security.untrusted_intake",
+        title="Adversarial untrusted document intake",
+        invariant="Prompt-injection and archive bounds need an adversarial security boundary.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=11,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=("Owned by issue #11; no adversarial intake evaluation exists yet.",),
+    ),
+    Capability(
+        capability_id="llm.reliability.repeated_trials",
+        title="Repeated-trial reliability",
+        invariant="Reliability needs repeated live trials with statistical reporting.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=18,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=("Owned by issue #18; a single replay pass is not a reliability estimate.",),
+    ),
+    Capability(
+        capability_id="llm.reliability.metamorphic",
+        title="Metamorphic model evaluation",
+        invariant="Metamorphic relations would test behaviour under meaning-preserving changes.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=18,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=("Owned by issue #18.",),
+    ),
+    Capability(
+        capability_id="llm.reliability.drift",
+        title="Model drift evaluation",
+        invariant="Drift needs a dated live baseline compared against current live behaviour.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=18,
+        evidence_kinds=(EvidenceKind.LIVE,),
+        limitations=(
+            "Owned by issue #18.",
+            "Historical cassettes are never recalculated into a fresh success probability.",
+        ),
+    ),
+)
+
+CAPABILITY_IDS = tuple(capability.capability_id for capability in CAPABILITIES)
+
+
+def capability_by_id(capability_id: str) -> Capability:
+    for capability in CAPABILITIES:
+        if capability.capability_id == capability_id:
+            return capability
+    raise KeyError(capability_id)
+
+
+def validate_registry(capabilities: tuple[Capability, ...] = CAPABILITIES) -> None:
+    """Reject duplicate ids and dangling required test references within one registry."""
+    seen: set[str] = set()
+    for capability in capabilities:
+        if capability.capability_id in seen:
+            raise ValueError(f"duplicate capability id {capability.capability_id!r}")
+        seen.add(capability.capability_id)
+    owners = {capability.capability_id: capability for capability in capabilities}
+    for capability in capabilities:
+        for test_id in capability.unit_tests:
+            module_path, _, test_name = test_id.partition("::")
+            if not test_name or "/" in test_name:
+                raise ValueError(f"{capability.capability_id}: malformed test id {test_id!r}")
+            if not module_path.endswith(".py"):
+                raise ValueError(f"{capability.capability_id}: test module must be a .py path")
+        if capability.future_owner_issue is not None and capability.future_owner_issue <= 0:
+            raise ValueError(f"{capability.capability_id}: future owner must be a positive issue")
+    del owners

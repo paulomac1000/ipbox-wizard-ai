@@ -135,7 +135,10 @@ jobs:
             --junitxml=reports/unit-py${{ matrix.python-version }}.xml
 
       - name: Full free suite (skip paid LLM)
-        run: pytest -q
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          pytest -q --junitxml=reports/free-suite-py${{ matrix.python-version }}.xml
 
       - name: Shell syntax check
         run: |
@@ -154,6 +157,8 @@ jobs:
         if: matrix.python-version == '3.13'
         env:
           VCR_MODE: playback
+          EVIDENCE_RUN_DIR: reports/evidence/ci-${{ github.run_id }}-${{ github.run_attempt }}
+          EVIDENCE_RUN_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           unset OPENROUTER_API_KEY
