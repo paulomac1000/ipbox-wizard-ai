@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ from scripts.evidence.producers import (
     finish_run,
     load_identity_after,
     load_receipts,
+    run_producer,
 )
 from scripts.evidence.registry import CAPABILITIES, validate_registry
 from scripts.evidence.suite_policy import SUITE_POLICIES, validate_suite_policies
@@ -101,6 +103,7 @@ def _receipt(
     name: str,
     artifacts: tuple[str, ...],
     *,
+    identity: dict,
     run_id: str = RUN_ID,
     exit_code: int = 0,
 ) -> None:
@@ -126,6 +129,9 @@ def _receipt(
         "exit_code": exit_code,
         "started_at": "2026-01-01T00:00:00Z",
         "finished_at": "2026-01-01T00:00:10Z",
+        "identity_before": identity,
+        "identity_after": identity,
+        "source_stable": True,
         "stdout_sha256": "0" * 64,
         "stdout_bytes": 0,
         "stderr_sha256": "0" * 64,
@@ -156,7 +162,9 @@ def _benchmark_summary() -> dict:
     }
 
 
-def build_valid_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+def build_valid_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, use_git: bool = True
+) -> tuple[Path, Path]:
     monkeypatch.setattr(aggregate, "BENCHMARK_MODELS", MODELS)
     monkeypatch.setattr(
         aggregate,
@@ -166,35 +174,90 @@ def build_valid_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pa
     root = tmp_path / "source"
     root.mkdir()
     _write(root / "README.md", "synthetic source\n")
-    _git(root, "init", "-q")
-    _git(root, "add", ".")
-    _git(root, "commit", "-q", "-m", "init")
+    cassettes = root / "tests/llm/vcr/cassettes"
+    _write(cassettes / "m" / "one.yaml", "id: s1\n")
+    _write(cassettes / "m" / "two.yaml", "id: s2\n")
+    if use_git:
+        _git(root, "init", "-q")
+        _git(root, "add", ".")
+        _git(root, "commit", "-q", "-m", "init")
 
     run_dir = tmp_path / "run"
-    begin_run(run_dir, root, run_id=RUN_ID)
+    context = begin_run(run_dir, root, run_id=RUN_ID)
+    identity = context.identity.to_dict()
+    cassette_root = str(cassettes.resolve())
+    cassette_digest = aggregate.cassette_set_digest(cassettes)
+    assert cassette_digest is not None
 
     _write(run_dir / "unit.junit.xml", _junit(_required_cases()))
     _write(run_dir / "free-suite.junit.xml", _junit(_required_cases()))
-    _write_json(run_dir / "benchmark-summary.json", _benchmark_summary())
+    summary = _benchmark_summary()
+    summary["cassette_root"] = cassette_root
+    _write_json(run_dir / "benchmark-summary.json", summary)
 
     entries = []
     for index, model in enumerate(MODELS):
         junit_name = f"playback-{index}.junit.xml"
         _write(run_dir / junit_name, _junit(_playback_cases(SCENARIOS)))
-        entries.append({"model": model, "junit": junit_name})
+        path = run_dir / junit_name
+        entries.append(
+            {
+                "model": model,
+                "junit": junit_name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "bytes": path.stat().st_size,
+            }
+        )
     _write_json(
         run_dir / "playback-manifest.json",
-        {"schema_version": "playback-manifest/1", "run_id": RUN_ID, "entries": entries},
+        {
+            "schema_version": "playback-manifest/1",
+            "run_id": RUN_ID,
+            "cassette_root": cassette_root,
+            "cassette_set_digest": cassette_digest,
+            "entries": entries,
+        },
     )
 
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
-    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",))
-    _receipt(run_dir, "cassette-policy", ())
-    _receipt(run_dir, "vcr-precommit", ())
-    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",))
-    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=identity)
+    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",), identity=identity)
+    _receipt(run_dir, "cassette-policy", (), identity=identity)
+    _receipt(run_dir, "vcr-precommit", (), identity=identity)
+    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",), identity=identity)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=identity)
     finish_run(run_dir, root)
     return run_dir, root
+
+
+def _refresh_playback_manifest(run_dir: Path) -> None:
+    path = run_dir / "playback-manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for entry in manifest["entries"]:
+        junit = run_dir / entry["junit"]
+        entry["sha256"] = hashlib.sha256(junit.read_bytes()).hexdigest()
+        entry["bytes"] = junit.stat().st_size
+    _write_json(path, manifest)
+
+
+def _set_identity_dirty(run_dir: Path, dirty: bool) -> None:
+    for name in ("run.json", "identity-after.json"):
+        path = run_dir / name
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        identity = payload.get("identity", payload)
+        identity["dirty"] = dirty
+        _write_json(path, payload)
+    for path in (run_dir / "receipts").glob("*.json"):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["identity_before"] = {**payload["identity_before"], "dirty": dirty}
+        payload["identity_after"] = {**payload["identity_after"], "dirty": dirty}
+        _write_json(path, payload)
+
+
+def _identity(run_dir: Path) -> dict:
+    import json as _json
+
+    payload = _json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    return payload["identity"]
 
 
 def _capability(report: dict, capability_id: str) -> dict:
@@ -295,7 +358,7 @@ def test_empty_or_malformed_report_is_rejected(
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     _write(run_dir / "unit.junit.xml", content)
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
     with pytest.raises(EvidenceError):
         build_report(run_dir, root)
 
@@ -355,7 +418,13 @@ def test_receipt_from_another_run_is_invalid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), run_id="20260101T000000Z-00000000")
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        run_id="20260101T000000Z-00000000",
+    )
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
     assert any("belongs to run" in problem for problem in report["blocking_problems"])
@@ -379,14 +448,10 @@ def test_dirty_run_is_labelled_and_not_release_admissible(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
-    for name in ("run.json", "identity-after.json"):
-        path = run_dir / name
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        identity = payload.get("identity", payload)
-        identity["dirty"] = True
-        _write_json(path, payload)
+    _set_identity_dirty(run_dir, True)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.COMPLETE.value
+    assert report["run"]["clean_tree_proven"] is False
     assert report["release_admissible"] is False
 
 
@@ -424,7 +489,7 @@ def test_missing_required_unit_test_blocks_pass(
         case for case in _required_cases() if case[1] != "test_nexus_classification_and_aggregation"
     ]
     _write(run_dir / "unit.junit.xml", _junit(cases))
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     nexus = _capability(report, "tax.engine.nexus")
     assert nexus["execution"] == Execution.NOT_RUN.value
@@ -447,7 +512,7 @@ def test_skipped_required_test_is_not_passed(
         for classname, name, outcome in _required_cases()
     ]
     _write(run_dir / "unit.junit.xml", _junit(cases))
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     nexus = _capability(report, "tax.engine.nexus")
     assert nexus["execution"] == Execution.SKIPPED.value
@@ -467,7 +532,7 @@ def test_failed_required_test_fails_the_report(
         for classname, name, outcome in _required_cases()
     ]
     _write(run_dir / "unit.junit.xml", _junit(cases))
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     assert _capability(report, "tax.engine.nexus")["execution"] == Execution.FAIL.value
     assert report["evidence_status"] == EvidenceStatus.FAIL.value
@@ -477,7 +542,7 @@ def test_collection_error_blocks_pass(tmp_path: Path, monkeypatch: pytest.Monkey
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     cases = [*_required_cases(), ("", "tests/unit/test_broken.py", "error")]
     _write(run_dir / "unit.junit.xml", _junit(cases))
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
     assert any("collection error" in problem for problem in report["blocking_problems"])
@@ -490,7 +555,7 @@ def test_missing_playback_model_blocks_pass(
     manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
     manifest["entries"] = manifest["entries"][:1]
     _write_json(run_dir / "playback-manifest.json", manifest)
-    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
     assert MODELS[1] in report["matrix"]["missing_models"]
@@ -502,7 +567,8 @@ def test_missing_playback_scenario_blocks_pass(
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     _write(run_dir / "playback-0.junit.xml", _junit(_playback_cases((SCENARIOS[0],))))
-    _receipt(run_dir, "playback-all", ("playback-manifest.json",))
+    _refresh_playback_manifest(run_dir)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
     assert report["matrix"]["missing_tests"]
@@ -514,6 +580,7 @@ def test_duplicate_playback_result_is_rejected(
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     duplicate = _playback_cases((SCENARIOS[0],)) * 2
     _write(run_dir / "playback-0.junit.xml", _junit(duplicate))
+    _refresh_playback_manifest(run_dir)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
 
@@ -527,6 +594,7 @@ def test_skipped_playback_test_blocks_pass(tmp_path: Path, monkeypatch: pytest.M
         )
     ]
     _write(run_dir / "playback-0.junit.xml", _junit(cases))
+    _refresh_playback_manifest(run_dir)
     report = build_report(run_dir, root)
     assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
 
@@ -535,7 +603,7 @@ def test_nonzero_exit_with_green_report_fails_and_is_not_masked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
-    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), exit_code=1)
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir), exit_code=1)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.FAIL.value
     assert any("non-passing" in problem for problem in report["blocking_problems"])
@@ -549,7 +617,7 @@ def test_contradictory_benchmark_summary_is_invalid(
     summary["all_complete_and_valid"] = False
     summary["models"][0]["complete_and_valid"] = False
     _write_json(run_dir / "benchmark-summary.json", summary)
-    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",))
+    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",), identity=_identity(run_dir))
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
 
@@ -722,9 +790,15 @@ def test_makefile_keeps_the_canonical_gate_and_adds_evidence() -> None:
 
 
 def test_cli_inventory_lists_the_registry() -> None:
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("COV_CORE_", "COVERAGE_"))
+    }
     result = subprocess.run(
         ["python", "-m", "scripts.evidence", "inventory"],
         cwd=ROOT,
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -733,3 +807,155 @@ def test_cli_inventory_lists_the_registry() -> None:
     assert "tax.engine.nexus" in result.stdout
     assert "llm.reliability.drift" in result.stdout
     assert os.environ.get("OPENROUTER_API_KEY", "absent") not in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# Reviewer-driven hardening
+# ---------------------------------------------------------------------------
+
+
+def test_modified_playback_report_after_receipt_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    path = run_dir / "playback-0.junit.xml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("JUnit digest" in problem for problem in report["blocking_problems"])
+
+
+def test_reused_playback_result_for_two_models_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["entries"][1]["junit"] = manifest["entries"][0]["junit"]
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("reuses result" in problem for problem in report["blocking_problems"])
+
+
+def test_cassette_tree_tamper_invalidates_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cassette = root / "tests/llm/vcr/cassettes/m/one.yaml"
+    cassette.write_text("id: tampered\n", encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert any("cassette set digest" in problem for problem in report["blocking_problems"])
+
+
+def test_external_cassette_tree_is_not_release_admissible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    external = tmp_path / "external-cassettes" / "m"
+    external.mkdir(parents=True)
+    (external / "one.yaml").write_text("id: s1\n", encoding="utf-8")
+    (external / "two.yaml").write_text("id: s2\n", encoding="utf-8")
+    external_root = external.parent
+    digest = aggregate.cassette_set_digest(external_root)
+    assert digest is not None
+
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["cassette_root"] = str(external_root)
+    manifest["cassette_set_digest"] = digest
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
+
+    summary = json.loads((run_dir / "benchmark-summary.json").read_text(encoding="utf-8"))
+    summary["cassette_root"] = str(external_root)
+    _write_json(run_dir / "benchmark-summary.json", summary)
+    _receipt(run_dir, "benchmark-report", ("benchmark-summary.json",), identity=_identity(run_dir))
+
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.COMPLETE.value
+    assert report["run"]["external_cassette_tree"] is True
+    assert report["release_admissible"] is False
+
+
+def test_free_suite_failure_blocks_a_complete_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [*_required_cases(), ("tests.unit.test_other", "test_unmapped", "failure")]
+    _write(run_dir / "free-suite.junit.xml", _junit(cases))
+    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.FAIL.value
+    assert any("failing or erroring" in problem for problem in report["blocking_problems"])
+
+
+def test_free_suite_without_any_pass_is_not_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [(classname, name, "skipped") for classname, name, _ in _required_cases()]
+    _write(run_dir / "free-suite.junit.xml", _junit(cases))
+    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert any("no test passed" in problem for problem in report["blocking_problems"])
+
+
+def test_unmapped_unit_failure_blocks_a_complete_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [*_required_cases(), ("tests.unit.test_other", "test_unmapped", "failure")]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.FAIL.value
+
+
+def test_producer_cannot_receipt_an_output_it_did_not_write(tmp_path: Path) -> None:
+    root = tmp_path / "source"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    stale = run_dir / "stale.junit.xml"
+    _write(stale, "stale bytes\n")
+    exit_code = run_producer(
+        run_dir, root, "noop", [sys.executable, "-c", "pass"], ("stale.junit.xml",)
+    )
+    assert exit_code == 0
+    receipt = load_receipts(run_dir)["noop"]
+    assert receipt.artifacts[0]["present"] is False
+    assert not stale.exists()
+
+
+def test_git_status_config_cannot_hide_untracked_content(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    _git(root, "config", "status.showUntrackedFiles", "no")
+    _write(root / "untracked.txt", "new\n")
+    identity = capture_identity(root)
+    assert identity.dirty is True
+
+
+def test_filesystem_run_is_complete_but_not_release_admissible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch, use_git=False)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.COMPLETE.value
+    assert report["run"]["clean_tree_proven"] is False
+    assert report["release_admissible"] is False
+
+
+def test_makefile_orders_aggregation_after_both_producers() -> None:
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "test: quality evidence-init" in makefile
+    assert "verify: evidence-init" in makefile
+    assert "evidence: test verify" in makefile
+    assert "full: test verify" in makefile

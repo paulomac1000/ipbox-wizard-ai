@@ -100,12 +100,16 @@ def _git_relative_paths(root: Path) -> tuple[list[str], bool]:
     untracked = _run_git(root, "ls-files", "-z", "--others", "--exclude-standard")
     if untracked is None:
         raise IdentityError("git ls-files --others failed")
-    status = _run_git(root, "status", "--porcelain=v1", "-z")
+    status = _run_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     if status is None:
         raise IdentityError("git status failed")
     paths = [item for item in tracked.split("\0") if item]
-    paths.extend(item for item in untracked.split("\0") if item)
-    return paths, bool(status.strip("\0"))
+    untracked_paths = [item for item in untracked.split("\0") if item]
+    paths.extend(untracked_paths)
+    # Dirty must not depend on status.showUntrackedFiles: the untracked list is
+    # authoritative for the digest and therefore also for dirtiness.
+    dirty = bool(status.strip("\0")) or bool(untracked_paths)
+    return paths, dirty
 
 
 def _filesystem_relative_paths(root: Path) -> list[str]:

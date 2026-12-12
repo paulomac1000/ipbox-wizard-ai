@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION
-from .identity import SourceIdentity, capture_identity, identity_from_mapping
+from .identity import SourceIdentity, capture_identity, identity_from_mapping, same_source
 
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 PRODUCER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -149,14 +150,30 @@ def run_producer(
         raise EvidenceError("producer argv must be a non-empty list of strings")
     context = load_run_context(run_dir.resolve())
     resolved_run = run_dir.resolve()
+    declared = [artifact_path(resolved_run, relative) for relative in artifacts]
+    # Remove declared outputs first so a command that exits zero without writing
+    # cannot be receipted for bytes left by an earlier attempt.
+    for path in declared:
+        if path.is_file():
+            path.unlink()
+    identity_before = capture_identity(root)
     started_at = utc_now()
+    # A producer must not inherit a test harness's coverage instrumentation:
+    # subprocess coverage writes a second data file that can invalidate the run.
+    child_env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("COV_CORE_", "COVERAGE_"))
+    }
     completed = subprocess.run(
         argv,
         cwd=root,
+        env=child_env,
         check=False,
         capture_output=True,
     )
     finished_at = utc_now()
+    identity_after = capture_identity(root)
     if completed.stdout:
         sys.stdout.buffer.write(completed.stdout)
         sys.stdout.flush()
@@ -182,6 +199,9 @@ def run_producer(
         "exit_code": completed.returncode,
         "started_at": started_at,
         "finished_at": finished_at,
+        "identity_before": identity_before.to_dict(),
+        "identity_after": identity_after.to_dict(),
+        "source_stable": same_source(identity_before, identity_after),
         "stdout_sha256": hashlib.sha256(completed.stdout).hexdigest(),
         "stdout_bytes": len(completed.stdout),
         "stderr_sha256": hashlib.sha256(completed.stderr).hexdigest(),
@@ -201,6 +221,8 @@ class ProducerReceipt:
     exit_code: int
     started_at: str
     finished_at: str
+    identity_before: SourceIdentity
+    identity_after: SourceIdentity
     artifacts: tuple[dict[str, Any], ...]
 
 
@@ -237,6 +259,8 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
             exit_code=exit_code,
             started_at=started_at,
             finished_at=finished_at,
+            identity_before=identity_from_mapping(payload.get("identity_before")),
+            identity_after=identity_from_mapping(payload.get("identity_after")),
             artifacts=tuple(artifacts),
         )
     return receipts
@@ -246,6 +270,7 @@ def verify_receipt_artifacts(
     run_dir: Path,
     receipt: ProducerReceipt,
     run_id: str,
+    run_identity: SourceIdentity,
 ) -> list[str]:
     """Return every integrity problem found in one receipt and its artifacts."""
     problems: list[str] = []
@@ -254,6 +279,10 @@ def verify_receipt_artifacts(
         problems.append(
             f"{receipt.name}: receipt belongs to run {payload.get('run_id')!r}, expected {run_id!r}"
         )
+    if not same_source(receipt.identity_before, receipt.identity_after):
+        problems.append(f"{receipt.name}: source changed during this producer")
+    if not same_source(receipt.identity_before, run_identity):
+        problems.append(f"{receipt.name}: producer did not start from the run source identity")
     for artifact in receipt.artifacts:
         relative = artifact.get("path")
         if not isinstance(relative, str):

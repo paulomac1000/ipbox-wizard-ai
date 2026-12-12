@@ -112,10 +112,28 @@ class PlaybackEvidence:
     def __init__(self) -> None:
         self.reports: dict[str, JUnitReport] = {}
         self.problems: list[str] = []
+        self.cassette_root: str | None = None
+        self.cassette_set_digest: str | None = None
 
     @property
     def present(self) -> bool:
         return bool(self.reports)
+
+
+def cassette_set_digest(cassette_root: Path) -> str | None:
+    """Recompute the cassette bytes digest so a swapped tree cannot verify."""
+    if not cassette_root.is_dir():
+        return None
+    digest = hashlib.sha256()
+    count = 0
+    for path in sorted(cassette_root.glob("*/*.yaml")):
+        relative = path.relative_to(cassette_root).as_posix()
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(_sha256(path).encode("ascii"))
+        digest.update(b"\n")
+        count += 1
+    return digest.hexdigest() if count else None
 
 
 def load_playback(run_dir: Path, run_id: str, inventory: ScenarioInventory) -> PlaybackEvidence:
@@ -131,12 +149,27 @@ def load_playback(run_dir: Path, run_id: str, inventory: ScenarioInventory) -> P
     if payload.get("run_id") != run_id:
         evidence.problems.append("playback manifest belongs to a different run")
         return evidence
+    cassette_root = payload.get("cassette_root")
+    cassette_digest = payload.get("cassette_set_digest")
+    if not isinstance(cassette_root, str) or not cassette_root.strip():
+        evidence.problems.append("playback manifest does not identify the cassette tree")
+    else:
+        evidence.cassette_root = cassette_root
+    if (
+        not isinstance(cassette_digest, str)
+        or len(cassette_digest) != 64
+        or any(character not in "0123456789abcdef" for character in cassette_digest)
+    ):
+        evidence.problems.append("playback manifest does not fingerprint the cassette set")
+    else:
+        evidence.cassette_set_digest = cassette_digest
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         evidence.problems.append("playback manifest has no entries")
         return evidence
     expected_ids = {expected_playback_id(scenario_id) for scenario_id in inventory.scenario_ids}
     seen_models: set[str] = set()
+    seen_files: set[str] = set()
     for entry in entries:
         if not isinstance(entry, dict):
             evidence.problems.append("playback manifest entry is not an object")
@@ -153,7 +186,25 @@ def load_playback(run_dir: Path, run_id: str, inventory: ScenarioInventory) -> P
         if not isinstance(junit_name, str) or Path(junit_name).name != junit_name:
             evidence.problems.append(f"playback manifest has unsafe junit path for {model!r}")
             continue
+        if junit_name in seen_files:
+            evidence.problems.append(f"playback manifest reuses result {junit_name!r}")
+            continue
+        seen_files.add(junit_name)
         path = run_dir / junit_name
+        expected_digest = entry.get("sha256")
+        expected_bytes = entry.get("bytes")
+        if not isinstance(expected_digest, str) or len(expected_digest) != 64:
+            evidence.problems.append(f"playback {model}: manifest has no JUnit digest")
+            continue
+        if type(expected_bytes) is not int or expected_bytes < 1:
+            evidence.problems.append(f"playback {model}: manifest has no JUnit size")
+            continue
+        if not path.is_file():
+            evidence.problems.append(f"playback {model}: JUnit file is missing")
+            continue
+        if _sha256(path) != expected_digest or path.stat().st_size != expected_bytes:
+            evidence.problems.append(f"playback {model}: JUnit digest does not match the receipt")
+            continue
         try:
             report = parse_junit(path)
         except JUnitError as exc:
@@ -492,18 +543,34 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
 
     problems: list[str] = []
     for receipt in receipts.values():
-        problems.extend(verify_receipt_artifacts(resolved_run, receipt, context.run_id))
+        problems.extend(
+            verify_receipt_artifacts(resolved_run, receipt, context.run_id, run_identity)
+        )
     missing_producers = [
         name for name in (*REQUIRED_PRODUCERS, *REPLAY_PRODUCERS) if name not in receipts
     ]
     problems.extend(f"missing producer receipt: {name}" for name in missing_producers)
 
     unit_report = _parse_declared_junit(resolved_run, receipts, "unit-tests", problems)
-    _parse_declared_junit(resolved_run, receipts, "free-suite", problems)
+    free_report = _parse_declared_junit(resolved_run, receipts, "free-suite", problems)
+    if _require_no_hidden_failures("unit-tests", unit_report, problems):
+        problems.append("unit-tests: no test passed in this run")
+    if _require_no_hidden_failures("free-suite", free_report, problems):
+        problems.append("free-suite: no test passed in this run")
     benchmark = _parse_benchmark_summary(resolved_run, receipts, problems, inventory)
     playback = load_playback(resolved_run, context.run_id, inventory)
     matrix = evaluate_matrix(playback, inventory)
     problems.extend(matrix.problems)
+    if playback.cassette_root is not None and playback.cassette_root != benchmark.get(
+        "cassette_root"
+    ):
+        problems.append("playback and benchmark report disagree about the cassette tree")
+    if playback.cassette_root is not None:
+        actual_digest = cassette_set_digest(Path(playback.cassette_root))
+        if actual_digest is None:
+            problems.append("cassette tree is missing at the recorded location")
+        elif actual_digest != playback.cassette_set_digest:
+            problems.append("cassette set digest does not match the recorded tree")
     _contradiction_checks(receipts, problems)
     if not source_stable:
         problems.append("source content changed during the run; clean execution is unproven")
@@ -557,11 +624,16 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     }
 
     status = _status(capabilities, problems, matrix, source_stable, compatibility)
-    dirty = bool(run_identity.dirty) or bool(current_identity.dirty)
+    clean_tree_proven = run_identity.dirty is False and current_identity.dirty is False
+    playback_root = playback.cassette_root
+    external_cassette_tree = playback_root is None or (
+        Path(playback_root).resolve() != (root / "tests/llm/vcr/cassettes").resolve()
+    )
     release_admissible = (
         status is EvidenceStatus.COMPLETE
         and compatibility is Compatibility.CURRENT
-        and not dirty
+        and clean_tree_proven
+        and not external_cassette_tree
         and all(
             row["provenance"] == Provenance.VERIFIED.value
             for row in capabilities
@@ -592,9 +664,13 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             "identity": run_identity.to_dict(),
             "identity_after": identity_after.to_dict(),
             "source_stable_during_run": source_stable,
+            "clean_tree_proven": clean_tree_proven,
+            "external_cassette_tree": external_cassette_tree,
             "evaluated_against_current_tree": compatibility.value,
         },
         "matrix": {
+            "cassette_root": playback.cassette_root,
+            "cassette_set_digest": playback.cassette_set_digest,
             "expected_models": list(BENCHMARK_MODELS),
             "expected_scenarios": inventory.count,
             "expected_executions": len(BENCHMARK_MODELS) * inventory.count,
@@ -632,6 +708,20 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     }
     validate_report(report)
     return report
+
+
+def _require_no_hidden_failures(
+    name: str,
+    report: JUnitReport,
+    problems: list[str],
+) -> bool:
+    """Block on any failure the capability mapping might not cover.
+
+    Returns True when no test passed at all, which is never a passing suite.
+    """
+    if report.failed:
+        problems.append(f"{name}: {report.failed} failing or erroring test(s)")
+    return report.passed == 0
 
 
 def _parse_declared_junit(
@@ -743,7 +833,10 @@ def _status(
     compatibility: Compatibility,
 ) -> EvidenceStatus:
     if problems or not source_stable:
-        if any("non-passing" in problem for problem in problems) or matrix.failed_tests:
+        failing = ("non-passing", "failing", "failed")
+        if any(marker in problem for problem in problems for marker in failing):
+            return EvidenceStatus.FAIL
+        if matrix.failed_tests:
             return EvidenceStatus.FAIL
         return EvidenceStatus.INVALID
     if any(row["provenance"] == Provenance.INVALID.value for row in capabilities):

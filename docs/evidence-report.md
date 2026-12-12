@@ -63,8 +63,11 @@ python -m scripts.evidence inventory --json
 | `run.identity` | commit SHA, tree SHA, dirty, digest źródeł, liczba plików |
 | `run.identity_after` | tożsamość po zakończeniu producentów |
 | `run.source_stable_during_run` | czy źródła nie zmieniły się w trakcie |
+| `run.clean_tree_proven` | czy czystość drzewa jest pozytywnie potwierdzona (Git `dirty=false`) |
+| `run.external_cassette_tree` | czy playback użył drzewa kaset poza checkoutem |
 | `run.execution_mode` | `local_unit`, `offline_replay`, `mixed_offline`, `UNKNOWN` |
 | `matrix` | oczekiwane i zaobserwowane wykonania playbacku |
+| `matrix.cassette_root`, `matrix.cassette_set_digest` | drzewo kaset i digest jego bajtów |
 | `capabilities[]` | wymiary per capability z uzasadnieniem |
 | `suites[]` | aktywacja, kompletność i milestone'y |
 | `cost` | koszt zaakceptowanych kaset i jawne wyłączenia |
@@ -95,7 +98,8 @@ capability nieaktywne wymagają jawnego `reason`. `NOT_APPLICABLE` wymaga
 ## Znaczenie statusów raportu
 
 - `COMPLETE` — wszystkie aktywne, wymagane suite są kompletne i przeszły, źródła
-  były stabilne, brak problemów blokujących.
+  były stabilne, brak problemów blokujących, a drzewo kaset jest związane
+  digestem.
 - `INCOMPLETE` — brakuje wymaganego dowodu, testu, modelu lub rewizja jest
   `STALE`/`INCOMPATIBLE`.
 - `INVALID` — artefakt został zmieniony, receipt należy do innego runu, źródła
@@ -105,7 +109,9 @@ capability nieaktywne wymagają jawnego `reason`. `NOT_APPLICABLE` wymaga
 
 `COMPLETE` nie jest globalnym „PASS” ukrywającym problemy: raport zawsze wymienia
 `blocking_problems` i `unresolved_gates`. `release_admissible` dodatkowo wymaga
-`compatibility = CURRENT` i czystego drzewa.
+`compatibility = CURRENT`, pozytywnie potwierdzonego czystego drzewa Git
+(`dirty=false`) i domyślnego drzewa kaset w checkoutcie. Uruchomienie na systemie
+plików bez Git ma `dirty=null` i dlatego nigdy nie jest dopuszczone do wydania.
 
 ## Kompletność
 
@@ -122,6 +128,11 @@ Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalog
 
 368 plików kaset nie oznacza 368 wykonanych testów. Raport liczy wykonania
 playbacku, nie pliki.
+
+Każdy wpis manifestu playbacku zawiera SHA-256 i rozmiar swojego JUnit, a manifest
+zawiera `cassette_root` i `cassette_set_digest`. Agregator ponownie liczy digest
+drzewa kaset i odrzuca podmienioną kasetę, podmieniony JUnit, ponownie użyty plik
+wyniku oraz brakującą macierz.
 
 ## Suite activation policy
 
@@ -140,7 +151,9 @@ zgody kosztowej i kompletnego, kwalifikowanego baseline.
 Milestone'y są raportowane osobno, każdy z własnym dowodem:
 
 - `INFRASTRUCTURE_READY` — producenci dostarczyli poprawne artefakty;
-- `CAPABILITY_EVALUATED` — wszystkie zadeklarowane capability suite wykonane;
+- `CAPABILITY_EVALUATED` — wszystkie **zaimplementowane** capability suite wykonane
+  bezpośrednio; capability oznaczone `not_implemented` są wyłączone i mają
+  właściciela;
 - `REGRESSION_BASELINE_ACCEPTED` — kompletna macierz z zweryfikowanym provenance;
 - `RELIABILITY_EVALUATED` — właściciel #18; w tym raporcie `PENDING_APPROVAL`.
 
@@ -180,6 +193,9 @@ producentami.
 ## Obsługa błędów
 
 - Brak lub pusty artefakt → błąd agregacji, brak raportu.
+- Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc stary
+  plik nie może zostać zaliczony jako świeży wynik.
+- Producent działa w środowisku bez instrumentacji coverage harnessu testowego.
 - Zmieniony artefakt, obcy run id, zmiana źródeł → `INVALID` i blokada wydania.
 - Niezerowy exit code → `FAIL`, niezależnie od XML.
 - Kompletność poniżej oczekiwań → `INCOMPLETE` albo `BLOCKED`.

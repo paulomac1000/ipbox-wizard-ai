@@ -15,6 +15,10 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Dodano politykę aktywacji suite z osobnymi milestone'ami `INFRASTRUCTURE_READY`, `CAPABILITY_EVALUATED`, `REGRESSION_BASELINE_ACCEPTED` i `RELIABILITY_EVALUATED`.
 - Przyszłe integracje (#11–#18) są jawnie oznaczone jako niewdrożone z właścicielem; raport nie tworzy pozornych producentów.
 - Historyczny replay pozostaje odróżniony od live evaluation, mock od wywołania modelu, a test jednostkowy od agentowego E2E.
+- Każdy JUnit playbacku jest związany z manifestem przez SHA-256 i rozmiar; drzewo kaset ma własny `cassette_set_digest`, więc podmiana kasety, JUnit albo ponowne użycie jednego wyniku dla dwóch modeli unieważnia dowód.
+- Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc exit code 0 bez zapisania świeżego artefaktu nie może zaliczyć starego pliku.
+- Wydanie wymaga pozytywnie potwierdzonego czystego drzewa Git (`dirty=false`) i domyślnego drzewa kaset w checkoutcie; uruchomienie bez Git nigdy nie jest dopuszczone do wydania.
+- Agregacja jest uporządkowana po obu producentach (`evidence: test verify`), więc `make -j full` nie może uruchomić raportu przed ich zakończeniem.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

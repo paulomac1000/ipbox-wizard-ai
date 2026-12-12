@@ -1,4 +1,4 @@
-.PHONY: quality test record verify evidence full
+.PHONY: quality evidence-init test record verify evidence full
 
 # One isolated evidence run per make invocation. The random suffix keeps separate
 # invocations from reusing (and mistaking) each other's producer artifacts.
@@ -14,8 +14,10 @@ quality:
 	python -m bandit -q -lll -iii -r python_helper scripts
 	for script in scripts/*.sh; do bash -n "$$script"; done
 
-test: quality
+evidence-init:
 	python -m scripts.evidence begin --run-dir $(EVIDENCE_RUN_DIR)
+
+test: quality evidence-init
 	python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name unit-tests --artifact unit.junit.xml -- \
 		python -m pytest tests/unit --cov=python_helper --cov-report=term-missing \
 		--cov-fail-under=90 --junitxml=$(EVIDENCE_RUN_DIR)/unit.junit.xml
@@ -26,10 +28,9 @@ test: quality
 record: test
 	./scripts/record_all_models.sh
 
-verify:
+verify: evidence-init
 	@set -eu; \
 	unset OPENROUTER_API_KEY; \
-	python -m scripts.evidence begin --run-dir $(EVIDENCE_RUN_DIR); \
 	python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name vcr-precommit -- \
 		python scripts/vcr_precommit.py --all-models; \
 	python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name benchmark-report --artifact benchmark-summary.json -- \
@@ -37,7 +38,7 @@ verify:
 	VCR_MODE=playback python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name playback-all \
 		--artifact playback-manifest.json -- ./scripts/verify_all_models.sh
 
-evidence:
+evidence: test verify
 	python -m scripts.evidence finish --run-dir $(EVIDENCE_RUN_DIR)
 	python -m scripts.evidence generate --run-dir $(EVIDENCE_RUN_DIR)
 
