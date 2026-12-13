@@ -22,7 +22,7 @@ import yaml
 
 from tests.llm.models import BENCHMARK_MODELS
 
-from . import SCHEMA_VERSION
+from . import SCHEMA_VERSION, execution
 from .contracts import contract_names
 from .dimensions import (
     NON_CONFIRMED_COVERAGE,
@@ -208,29 +208,8 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-UNTRUSTED_ENVIRONMENT = frozenset(
-    {
-        "BASH_ENV",
-        "ENV",
-        "PYTHONPATH",
-        "PYTHONHOME",
-        "PYTHONSTARTUP",
-        "LD_PRELOAD",
-        "LD_LIBRARY_PATH",
-        "SHELLOPTS",
-        "BASHOPTS",
-        "CDPATH",
-    }
-)
-
-
 def _clean_env() -> dict[str, str]:
-    return {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_", "BASH_FUNC_"))
-        and key not in UNTRUSTED_ENVIRONMENT
-    }
+    return execution.clean_environment()
 
 
 def parse_collected_ids(stdout: str, root: Path) -> tuple[str, ...]:
@@ -1059,10 +1038,8 @@ class OwnershipRegistry:
 
 
 def is_cross_checkout(root: Path) -> bool:
-    package_root = Path(__file__).resolve().parents[2]
-    return (
-        root / "scripts/evidence/aggregate.py"
-    ).is_file() and root.resolve() != package_root.resolve()
+    """Any root other than this verifier checkout is cross-checkout."""
+    return root.resolve() != Path(__file__).resolve().parents[2].resolve()
 
 
 def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
@@ -1072,10 +1049,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     run_identity = context.identity
     identity_after = load_identity_after(resolved_run)
     source_stable = same_source(run_identity, identity_after)
-    package_root = Path(__file__).resolve().parents[2]
-    cross_checkout = (
-        root / "scripts/evidence/aggregate.py"
-    ).is_file() and root.resolve() != package_root.resolve()
+    cross_checkout = is_cross_checkout(root)
     inventory = scenario_inventory(root)
     models = model_inventory(root)
     receipts = load_receipts(resolved_run)
@@ -1327,6 +1301,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         "release_admissible": release_admissible,
         "run": {
             "run_id": context.run_id,
+            "root": str(context.root),
             "started_at": context.started_at,
             "finished_at": identity_after.captured_at,
             "execution_mode": _execution_mode(receipts).value,

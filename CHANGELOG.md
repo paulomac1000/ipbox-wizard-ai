@@ -69,6 +69,9 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Środowisko usuwa eksportowane funkcje `BASH_FUNC_*` i `GIT_*`; playback używa jawnego `$PYTHON` wskazującego interpreter wrappera.
 - Kolekcja testów i tożsamość Git korzystają z tej samej polityki oczyszczonego środowiska co producenci.
 - Cross-checkout authority jest bezwarunkowe poza testami: dowód z innego checkoutu nigdy nie jest release-admissible.
+- Playback używa zaufanego absolutnego bash, a tożsamość Git zaufanego absolutnego git; raport zapisuje `executed_argv` i weryfikuje je.
+- PATH producenta ogranicza się do katalogu interpretera i `/usr/bin:/bin`; `PYTHONNOUSERSITE=1` blokuje user-site.
+- Run zapisuje `run.root`, więc raport jednoznacznie wiąże dowód z ocenianym checkoutem.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

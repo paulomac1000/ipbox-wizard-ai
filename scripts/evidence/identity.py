@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import execution
+
 FILESYSTEM_EXCLUDED_DIRECTORIES = frozenset(
     {
         ".git",
@@ -59,30 +61,14 @@ class SourceIdentity:
 
 
 def _git_env() -> dict[str, str]:
-    """Git identity must not inherit caller overrides such as GIT_DIR."""
-    untrusted = {
-        "BASH_ENV",
-        "ENV",
-        "PYTHONPATH",
-        "PYTHONHOME",
-        "PYTHONSTARTUP",
-        "LD_PRELOAD",
-        "LD_LIBRARY_PATH",
-        "SHELLOPTS",
-        "BASHOPTS",
-        "CDPATH",
-    }
-    return {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("GIT_", "BASH_FUNC_")) and key not in untrusted
-    }
+    """Git identity uses the shared trusted environment (no GIT_* overrides)."""
+    return execution.clean_environment()
 
 
 def _run_git(root: Path, *args: str) -> str | None:
     try:
         completed = subprocess.run(
-            ["git", *args],
+            [execution.git_executable(), *args],
             cwd=root,
             env=_git_env(),
             check=False,

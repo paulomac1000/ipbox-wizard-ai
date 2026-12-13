@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,23 +13,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.evidence.aggregate import build_report  # noqa: E402
+from scripts.evidence.identity import capture_identity  # noqa: E402
 from scripts.evidence.producers import EvidenceError  # noqa: E402
 
 
 def _head_sha(root: Path) -> str | None:
     try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=root,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except OSError:
+        return capture_identity(root).commit_sha
+    except (OSError, RuntimeError):
         return None
-    if completed.returncode != 0:
-        return None
-    return completed.stdout.strip()
 
 
 def _selected_run(root: Path, run_dir: Path | None) -> Path | None:

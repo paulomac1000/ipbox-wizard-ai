@@ -27,7 +27,7 @@ try:  # POSIX lifecycle lock; the supported gates run on Linux/WSL.
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None
 
-from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION
+from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION, execution
 from .contracts import (
     CONTRACT_BY_NAME,
     contract_problems,
@@ -44,20 +44,6 @@ from .identity import (
 
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 PRODUCER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
-UNTRUSTED_ENVIRONMENT = frozenset(
-    {
-        "BASH_ENV",
-        "ENV",
-        "PYTHONPATH",
-        "PYTHONHOME",
-        "PYTHONSTARTUP",
-        "LD_PRELOAD",
-        "LD_LIBRARY_PATH",
-        "SHELLOPTS",
-        "BASHOPTS",
-        "CDPATH",
-    }
-)
 RUN_FILE = "run.json"
 IDENTITY_AFTER_FILE = "identity-after.json"
 RECEIPTS_DIRECTORY = "receipts"
@@ -83,6 +69,7 @@ class RunContext:
     schema_version: str
     run_id: str
     started_at: str
+    root: Path
     identity: SourceIdentity
 
 
@@ -107,12 +94,14 @@ def begin_run(run_dir: Path, root: Path, run_id: str | None = None) -> RunContex
         schema_version=RUN_CONTEXT_VERSION,
         run_id=selected,
         started_at=utc_now(),
+        root=root.resolve(),
         identity=capture_identity(root),
     )
     payload = {
         "schema_version": context.schema_version,
         "run_id": context.run_id,
         "started_at": context.started_at,
+        "root": str(context.root),
         "identity": context.identity.to_dict(),
     }
     _write_json(run_file, payload)
@@ -130,11 +119,18 @@ def load_run_context(run_dir: Path) -> RunContext:
     started_at = payload.get("started_at")
     if not isinstance(started_at, str):
         raise EvidenceError(f"{path}: invalid started_at")
+    root_value = payload.get("root")
+    if not isinstance(root_value, str) or not root_value.strip():
+        raise EvidenceError(f"{path}: invalid run root")
+    root = Path(root_value)
+    if not root.is_absolute():
+        raise EvidenceError(f"{path}: run root must be absolute")
     identity = identity_from_mapping(payload.get("identity"))
     return RunContext(
         schema_version=RUN_CONTEXT_VERSION,
         run_id=run_id,
         started_at=started_at,
+        root=root,
         identity=identity,
     )
 
@@ -228,7 +224,7 @@ def resolve_producer_argv(argv: list[str], root: Path) -> list[str]:
             raise EvidenceError(f"producer script {first!r} does not exist")
         if not os.access(script, os.X_OK):
             raise EvidenceError(f"producer script {first!r} is not executable")
-        return [str(script.resolve()), *argv[1:]]
+        return execution.script_execution(script)
     if not _python_like(first):
         return list(argv)
     resolved = first if os.path.isabs(first) else shutil.which(first)
@@ -315,6 +311,9 @@ def run_producer(
         raise EvidenceError(f"run directory {resolved_run} is already finalized")
     bind_output_paths(name, argv, resolved_run, root)
     executed_argv = resolve_producer_argv(list(argv), root)
+    recorded_argv = (
+        [normalize_argv(list(argv))[0]] if argv[0].endswith(".sh") else list(executed_argv)
+    )
     lease = resolved_run / LEASES_DIRECTORY / f"{name}.json"
     lease.parent.mkdir(parents=True, exist_ok=True)
     with run_lifecycle_lock(resolved_run):
@@ -346,23 +345,14 @@ def run_producer(
     started_at = utc_now()
     # A producer must not inherit a test harness's coverage instrumentation:
     # subprocess coverage writes a second data file that can invalidate the run.
-    child_env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
-        and key not in {"OPENROUTER_API_KEY", "LLM_PAID_RUN_CONFIRMATION"}
-        and key not in UNTRUSTED_ENVIRONMENT
-        and not key.startswith("BASH_FUNC_")
-        and not key.startswith("GIT_")
-    }
+    child_env = execution.clean_environment()
+    child_env.pop("OPENROUTER_API_KEY", None)
+    child_env.pop("LLM_PAID_RUN_CONFIRMATION", None)
     child_env["VCR_MODE"] = "playback"
     child_env["PYTHON"] = sys.executable
     child_env["EVIDENCE_RUN_DIR"] = str(resolved_run)
     child_env["EVIDENCE_RUN_ID"] = context.run_id
-    # Make a script's bare `python` resolve to the recording interpreter.
-    child_env["PATH"] = os.pathsep.join(
-        [os.path.dirname(sys.executable), child_env.get("PATH", "")]
-    ).rstrip(os.pathsep)
+    child_env["PATH"] = execution.producer_path()
     try:
         completed = subprocess.run(
             executed_argv,
@@ -410,7 +400,8 @@ def run_producer(
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": context.run_id,
         "name": name,
-        "argv": list(executed_argv),
+        "argv": recorded_argv,
+        "executed_argv": list(executed_argv),
         "exit_code": effective_code,
         "started_at": started_at,
         "finished_at": finished_at,
@@ -465,6 +456,7 @@ def python_executable_problem(argv: tuple[str, ...] | list[str]) -> str | None:
 class ProducerReceipt:
     name: str
     argv: tuple[str, ...]
+    executed_argv: tuple[str, ...]
     exit_code: int
     started_at: str
     finished_at: str
@@ -495,6 +487,13 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
         argv = payload.get("argv")
         if not isinstance(argv, list) or not argv or not all(isinstance(i, str) for i in argv):
             raise EvidenceError(f"{path}: invalid argv")
+        executed_argv = payload.get("executed_argv")
+        if (
+            not isinstance(executed_argv, list)
+            or not executed_argv
+            or not all(isinstance(i, str) and i for i in executed_argv)
+        ):
+            raise EvidenceError(f"{path}: invalid executed argv")
         exit_code = payload.get("exit_code")
         if type(exit_code) is not int:
             raise EvidenceError(f"{path}: exit_code must be an integer")
@@ -516,6 +515,7 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
         receipts[name] = ProducerReceipt(
             name=name,
             argv=tuple(argv),
+            executed_argv=tuple(executed_argv),
             exit_code=exit_code,
             started_at=started_at,
             finished_at=finished_at,
@@ -584,9 +584,14 @@ def verify_receipt_artifacts(
         problems.append(f"{receipt.name}: producer did not start from the run source revision")
     if receipt.python != run_python:
         problems.append(f"{receipt.name}: producer used a different Python interpreter")
-    interpreter_problem = python_executable_problem(receipt.argv)
+    interpreter_problem = python_executable_problem(receipt.executed_argv)
     if interpreter_problem:
         problems.append(f"{receipt.name}: {interpreter_problem}")
+    if receipt.argv[0].endswith(".sh"):
+        normalized = normalize_argv(list(receipt.argv))
+        expected = execution.script_execution(root / normalized[0])
+        if list(receipt.executed_argv) != expected:
+            problems.append(f"{receipt.name}: executed script is not the trusted bash command")
     try:
         started = parse_timestamp(receipt.started_at)
         finished = parse_timestamp(receipt.finished_at)

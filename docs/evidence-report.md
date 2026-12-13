@@ -288,9 +288,18 @@ producentami.
 - Kolekcja testów, tożsamość Git i producenci używają jednej polityki
   oczyszczonego środowiska.
 - Ewaluacja innego checkoutu (`--root` różny od checkoutu verifyera) nie jest
-  dopuszczona do wydania: raport może być `COMPLETE`, ale nie jest
-  release-admissible (cross-checkout authority). Wyjątek dla fixture'ów
-  syntetycznych istnieje wyłącznie w testach.
+  dopuszczona do wydania: `is_cross_checkout` porównuje rozwiązane rooty
+  bezwarunkowo, `build_report` go używa, a raport ma
+  `run.cross_checkout=true` i `release_admissible=false`. Wyjątek dla
+  fixture'ów syntetycznych istnieje wyłącznie w testach.
+- Run zapisuje `run.root`; raport wiąże dowód z jawnie ocenianym checkoutem.
+- Playback jest wykonywany przez zaufany, absolutny `/bin/bash` (lub
+  `/usr/bin/bash`) i zapisuje `executed_argv`; walidacja wymaga dokładnie tego
+  polecenia. Tożsamość Git używa zaufanego, absolutnego `/usr/bin/git`
+  (lub `/bin/git`).
+- `PATH` producenta to wyłącznie katalog interpretera oraz `/usr/bin:/bin`;
+  `PYTHONNOUSERSITE=1` blokuje user-site, a katalog bieżący pozostaje
+  importowalny dla `-m`.
 - Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
   przypisany do dwóch producentów.
 - `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie

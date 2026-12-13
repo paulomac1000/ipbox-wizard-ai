@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from scripts import check_evidence_release
-from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate, cli
+from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate, cli, execution
 from scripts.evidence.aggregate import ScenarioInventory, build_report, validate_report
 from scripts.evidence.dimensions import (
     Activation,
@@ -40,6 +40,7 @@ from scripts.evidence.registry import CAPABILITIES, validate_registry
 from scripts.evidence.suite_policy import SUITE_POLICIES, SuitePolicy, validate_suite_policies
 
 ROOT = Path(__file__).resolve().parents[2]
+_REAL_IS_CROSS_CHECKOUT = aggregate.is_cross_checkout
 MODELS = ("m/one", "m/two")
 SCENARIOS = ("s1", "s2")
 RUN_ID = "20260101T000000Z-abcdef01"
@@ -196,11 +197,21 @@ def _receipt(
         else:
             rows.append({"path": relative, "present": False})
     started, finished = _run_window(run_dir)
+    run_payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    selected_root = Path(run_payload["root"])
+    recorded_argv = _contract_argv(name, run_dir) if argv is None else argv
+    executed_argv = list(recorded_argv)
+    if recorded_argv and recorded_argv[0].endswith(".sh"):
+        executed_argv = [
+            execution.bash_executable(),
+            str(selected_root / "scripts/verify_all_models.sh"),
+        ]
     payload = {
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": run_id,
         "name": name,
-        "argv": _contract_argv(name, run_dir) if argv is None else argv,
+        "argv": recorded_argv,
+        "executed_argv": executed_argv,
         "exit_code": exit_code,
         "started_at": started,
         "finished_at": finished,
@@ -2648,3 +2659,32 @@ def test_verifier_and_git_environments_are_sanitized() -> None:
 def test_playback_script_binds_the_explicit_interpreter() -> None:
     script = (ROOT / "scripts/verify_all_models.sh").read_text(encoding="utf-8")
     assert '"${PYTHON:-python}"' in script
+
+
+def test_cross_checkout_report_generation_blocks_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    monkeypatch.setattr(aggregate, "is_cross_checkout", _REAL_IS_CROSS_CHECKOUT)
+    report = build_report(run_dir, root)
+    assert report["run"]["cross_checkout"] is True
+    assert report["release_admissible"] is False
+
+
+def test_trusted_executables_are_absolute() -> None:
+    assert execution.git_executable().startswith("/")
+    assert execution.bash_executable().startswith("/")
+    assert execution.producer_path().split(":")[1:] == ["/usr/bin", "/bin"]
+
+
+def test_receipt_executed_script_must_use_trusted_bash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    path = run_dir / "receipts" / "playback-all.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["executed_argv"] = ["/bin/bash", "/tmp/evil.sh"]
+    _write_json(path, payload)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("trusted bash command" in p for p in report["blocking_problems"])
