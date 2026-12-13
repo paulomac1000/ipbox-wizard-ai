@@ -10,8 +10,9 @@ export EVIDENCE_RUN_ID EVIDENCE_RUN_DIR
 
 # Start every authoritative evidence process from a minimal, sanitized
 # environment so inherited PYTHONPATH/BASH_ENV/GIT_* cannot affect it.
-PYTHON_BIN := $(shell command -v python || command -v python3)
-EVIDENCE := env -i 	PATH="$(dir $(PYTHON_BIN)):/usr/bin:/bin" 	HOME="$$HOME" LANG=C.UTF-8 PYTHONNOUSERSITE=1 	EVIDENCE_RUN_DIR="$(EVIDENCE_RUN_DIR)" EVIDENCE_RUN_ID="$(EVIDENCE_RUN_ID)" 	"$(PYTHON_BIN)" -m scripts.evidence
+# For a release run, set EVIDENCE_PYTHON to the trusted absolute interpreter.
+EVIDENCE_PYTHON ?= $(shell command -v python || command -v python3)
+EVIDENCE := env -i 	PATH="$(dir $(EVIDENCE_PYTHON)):/usr/bin:/bin" 	HOME="$$HOME" LANG=C.UTF-8 PYTHONNOUSERSITE=1 	EVIDENCE_RUN_DIR="$(EVIDENCE_RUN_DIR)" EVIDENCE_RUN_ID="$(EVIDENCE_RUN_ID)" 	"$(EVIDENCE_PYTHON)" -m scripts.evidence
 
 evidence-reset:
 	$(EVIDENCE) reset

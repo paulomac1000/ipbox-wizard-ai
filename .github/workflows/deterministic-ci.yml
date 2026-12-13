@@ -174,7 +174,8 @@ jobs:
           unset OPENROUTER_API_KEY
           rm -f .coverage .coverage.*
           make full
-          python scripts/check_evidence_release.py
+          evidence_python="$(command -v python)"
+          env -i             PATH="$(dirname "$evidence_python"):/usr/bin:/bin"             HOME="$HOME" LANG=C.UTF-8 PYTHONNOUSERSITE=1             "$evidence_python" scripts/check_evidence_release.py
 
       - name: Upload reports
         if: always()

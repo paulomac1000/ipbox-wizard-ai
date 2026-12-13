@@ -73,7 +73,9 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - PATH producenta ogranicza się do katalogu interpretera i `/usr/bin:/bin`; `PYTHONNOUSERSITE=1` blokuje user-site.
 - Run zapisuje `run.root`, a produkcja, finalizacja i agregacja wymagają tego samego rozwiązanego rootu; dowód z innego checkoutu tego samego commita jest odrzucany.
 - `executed_argv` musi dokładnie odpowiadać rekonstruowalnemu kanonicznemu poleceniu (interpreter, moduł, argumenty, zaufany bash).
-- Kanoniczny CLI evidence i checker startują przez `env -i` z minimalnym PATH/HOME/LANG i `PYTHONNOUSERSITE=1`, zanim zaimportują verifier.
+- Kanoniczny CLI evidence i checker startują zewnętrznym `env -i` z minimalnym PATH/HOME/LANG i `PYTHONNOUSERSITE=1`; interpreter wybiera jawny `EVIDENCE_PYTHON` lub runner CI.
+- Usunięto możliwy do podrobienia znacznik `EVIDENCE_SANITIZED`; sanityzacja jest egzekwowana przez zewnętrzny launcher, a test behawioralny potwierdza blokadę `sitecustomize` z wrogiego `PYTHONPATH`.
+- Zaufany OS, interpreter i zależności pozostają jawnym warunkiem wdrożeniowym, nie dowodem w repozytorium.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

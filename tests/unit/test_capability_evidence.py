@@ -1975,7 +1975,8 @@ def test_release_checker_rejects_an_unproven_run(
 def test_ci_runs_the_evidence_release_gate() -> None:
     workflow = (ROOT / ".github/workflows/deterministic-ci.yml").read_text(encoding="utf-8")
     assert "Evidence lifecycle and release admission" in workflow
-    assert "python scripts/check_evidence_release.py" in workflow
+    assert "scripts/check_evidence_release.py" in workflow
+    assert "env -i" in workflow
     assert (ROOT / "scripts/check_evidence_release.py").is_file()
 
 
@@ -2726,7 +2727,41 @@ def test_python_executed_command_must_match_the_canonical_command(
 def test_authoritative_entry_points_start_sanitized() -> None:
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "EVIDENCE := env -i" in makefile
+    assert "EVIDENCE_PYTHON" in makefile
     assert "PYTHONNOUSERSITE=1" in makefile
-    checker = (ROOT / "scripts/check_evidence_release.py").read_text(encoding="utf-8")
-    assert "_bootstrap_sanitized" in checker
-    assert "os.execve" in checker
+    workflow = (ROOT / ".github/workflows/deterministic-ci.yml").read_text(encoding="utf-8")
+    assert "scripts/check_evidence_release.py" in workflow
+    assert "env -i" in workflow
+    assert "env -i" in workflow
+
+
+def test_env_launcher_blocks_python_startup_injection(tmp_path: Path) -> None:
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    marker = tmp_path / "marker"
+    _write(
+        hook / "sitecustomize.py",
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('loaded')\n",
+    )
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("PYTHONPATH", str(hook))
+    try:
+        hostile = [sys.executable, "-c", "pass"]
+        subprocess.run(hostile, check=True, env={**os.environ, "PYTHONPATH": str(hook)})
+        assert marker.exists(), "positive control failed: sitecustomize was not loaded"
+        marker.unlink()
+        subprocess.run(
+            [
+                "env",
+                "-i",
+                f"PATH={execution.producer_path()}",
+                "PYTHONNOUSERSITE=1",
+                sys.executable,
+                "-c",
+                "pass",
+            ],
+            check=True,
+        )
+        assert not marker.exists(), "sanitized launcher still loaded a startup hook"
+    finally:
+        monkeypatch.undo()

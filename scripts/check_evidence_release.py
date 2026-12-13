@@ -5,44 +5,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-
-def _bootstrap_sanitized() -> None:
-    """Re-exec once under a minimal environment before importing the verifier."""
-    if os.environ.get("EVIDENCE_SANITIZED") == "1":
-        return
-    untrusted = {
-        "BASH_ENV",
-        "ENV",
-        "PYTHONPATH",
-        "PYTHONHOME",
-        "PYTHONSTARTUP",
-        "PYTHONUSERBASE",
-        "LD_PRELOAD",
-        "LD_LIBRARY_PATH",
-        "SHELLOPTS",
-        "BASHOPTS",
-        "CDPATH",
-    }
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("GIT_", "BASH_FUNC_", "PYTHON", "LD_", "COV_", "PYTEST_"))
-        and key not in untrusted
-    }
-    env["PATH"] = f"{os.path.dirname(sys.executable)}:/usr/bin:/bin"
-    env["PYTHONNOUSERSITE"] = "1"
-    env["EVIDENCE_SANITIZED"] = "1"
-    os.execve(sys.executable, [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]], env)
-
-
-if __name__ == "__main__":
-    _bootstrap_sanitized()
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
