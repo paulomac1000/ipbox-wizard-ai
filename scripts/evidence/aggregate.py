@@ -1046,6 +1046,10 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     """Build and validate one run-scoped evidence report."""
     resolved_run = run_dir.resolve()
     context = load_run_context(resolved_run)
+    if root.resolve() != context.root.resolve():
+        raise EvidenceError(
+            f"aggregation root {root} differs from the recorded run root {context.root}"
+        )
     run_identity = context.identity
     identity_after = load_identity_after(resolved_run)
     source_stable = same_source(run_identity, identity_after)

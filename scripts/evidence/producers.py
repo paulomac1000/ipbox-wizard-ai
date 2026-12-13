@@ -137,7 +137,11 @@ def load_run_context(run_dir: Path) -> RunContext:
 
 def finish_run(run_dir: Path, root: Path) -> SourceIdentity:
     resolved_run = run_dir.resolve()
-    load_run_context(resolved_run)
+    context = load_run_context(resolved_run)
+    if root.resolve() != context.root.resolve():
+        raise EvidenceError(
+            f"finalization root {root} differs from the recorded run root {context.root}"
+        )
     with run_lifecycle_lock(resolved_run):
         if (resolved_run / IDENTITY_AFTER_FILE).exists():
             raise EvidenceError(f"run directory {resolved_run} is already finalized")
@@ -307,6 +311,10 @@ def run_producer(
             raise EvidenceError("; ".join(problems))
     context = load_run_context(run_dir.resolve())
     resolved_run = run_dir.resolve()
+    if root.resolve() != context.root.resolve():
+        raise EvidenceError(
+            f"{name}: producer root {root} differs from the recorded run root {context.root}"
+        )
     if (resolved_run / IDENTITY_AFTER_FILE).exists():
         raise EvidenceError(f"run directory {resolved_run} is already finalized")
     bind_output_paths(name, argv, resolved_run, root)
@@ -587,11 +595,16 @@ def verify_receipt_artifacts(
     interpreter_problem = python_executable_problem(receipt.executed_argv)
     if interpreter_problem:
         problems.append(f"{receipt.name}: {interpreter_problem}")
-    if receipt.argv[0].endswith(".sh"):
-        normalized = normalize_argv(list(receipt.argv))
-        expected = execution.script_execution(root / normalized[0])
-        if list(receipt.executed_argv) != expected:
-            problems.append(f"{receipt.name}: executed script is not the trusted bash command")
+    if receipt.name in CONTRACT_BY_NAME:
+        try:
+            expected_argv = resolve_producer_argv(list(receipt.argv), root)
+        except EvidenceError as exc:
+            problems.append(f"{receipt.name}: {exc}")
+        else:
+            if list(receipt.executed_argv) != expected_argv:
+                problems.append(
+                    f"{receipt.name}: executed command does not match the canonical command"
+                )
     try:
         started = parse_timestamp(receipt.started_at)
         finished = parse_timestamp(receipt.finished_at)

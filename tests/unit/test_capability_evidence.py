@@ -898,8 +898,9 @@ def test_makefile_keeps_the_canonical_gate_and_adds_evidence() -> None:
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "full: test verify" in makefile
     assert "evidence" in next(line for line in makefile.splitlines() if line.startswith(".PHONY"))
-    assert "python -m scripts.evidence generate" in makefile
-    assert "python -m scripts.evidence begin" in makefile
+    assert "$(EVIDENCE) generate" in makefile
+    assert "$(EVIDENCE) begin" in makefile
+    assert "env -i" in makefile
 
 
 def test_cli_inventory_lists_the_registry() -> None:
@@ -2687,4 +2688,45 @@ def test_receipt_executed_script_must_use_trusted_bash(
     _write_json(path, payload)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
-    assert any("trusted bash command" in p for p in report["blocking_problems"])
+    assert any("executed command does not match" in p for p in report["blocking_problems"])
+
+
+def test_run_root_must_match_the_recorded_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(EvidenceError, match="differs from the recorded run root"):
+        run_producer(
+            run_dir,
+            other,
+            "cassette-policy",
+            [sys.executable, "scripts/check_cassette_policy.py"],
+        )
+    with pytest.raises(EvidenceError, match="differs from the recorded run root"):
+        finish_run(run_dir, other)
+    with pytest.raises(EvidenceError, match="differs from the recorded run root"):
+        build_report(run_dir, other)
+
+
+def test_python_executed_command_must_match_the_canonical_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    path = run_dir / "receipts" / "unit-tests.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["executed_argv"] = ["/bin/true", "scripts/unit"]
+    _write_json(path, payload)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("executed command does not match" in p for p in report["blocking_problems"])
+
+
+def test_authoritative_entry_points_start_sanitized() -> None:
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "EVIDENCE := env -i" in makefile
+    assert "PYTHONNOUSERSITE=1" in makefile
+    checker = (ROOT / "scripts/check_evidence_release.py").read_text(encoding="utf-8")
+    assert "_bootstrap_sanitized" in checker
+    assert "os.execve" in checker

@@ -292,7 +292,15 @@ producentami.
   bezwarunkowo, `build_report` go używa, a raport ma
   `run.cross_checkout=true` i `release_admissible=false`. Wyjątek dla
   fixture'ów syntetycznych istnieje wyłącznie w testach.
-- Run zapisuje `run.root`; raport wiąże dowód z jawnie ocenianym checkoutem.
+- Run zapisuje `run.root`; `run_producer`, `finish_run` i `build_report`
+  wymagają dokładnie tego samego, rozwiązanego rootu, więc producenci i
+  agregacja nie mogą działać na różnych checkoutach tego samego commita.
+- `executed_argv` każdego producenta musi być dokładnie rekonstruowalnym,
+  kanonicznym poleceniem (interpreter, moduł, argumenty, zaufany bash), a nie
+  tylko zgodnym `argv`.
+- Kanoniczne wejścia evidence uruchamiają się przez `env -i` z minimalnym
+  `PATH`, `HOME`, `LANG` i `PYTHONNOUSERSITE=1`; checker ponownie uruchamia
+  się w oczyszczonym środowisku przed importem verifyera.
 - Playback jest wykonywany przez zaufany, absolutny `/bin/bash` (lub
   `/usr/bin/bash`) i zapisuje `executed_argv`; walidacja wymaga dokładnie tego
   polecenia. Tożsamość Git używa zaufanego, absolutnego `/usr/bin/git`
