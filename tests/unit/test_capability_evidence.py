@@ -2765,3 +2765,27 @@ def test_env_launcher_blocks_python_startup_injection(tmp_path: Path) -> None:
         assert not marker.exists(), "sanitized launcher still loaded a startup hook"
     finally:
         monkeypatch.undo()
+
+
+def test_git_replacement_objects_cannot_forge_exact_revision(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "a.txt", "A\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "A")
+    commit_a = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    _write(root / "a.txt", "B\n")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "B")
+    commit_b = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    _git(root, "replace", commit_a, commit_b)
+    _git(root, "checkout", "--detach", commit_a)
+    _git(root, "reset", "--hard")
+    identity = capture_identity(root)
+    assert identity.commit_sha == commit_a
+    assert identity.worktree_matches_commit is False

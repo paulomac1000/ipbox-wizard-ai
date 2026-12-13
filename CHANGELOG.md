@@ -76,6 +76,7 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Kanoniczny CLI evidence i checker startują zewnętrznym `env -i` z minimalnym PATH/HOME/LANG i `PYTHONNOUSERSITE=1`; interpreter wybiera jawny `EVIDENCE_PYTHON` lub runner CI.
 - Usunięto możliwy do podrobienia znacznik `EVIDENCE_SANITIZED`; sanityzacja jest egzekwowana przez zewnętrzny launcher, a test behawioralny potwierdza blokadę `sitecustomize` z wrogiego `PYTHONPATH`.
 - Zaufany OS, interpreter i zależności pozostają jawnym warunkiem wdrożeniowym, nie dowodem w repozytorium.
+- Wszystkie autorytatywne operacje Git używają `--no-replace-objects`; `git replace` nie może podstawić innego drzewa pod recenzowany SHA.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

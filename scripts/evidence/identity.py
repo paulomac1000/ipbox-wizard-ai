@@ -68,7 +68,7 @@ def _git_env() -> dict[str, str]:
 def _run_git(root: Path, *args: str) -> str | None:
     try:
         completed = subprocess.run(
-            [execution.git_executable(), *args],
+            [execution.git_executable(), "--no-replace-objects", *args],
             cwd=root,
             env=_git_env(),
             check=False,
