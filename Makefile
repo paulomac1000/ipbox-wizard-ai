@@ -37,7 +37,7 @@ verify: evidence-init
 	python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name vcr-precommit -- \
 		python scripts/vcr_precommit.py --all-models; \
 	python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name benchmark-report --artifact benchmark-summary.json -- \
-		python scripts/benchmark_report.py --output $(EVIDENCE_RUN_DIR)/benchmark-summary.json; \
+		python scripts/benchmark_report.py --output=$(EVIDENCE_RUN_DIR)/benchmark-summary.json; \
 	VCR_MODE=playback python -m scripts.evidence run --run-dir $(EVIDENCE_RUN_DIR) --name playback-all \
 		--artifact playback-manifest.json -- ./scripts/verify_all_models.sh
 

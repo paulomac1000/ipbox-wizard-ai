@@ -327,6 +327,9 @@ def load_playback(
             )
             continue
         seen_inodes[inode] = junit_name
+        if path.stat().st_nlink != 1:
+            problems.append(f"playback {model}: JUnit is hardlinked")
+            continue
         if _sha256(path) != expected_digest or path.stat().st_size != expected_bytes:
             problems.append(f"playback {model}: JUnit digest does not match the manifest")
             continue
@@ -986,6 +989,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     missing_producers = [name for name in REQUIRED_PRODUCERS if name not in receipts]
     problems.integrity.extend(f"missing producer receipt: {name}" for name in missing_producers)
     run_python = python_identity()
+    artifact_inodes: dict[tuple[int, int], str] = {}
     for receipt in receipts.values():
         problems.integrity.extend(
             verify_receipt_artifacts(
@@ -998,6 +1002,23 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 run_finished_at=identity_after.captured_at,
             )
         )
+        for artifact in receipt.artifacts:
+            relative = artifact.get("path")
+            if not isinstance(relative, str) or artifact.get("present") is not True:
+                continue
+            try:
+                path = artifact_path(resolved_run, relative)
+            except EvidenceError:
+                continue
+            if not path.is_file():
+                continue
+            identity = artifact_identity(path)
+            owner = artifact_inodes.get(identity)
+            if owner is not None and owner != relative:
+                problems.integrity.append(
+                    f"artifact {relative!r} aliases {owner!r} across receipts"
+                )
+            artifact_inodes[identity] = relative
 
     try:
         expected = ExpectedInventory(
@@ -1114,19 +1135,24 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 "skipped_tests": len(evaluation.skipped),
                 "complete": evaluation.complete,
                 "evaluation_reason": evaluation.reason,
+                "required_milestones": [item.value for item in policy.required_milestones],
                 "milestones": milestones,
             }
         )
 
     status = _status(capabilities, problems, matrix, suite_rows, source_stable, compatibility)
-    required_milestones_achieved = all(
-        all(
-            milestone["state"] == MilestoneState.ACHIEVED.value
-            for milestone in row["milestones"]
-            if milestone["milestone"] in {item.value for item in RELEASE_MILESTONES}
-            and row["activation"] == Activation.ACTIVE.value
+
+    def _required_achieved(row: dict[str, Any]) -> bool:
+        states = {item["milestone"]: item["state"] for item in row["milestones"]}
+        required = row.get("required_milestones", [])
+        return bool(required) and all(
+            states.get(name) == MilestoneState.ACHIEVED.value for name in required
         )
+
+    required_milestones_achieved = all(
+        _required_achieved(row)
         for row in suite_rows
+        if row["activation"] == Activation.ACTIVE.value
     )
     release_admissible = (
         status is EvidenceStatus.COMPLETE
@@ -1145,15 +1171,23 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     )
 
     accepted_cost = 0.0
+    seen_cost_models: set[str] = set()
     for row in benchmark.get("models", []):
-        if not isinstance(row, dict) or row.get("complete_and_valid") is not True:
+        if not isinstance(row, dict):
+            continue
+        model = row.get("model")
+        if not isinstance(model, str) or model in seen_cost_models:
+            continue
+        seen_cost_models.add(model)
+        if row.get("complete_and_valid") is not True:
             continue
         cost = row.get("actual_cost_usd")
         if isinstance(cost, bool) or not isinstance(cost, int | float):
             continue
         if math.isfinite(float(cost)) and cost >= 0:
             accepted_cost += float(cost)
-    accepted_cost = round(accepted_cost, 6)
+    cost_valid = not (problems.integrity or problems.failure or problems.execution)
+    accepted_cost = round(accepted_cost, 6) if cost_valid else None
 
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -1200,6 +1234,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         "suites": suite_rows,
         "cost": {
             "scope": "accepted_cassettes_only",
+            "valid": cost_valid,
             "amount_usd": accepted_cost,
             "excludes": [
                 "rejected or billed transport attempts",
@@ -1259,6 +1294,12 @@ def validate_report(report: dict[str, Any]) -> None:
             raise EvidenceError("offline evidence cannot observe LIVE")
     if report["cost"]["scope"] != "accepted_cassettes_only":
         raise EvidenceError("cost scope must stay limited to accepted cassettes")
+    amount = report["cost"].get("amount_usd")
+    if report["cost"].get("valid") is True:
+        if isinstance(amount, bool) or not isinstance(amount, int | float):
+            raise EvidenceError("valid cost must be a finite number")
+    elif amount is not None:
+        raise EvidenceError("invalid cost must not report an amount")
     for artifact in report["artifacts"]:
         if len(artifact["sha256"]) != 64:
             raise EvidenceError(f"artifact {artifact['path']}: invalid sha256")

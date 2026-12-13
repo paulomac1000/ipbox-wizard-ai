@@ -130,16 +130,20 @@ Każda wymagana bramka ma jeden kanoniczny kontrakt w
 `scripts/evidence/contracts.py`: nazwę, wymagany początek argv, wymagane
 argumenty i wymagane artefakty.
 
-- `unit-tests` — `python -m pytest tests/unit`, `--junitxml`, `unit.junit.xml`;
+- `unit-tests` — `python -m pytest tests/unit`, `--junitxml`,
+  `--cov=python_helper`, `--cov-fail-under=90`, `unit.junit.xml`;
 - `free-suite` — `python -m pytest tests`, `--junitxml`, `free-suite.junit.xml`;
 - `cassette-policy` — `python scripts/check_cassette_policy.py`;
 - `vcr-precommit` — `python scripts/vcr_precommit.py --all-models`;
 - `benchmark-report` — `python scripts/benchmark_report.py`, `benchmark-summary.json`;
 - `playback-all` — `scripts/verify_all_models.sh`, `playback-manifest.json`.
 
-Receipt o nazwie wymaganej bramki, ale z komendą `true`, innym zakresem albo
-flagą selekcji pytest (`-k`, `-x`, `--deselect`, …) jest odrzucany. Manifest
-playbacku jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
+Receipt o nazwie wymaganej bramki, ale z komendą `true`, innym zakresem, flagą
+selekcji pytest (`-k`, `-x`, `--deselect=…`), nieznaną opcją, `--no-cov`,
+`--run-llm` albo `--vcr-mode` jest odrzucany. Opcje `--junitxml` i `--output`
+muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu. Producent
+Python musi działać pod tym samym interpreterem co wrapper. Manifest playbacku
+jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
 ## Kompletność
 
@@ -157,6 +161,8 @@ Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalog
 - w free-suite dozwolone są wyłącznie 46 skipów testów LLM; każdy inny skip
   oznacza niekompletność;
 - każdy wymagany test musi być obecny, wykonany i zaliczony;
+- artefakty nie mogą być symlinkami ani twardymi linkami; alias między
+  producentami jest odrzucany;
 - `skipped` nie jest `passed`;
 - duplikat testu, błąd kolekcji, pusty raport i zerowa liczba testów są
   odrzucane;
@@ -207,6 +213,10 @@ Milestone'y są raportowane osobno, każdy z własnym dowodem:
 - `REGRESSION_BASELINE_ACCEPTED` — kompletna macierz z zweryfikowanym provenance;
 - `RELIABILITY_EVALUATED` — właściciel #18; w tym raporcie `PENDING_APPROVAL`.
 
+Wydanie wymaga **wszystkich** milestone'ów zadeklarowanych jako wymagane przez
+politykę danej suite, nie listy zaszytej w agregatorze. Zmiana polityki zmienia
+bramkę wydania.
+
 ## Granice zaufania
 
 Hash dowodzi, że artefakt jest tym, który wskazano, oraz że wiąże się z tym samym
@@ -243,6 +253,8 @@ producentami.
 ## Obsługa błędów
 
 - Brak lub pusty artefakt → błąd agregacji, brak raportu.
+- Run jest jednorazowy: po `finish` nie można ponownie otworzyć, dopisać
+  receiptu ani wydłużyć okna wykonania.
 - Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc stary
   plik nie może zostać zaliczony jako świeży wynik.
 - Producent działa w środowisku bez instrumentacji coverage harnessu testowego.

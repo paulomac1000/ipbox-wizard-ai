@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import check_evidence_release
 from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate, cli
 from scripts.evidence.aggregate import ScenarioInventory, build_report, validate_report
 from scripts.evidence.dimensions import (
@@ -32,6 +33,7 @@ from scripts.evidence.producers import (
     load_identity_after,
     load_receipts,
     python_identity,
+    resolve_producer_argv,
     run_producer,
 )
 from scripts.evidence.registry import CAPABILITIES, validate_registry
@@ -73,18 +75,40 @@ def _junit(cases: list[tuple[str, str, str]]) -> str:
     return "<?xml version='1.0'?>" + header + "".join(body) + "</testsuite>"
 
 
-CONTRACT_ARGV = {
-    "unit-tests": ["python", "-m", "pytest", "tests/unit", "--junitxml=unit.junit.xml"],
-    "free-suite": ["python", "-m", "pytest", "tests", "--junitxml=free-suite.junit.xml"],
-    "cassette-policy": ["python", "scripts/check_cassette_policy.py"],
-    "vcr-precommit": ["python", "scripts/vcr_precommit.py", "--all-models"],
-    "benchmark-report": [
-        "python",
-        "scripts/benchmark_report.py",
-        "--output=benchmark-summary.json",
-    ],
-    "playback-all": ["./scripts/verify_all_models.sh"],
-}
+def _contract_argv(name: str, run_dir: Path) -> list[str]:
+    if name == "unit-tests":
+        return [
+            "python",
+            "-m",
+            "pytest",
+            "tests/unit",
+            "--cov=python_helper",
+            "--cov-report=term-missing",
+            "--cov-fail-under=90",
+            f"--junitxml={run_dir / 'unit.junit.xml'}",
+        ]
+    if name == "free-suite":
+        return [
+            "python",
+            "-m",
+            "pytest",
+            "tests",
+            f"--junitxml={run_dir / 'free-suite.junit.xml'}",
+            "-q",
+        ]
+    if name == "cassette-policy":
+        return ["python", "scripts/check_cassette_policy.py"]
+    if name == "vcr-precommit":
+        return ["python", "scripts/vcr_precommit.py", "--all-models"]
+    if name == "benchmark-report":
+        return [
+            "python",
+            "scripts/benchmark_report.py",
+            f"--output={run_dir / 'benchmark-summary.json'}",
+        ]
+    if name == "playback-all":
+        return ["./scripts/verify_all_models.sh"]
+    return ["python", "-c", "pass"]
 
 
 def _required_cases() -> list[tuple[str, str, str]]:
@@ -176,7 +200,7 @@ def _receipt(
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": run_id,
         "name": name,
-        "argv": CONTRACT_ARGV.get(name, ["python", "-c", "pass"]) if argv is None else argv,
+        "argv": _contract_argv(name, run_dir) if argv is None else argv,
         "exit_code": exit_code,
         "started_at": started,
         "finished_at": finished,
@@ -184,7 +208,17 @@ def _receipt(
         "identity_after": identity,
         "source_stable": True,
         "python": python_identity(),
-        "contract": name if name in CONTRACT_ARGV else None,
+        "contract": name
+        if name
+        in {
+            "unit-tests",
+            "free-suite",
+            "cassette-policy",
+            "vcr-precommit",
+            "benchmark-report",
+            "playback-all",
+        }
+        else None,
         "stdout_sha256": "0" * 64,
         "stdout_bytes": 0,
         "stderr_sha256": "0" * 64,
@@ -1635,7 +1669,11 @@ def test_producer_missing_required_artifact_returns_failure(tmp_path: Path) -> N
         run_dir,
         root,
         "benchmark-report",
-        [sys.executable, "scripts/benchmark_report.py", "--output=/dev/null"],
+        [
+            sys.executable,
+            "scripts/benchmark_report.py",
+            f"--output={run_dir / 'benchmark-summary.json'}",
+        ],
     )
     assert code == 1
     receipt = load_receipts(run_dir)["benchmark-report"]
@@ -1689,3 +1727,224 @@ def test_local_provenance_maps_parsed_response_tampering() -> None:
         "tests/unit/test_vcr_and_client.py::test_playback_rejects_tampered_parsed_response"
         in local.unit_tests
     )
+
+
+# ---------------------------------------------------------------------------
+# Third review batch
+# ---------------------------------------------------------------------------
+
+
+def _unit_argv(
+    run_dir: Path, *, coverage: bool = True, extra: list[str] | None = None
+) -> list[str]:
+    argv = [
+        "python",
+        "-m",
+        "pytest",
+        "tests/unit",
+        f"--junitxml={run_dir / 'unit.junit.xml'}",
+    ]
+    if coverage:
+        argv.extend(["--cov=python_helper", "--cov-fail-under=90"])
+    if extra:
+        argv.extend(extra)
+    return argv
+
+
+def test_unit_producer_requires_the_coverage_threshold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=_unit_argv(run_dir, coverage=False),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--cov=python_helper" in p for p in report["blocking_problems"])
+
+
+@pytest.mark.parametrize("flag", ["--run-llm", "--vcr-mode=none", "--no-cov"])
+def test_live_or_disabled_coverage_flags_are_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "free-suite",
+        ("free-suite.junit.xml",),
+        identity=_identity(run_dir),
+        argv=[
+            "python",
+            "-m",
+            "pytest",
+            "tests",
+            f"--junitxml={run_dir / 'free-suite.junit.xml'}",
+            flag,
+        ],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_undeclared_producer_option_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=_unit_argv(run_dir, extra=["--random-order"]),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("undeclared option" in p for p in report["blocking_problems"])
+
+
+def test_output_option_must_point_inside_the_run(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "benchmark_report.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    with pytest.raises(EvidenceError, match="must point to"):
+        run_producer(
+            run_dir,
+            root,
+            "benchmark-report",
+            [sys.executable, "scripts/benchmark_report.py", "--output=/tmp/elsewhere.json"],
+        )
+
+
+def test_python_producer_runs_under_the_recording_interpreter(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    code = run_producer(
+        run_dir, root, "cassette-policy", ["python", "scripts/check_cassette_policy.py"]
+    )
+    assert code == 0
+    receipt = load_receipts(run_dir)["cassette-policy"]
+    assert receipt.argv[0] == sys.executable
+
+
+def test_foreign_python_executable_is_refused(tmp_path: Path) -> None:
+    fake = tmp_path / "bin" / "python"
+    fake.parent.mkdir()
+    fake.symlink_to("/bin/true")
+    with pytest.raises(EvidenceError, match="differs from the recording interpreter"):
+        resolve_producer_argv([str(fake)])
+
+
+def test_run_metadata_symlink_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    outside = tmp_path / "run.json"
+    outside.write_bytes((run_dir / "run.json").read_bytes())
+    (run_dir / "run.json").unlink()
+    (run_dir / "run.json").symlink_to(outside)
+    with pytest.raises(EvidenceError, match="symlink"):
+        build_report(run_dir, root)
+
+
+def test_hardlinked_artifact_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    outside = tmp_path / "outside-unit.xml"
+    outside.write_bytes((run_dir / "unit.junit.xml").read_bytes())
+    (run_dir / "unit.junit.xml").unlink()
+    os.link(outside, run_dir / "unit.junit.xml")
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("hardlinked" in p for p in report["blocking_problems"])
+
+
+def test_executable_bit_mismatch_breaks_clean_tree(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    (root / "a.txt").chmod(0o755)
+    assert capture_identity(root).worktree_matches_commit is False
+
+
+def test_symlink_swap_breaks_clean_tree(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    (root / "a.txt").unlink()
+    (root / "other.txt").write_bytes(b"original\n")
+    (root / "a.txt").symlink_to("other.txt")
+    assert capture_identity(root).worktree_matches_commit is False
+
+
+def test_policy_required_milestones_gate_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    policies = tuple(
+        replace(
+            policy,
+            required_milestones=(*policy.required_milestones, Milestone.RELIABILITY_EVALUATED),
+        )
+        if policy.suite_id == "deterministic.unit"
+        else policy
+        for policy in SUITE_POLICIES
+    )
+    monkeypatch.setattr(aggregate, "SUITE_POLICIES", policies)
+    report = build_report(run_dir, root)
+    assert report["release_admissible"] is False
+    row = _suite(report, "deterministic.unit")
+    states = {item["milestone"]: item["state"] for item in row["milestones"]}
+    assert states["RELIABILITY_EVALUATED"] == "PENDING_APPROVAL"
+    assert "RELIABILITY_EVALUATED" in row["required_milestones"]
+
+
+def test_completed_run_cannot_be_reopened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    with pytest.raises(EvidenceError, match="already finalized"):
+        begin_run(run_dir, root, run_id=RUN_ID)
+    with pytest.raises(EvidenceError, match="already finalized"):
+        finish_run(run_dir, root)
+    with pytest.raises(EvidenceError, match="already finalized"):
+        run_producer(
+            run_dir, root, "cassette-policy", ["python", "scripts/check_cassette_policy.py"]
+        )
+
+
+def test_invalid_benchmark_rows_do_not_report_cost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _rewrite_benchmark(
+        run_dir,
+        lambda data: data["models"].__setitem__(1, dict(data["models"][0])),
+    )
+    report = build_report(run_dir, root)
+    assert report["cost"]["valid"] is False
+    assert report["cost"]["amount_usd"] is None
+
+
+def test_release_checker_requires_complete_admissible_exact_commit(tmp_path: Path) -> None:
+    reports = tmp_path / "reports" / "evidence" / "run"
+    reports.mkdir(parents=True)
+    payload = {
+        "evidence_status": "COMPLETE",
+        "release_admissible": True,
+        "run": {"identity": {"commit_sha": "a" * 40}},
+    }
+    (reports / "evidence-report.json").write_text(json.dumps(payload), encoding="utf-8")
+    ok, _ = check_evidence_release.check(tmp_path, head_sha="a" * 40)
+    assert ok
+    bad, message = check_evidence_release.check(tmp_path, head_sha="b" * 40)
+    assert bad is False and "does not match HEAD" in message
+
+
+def test_ci_runs_the_evidence_release_gate() -> None:
+    workflow = (ROOT / ".github/workflows/deterministic-ci.yml").read_text(encoding="utf-8")
+    assert "Evidence lifecycle and release admission" in workflow
+    assert "python scripts/check_evidence_release.py" in workflow
+    assert (ROOT / "scripts/check_evidence_release.py").is_file()

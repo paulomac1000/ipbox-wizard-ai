@@ -201,7 +201,8 @@ def render_summary(report: dict[str, object]) -> str:
         f"{summary['coverage_direct']} DIRECT, {summary['coverage_partial']} PARTIAL, "
         f"{summary['coverage_none']} NONE, {summary['not_implemented']} not implemented",
         f"- observed evidence kinds: {summary['evidence_kinds_observed']}",
-        f"- cost (accepted cassettes only): ${cost['amount_usd']:.6f}",
+        "- cost (accepted cassettes only): "
+        + (f"${cost['amount_usd']:.6f}" if cost.get("valid") else "unavailable"),
         "",
         "## Claim boundaries",
         "",

@@ -64,6 +64,8 @@ def begin_run(run_dir: Path, root: Path, run_id: str | None = None) -> RunContex
     resolved_run = run_dir.resolve()
     resolved_run.mkdir(parents=True, exist_ok=True)
     run_file = resolved_run / RUN_FILE
+    if (resolved_run / IDENTITY_AFTER_FILE).exists():
+        raise EvidenceError(f"run directory {resolved_run} is already finalized")
     if run_file.exists():
         context = load_run_context(resolved_run)
         if run_id is not None and context.run_id != run_id:
@@ -91,7 +93,7 @@ def begin_run(run_dir: Path, root: Path, run_id: str | None = None) -> RunContex
 
 
 def load_run_context(run_dir: Path) -> RunContext:
-    path = run_dir / RUN_FILE
+    path = confined_metadata_path(run_dir, RUN_FILE)
     payload = _read_json(path)
     if payload.get("schema_version") != RUN_CONTEXT_VERSION:
         raise EvidenceError(f"{path}: unsupported run context schema")
@@ -113,13 +115,23 @@ def load_run_context(run_dir: Path) -> RunContext:
 def finish_run(run_dir: Path, root: Path) -> SourceIdentity:
     resolved_run = run_dir.resolve()
     load_run_context(resolved_run)
+    if (resolved_run / IDENTITY_AFTER_FILE).exists():
+        raise EvidenceError(f"run directory {resolved_run} is already finalized")
     identity = capture_identity(root)
     _write_json(resolved_run / IDENTITY_AFTER_FILE, identity.to_dict())
     return identity
 
 
 def load_identity_after(run_dir: Path) -> SourceIdentity:
-    return identity_from_mapping(_read_json(run_dir / IDENTITY_AFTER_FILE))
+    return identity_from_mapping(_read_json(confined_metadata_path(run_dir, IDENTITY_AFTER_FILE)))
+
+
+def confined_metadata_path(run_dir: Path, relative: str) -> Path:
+    """Resolve a run metadata file with the same confinement as artifacts."""
+    path = artifact_path(run_dir, relative)
+    if not path.is_file():
+        raise EvidenceError(f"missing {relative}")
+    return path
 
 
 def artifact_path(run_dir: Path, relative: str) -> Path:
@@ -138,6 +150,47 @@ def artifact_path(run_dir: Path, relative: str) -> Path:
     if any(part.is_symlink() for part in unresolved.parents if run_dir.resolve() in part.parents):
         raise EvidenceError(f"artifact reference {relative!r} passes through a symlink")
     return resolved
+
+
+def _python_like(value: str) -> bool:
+    name = Path(value).name
+    return name in {"python", "python3"} or name.startswith("python3.")
+
+
+def resolve_producer_argv(argv: list[str]) -> list[str]:
+    """Run every python producer under the recording interpreter, never another one."""
+    if not argv:
+        raise EvidenceError("producer argv must be non-empty")
+    first = argv[0]
+    if not _python_like(first):
+        return list(argv)
+    resolved = first if os.path.isabs(first) else shutil.which(first)
+    if resolved is None:
+        raise EvidenceError(f"producer executable {first!r} is not on PATH")
+    if os.path.realpath(resolved) != os.path.realpath(sys.executable):
+        raise EvidenceError(
+            f"producer interpreter {resolved} differs from the recording interpreter "
+            f"{sys.executable}"
+        )
+    return [sys.executable, *argv[1:]]
+
+
+def bind_output_paths(name: str, argv: list[str], run_dir: Path) -> None:
+    """Require output options to point at the declared artifact inside the run."""
+    contract = CONTRACT_BY_NAME.get(name)
+    if contract is None:
+        return
+    for option, artifact in contract.output_bindings:
+        values = [
+            item.split("=", 1)[1]
+            for item in argv
+            if item.startswith(f"{option}=") and len(item) > len(option) + 1
+        ]
+        if len(values) != 1:
+            raise EvidenceError(f"{name}: {option} must be given exactly once")
+        expected = artifact_path(run_dir, artifact)
+        if Path(values[0]).resolve() != expected:
+            raise EvidenceError(f"{name}: {option} must point to {artifact}")
 
 
 def _sha256_file(path: Path) -> tuple[str, int]:
@@ -168,6 +221,10 @@ def run_producer(
             raise EvidenceError("; ".join(problems))
     context = load_run_context(run_dir.resolve())
     resolved_run = run_dir.resolve()
+    if (resolved_run / IDENTITY_AFTER_FILE).exists():
+        raise EvidenceError(f"run directory {resolved_run} is already finalized")
+    bind_output_paths(name, argv, resolved_run)
+    executed_argv = resolve_producer_argv(list(argv))
     declared_names = tuple(dict.fromkeys((*artifacts, *required_artifacts(name))))
     declared = [artifact_path(resolved_run, relative) for relative in declared_names]
     # Remove declared outputs first so a command that exits zero without writing
@@ -183,9 +240,15 @@ def run_producer(
         key: value
         for key, value in os.environ.items()
         if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
+        and key not in {"OPENROUTER_API_KEY", "LLM_PAID_RUN_CONFIRMATION"}
     }
+    child_env["VCR_MODE"] = "playback"
+    # Make a script's bare `python` resolve to the recording interpreter.
+    child_env["PATH"] = os.pathsep.join(
+        [os.path.dirname(sys.executable), child_env.get("PATH", "")]
+    ).rstrip(os.pathsep)
     completed = subprocess.run(
-        argv,
+        executed_argv,
         cwd=root,
         env=child_env,
         check=False,
@@ -226,7 +289,7 @@ def run_producer(
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": context.run_id,
         "name": name,
-        "argv": list(argv),
+        "argv": list(executed_argv),
         "exit_code": effective_code,
         "started_at": started_at,
         "finished_at": finished_at,
@@ -259,9 +322,9 @@ def python_executable_problem(argv: tuple[str, ...] | list[str]) -> str | None:
     if not argv:
         return "empty argv"
     first = argv[0]
-    if first not in {"python", "python3"} and not first.startswith("python3."):
+    if not _python_like(first):
         return None
-    resolved = shutil.which(first)
+    resolved = first if os.path.isabs(first) else shutil.which(first)
     if resolved is None:
         return f"producer executable {first!r} is not on PATH"
     if os.path.realpath(resolved) != os.path.realpath(sys.executable):
@@ -291,7 +354,10 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
     if not receipts_dir.is_dir():
         return {}
     receipts: dict[str, ProducerReceipt] = {}
-    for path in sorted(receipts_dir.glob("*.json")):
+    for candidate in sorted(receipts_dir.iterdir()):
+        if candidate.is_symlink() or not candidate.is_file():
+            raise EvidenceError(f"{candidate}: receipt must be a regular file")
+        path = artifact_path(run_dir, f"{RECEIPTS_DIRECTORY}/{candidate.name}")
         payload = _read_json(path)
         if payload.get("schema_version") != PRODUCER_RECEIPT_VERSION:
             raise EvidenceError(f"{path}: unsupported receipt schema")
@@ -365,7 +431,15 @@ def verify_receipt_artifacts(
 ) -> list[str]:
     """Return every integrity problem found in one receipt and its artifacts."""
     problems: list[str] = []
-    payload = _read_json(run_dir.resolve() / RECEIPTS_DIRECTORY / f"{receipt.name}.json")
+    try:
+        receipt_path = artifact_path(run_dir, f"{RECEIPTS_DIRECTORY}/{receipt.name}.json")
+        payload = _read_json(receipt_path)
+    except EvidenceError as exc:
+        return [f"{receipt.name}: {exc}"]
+    try:
+        bind_output_paths(receipt.name, list(receipt.argv), run_dir)
+    except EvidenceError as exc:
+        problems.append(f"{receipt.name}: {exc}")
     if payload.get("run_id") != run_id:
         problems.append(
             f"{receipt.name}: receipt belongs to run {payload.get('run_id')!r}, expected {run_id!r}"
@@ -429,6 +503,8 @@ def verify_receipt_artifacts(
                 f"{receipt.name}: artifacts {seen_inodes[identity]!r} and {relative!r} are aliases"
             )
         seen_inodes[identity] = relative
+        if path.stat().st_nlink != 1:
+            problems.append(f"{receipt.name}: artifact {relative!r} is hardlinked")
         digest, size = _sha256_file(path)
         if artifact.get("sha256") != digest:
             problems.append(f"{receipt.name}: artifact {relative!r} sha256 mismatch")

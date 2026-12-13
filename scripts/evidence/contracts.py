@@ -23,6 +23,8 @@ class ProducerContract:
     required_tokens: tuple[str, ...]
     artifacts: tuple[str, ...]
     forbidden_tokens: tuple[str, ...] = ()
+    allowed_options: tuple[str, ...] = ()
+    output_bindings: tuple[tuple[str, str], ...] = ()
     forbid_pytest_selectors: bool = False
 
     def __post_init__(self) -> None:
@@ -36,8 +38,17 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
     ProducerContract(
         name="unit-tests",
         command=(PREFIX, "-m", "pytest", "tests/unit"),
-        required_tokens=("--junitxml",),
+        required_tokens=("--junitxml", "--cov=python_helper", "--cov-fail-under=90"),
         artifacts=("unit.junit.xml",),
+        forbidden_tokens=("--run-llm", "--vcr-mode", "--no-cov"),
+        allowed_options=(
+            "--cov",
+            "--cov-report",
+            "--cov-fail-under",
+            "--junitxml",
+            "-q",
+        ),
+        output_bindings=(("--junitxml", "unit.junit.xml"),),
         forbid_pytest_selectors=True,
     ),
     ProducerContract(
@@ -45,6 +56,9 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
         command=(PREFIX, "-m", "pytest", "tests"),
         required_tokens=("--junitxml",),
         artifacts=("free-suite.junit.xml",),
+        forbidden_tokens=("--run-llm", "--vcr-mode", "--no-cov"),
+        allowed_options=("--junitxml", "-q"),
+        output_bindings=(("--junitxml", "free-suite.junit.xml"),),
         forbid_pytest_selectors=True,
     ),
     ProducerContract(
@@ -53,6 +67,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
         required_tokens=(),
         artifacts=(),
         forbidden_tokens=("--cassette-root",),
+        allowed_options=(),
         # Cassette policy writes no artifact; the exit code is the observed result.
     ),
     ProducerContract(
@@ -60,18 +75,22 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
         command=(PREFIX, "scripts/vcr_precommit.py"),
         required_tokens=("--all-models",),
         artifacts=(),
+        allowed_options=("--all-models",),
     ),
     ProducerContract(
         name="benchmark-report",
         command=(PREFIX, "scripts/benchmark_report.py"),
         required_tokens=("--output",),
         artifacts=("benchmark-summary.json",),
+        allowed_options=("--output",),
+        output_bindings=(("--output", "benchmark-summary.json"),),
     ),
     ProducerContract(
         name="playback-all",
         command=("scripts/verify_all_models.sh",),
         required_tokens=(),
         artifacts=("playback-manifest.json",),
+        allowed_options=(),
     ),
 )
 
@@ -115,6 +134,15 @@ def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]
     for token in contract.forbidden_tokens:
         if any(item == token or item.startswith(f"{token}=") for item in normalized):
             problems.append(f"{name}: forbidden argument {token} is present")
+    for item in normalized[len(contract.command) :]:
+        if item.startswith("-"):
+            if not any(
+                item == option or item.startswith(f"{option}=")
+                for option in contract.allowed_options
+            ):
+                problems.append(f"{name}: undeclared option {item!r}")
+        elif not item.startswith("="):
+            problems.append(f"{name}: unexpected positional argument {item!r}")
     if contract.forbid_pytest_selectors:
         used: set[str] = set()
         for item in normalized:

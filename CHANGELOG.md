@@ -33,6 +33,14 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Kontrakty producentów wymagają `--output` dla raportu benchmarku, zakazują `--cassette-root` i dołączonych flag selekcji pytest oraz wymagają tego samego interpretera Pythona.
 - Walidacja JUnit wykrywa niezgodne liczniki zagnieżdżonych suite i nie-ASCII liczby; brak wymaganego artefaktu producenta kończy się kodem błędu.
 - Raport autorytatywny ma `convenience_copy=false`, a kopia wygody `true`; ścieżki są liczone względem wybranego rootu.
+- Kontrakt unit wymaga progu coverage, a producenci odrzucają `--no-cov`, `--run-llm`, `--vcr-mode` i nieznane opcje; `--junitxml`/`--output` muszą wskazywać zadeklarowany artefakt.
+- Producent Python działa wyłącznie pod interpreterem wrappera; `PATH` jest przygotowany tak, by `python` w skryptach wskazywał ten sam interpreter.
+- Metadane runu, receipts i artefakty są odczytywane przez jedną kontrolę ścieżek; symlinki, twarde linki i aliasy między producentami są odrzucane.
+- Tożsamość źródła porównuje także typ obiektu Git i bit wykonywalny, więc zmiana trybu pliku nie jest „czysta”.
+- Wydanie wymaga milestone'ów zadeklarowanych przez politykę suite, a nie listy zaszytej w agregatorze.
+- Zakończony run jest terminalny: nie można go ponownie otworzyć, dopisać receiptu ani wydłużyć okna.
+- Niepoprawne wiersze benchmarku nie są sumowane do kosztu; raport oznacza koszt jako niedostępny.
+- Deterministic CI na Pythonie 3.13 uruchamia pełny cykl evidence i wymaga `release_admissible=true` dla dokładnego HEAD.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

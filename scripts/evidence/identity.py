@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -162,21 +163,28 @@ def _git_worktree_matches_commit(root: Path) -> bool:
         parts = meta.split()
         if len(parts) != 3:
             return False
-        _mode, kind, oid = parts
+        mode, kind, oid = parts
         if kind != "blob":
             return False
-        expected[path] = oid
+        expected[path] = (mode, oid)
     if not expected:
         return False
     object_format = _object_format(root)
-    for path, expected_oid in expected.items():
+    for path, (expected_mode, expected_oid) in expected.items():
         candidate = root / path
-        if candidate.is_symlink():
+        if expected_mode == "120000":
+            if not candidate.is_symlink():
+                return False
             data = os.readlink(candidate).encode("utf-8")
-        elif candidate.is_file():
+        elif expected_mode in {"100644", "100755"}:
+            if candidate.is_symlink() or not candidate.is_file():
+                return False
             try:
                 data = candidate.read_bytes()
+                executable = bool(candidate.stat().st_mode & stat.S_IXUSR)
             except OSError:
+                return False
+            if executable != (expected_mode == "100755"):
                 return False
         else:
             return False

@@ -165,6 +165,17 @@ jobs:
           python scripts/benchmark_report.py --output reports/benchmark-summary.json
           ./scripts/verify_all_models.sh
 
+      - name: Evidence lifecycle and release admission
+        if: matrix.python-version == '3.13'
+        env:
+          VCR_MODE: playback
+        run: |
+          set -euo pipefail
+          unset OPENROUTER_API_KEY
+          rm -f .coverage .coverage.*
+          make full
+          python scripts/check_evidence_release.py
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
