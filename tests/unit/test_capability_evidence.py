@@ -2789,3 +2789,16 @@ def test_git_replacement_objects_cannot_forge_exact_revision(tmp_path: Path) -> 
     identity = capture_identity(root)
     assert identity.commit_sha == commit_a
     assert identity.worktree_matches_commit is False
+
+
+def test_filesystem_identity_ignores_coverage_artifacts(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    before = capture_identity(root)
+    _write(root / ".coverage", "data")
+    _write(root / ".coverage.fedora.pid.abc", "data")
+    _write(root / "coverage.xml", "<coverage/>")
+    after = capture_identity(root)
+    assert before.source_digest == after.source_digest
+    assert before.source_file_count == after.source_file_count

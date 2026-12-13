@@ -2,6 +2,13 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.4.1 — 13 grudnia 2026
+
+### Poprawka walidacji paczki bez Git
+
+- Tożsamość źródła w trybie filesystem ignoruje lokalne artefakty coverage (`.coverage`, `.coverage.*`, `coverage.xml`), więc rozpakowana paczka wydania przechodzi `make full` do statusu `COMPLETE` (nadal nie jest release-admissible bez Git, zgodnie z kontraktem).
+- Dodano regresję potwierdzającą, że pliki coverage nie zmieniają digestu ani liczby plików źródłowych.
+
 ## 0.4 — 12 grudnia 2026
 
 ### Raport pokrycia możliwości i dowodów ewaluacji
