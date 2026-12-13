@@ -175,7 +175,7 @@ def _git_worktree_matches_commit(root: Path) -> bool:
         if expected_mode == "120000":
             if not candidate.is_symlink():
                 return False
-            data = os.readlink(candidate).encode("utf-8")
+            data = os.readlink(os.fsencode(candidate))
         elif expected_mode in {"100644", "100755"}:
             if candidate.is_symlink() or not candidate.is_file():
                 return False

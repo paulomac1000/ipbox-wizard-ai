@@ -78,7 +78,7 @@ def _junit(cases: list[tuple[str, str, str]]) -> str:
 def _contract_argv(name: str, run_dir: Path) -> list[str]:
     if name == "unit-tests":
         return [
-            "python",
+            sys.executable,
             "-m",
             "pytest",
             "tests/unit",
@@ -89,7 +89,7 @@ def _contract_argv(name: str, run_dir: Path) -> list[str]:
         ]
     if name == "free-suite":
         return [
-            "python",
+            sys.executable,
             "-m",
             "pytest",
             "tests",
@@ -97,12 +97,12 @@ def _contract_argv(name: str, run_dir: Path) -> list[str]:
             "-q",
         ]
     if name == "cassette-policy":
-        return ["python", "scripts/check_cassette_policy.py"]
+        return [sys.executable, "scripts/check_cassette_policy.py"]
     if name == "vcr-precommit":
-        return ["python", "scripts/vcr_precommit.py", "--all-models"]
+        return [sys.executable, "scripts/vcr_precommit.py", "--all-models"]
     if name == "benchmark-report":
         return [
-            "python",
+            sys.executable,
             "scripts/benchmark_report.py",
             f"--output={run_dir / 'benchmark-summary.json'}",
         ]
@@ -881,7 +881,7 @@ def test_receipts_and_artifacts_round_trip(tmp_path: Path, monkeypatch: pytest.M
 def test_makefile_keeps_the_canonical_gate_and_adds_evidence() -> None:
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "full: test verify" in makefile
-    assert "evidence" in makefile.splitlines()[0]
+    assert "evidence" in next(line for line in makefile.splitlines() if line.startswith(".PHONY"))
     assert "python -m scripts.evidence generate" in makefile
     assert "python -m scripts.evidence begin" in makefile
 
@@ -1608,14 +1608,7 @@ def test_attached_or_split_deselect_is_rejected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
-    argv = [
-        "python",
-        "-m",
-        "pytest",
-        "tests/unit",
-        "--junitxml=unit.junit.xml",
-        *([extra] if isinstance(extra, str) else extra),
-    ]
+    argv = _unit_argv(run_dir, extra=[extra] if isinstance(extra, str) else extra)
     _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir), argv=argv)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
@@ -1738,7 +1731,7 @@ def _unit_argv(
     run_dir: Path, *, coverage: bool = True, extra: list[str] | None = None
 ) -> list[str]:
     argv = [
-        "python",
+        sys.executable,
         "-m",
         "pytest",
         "tests/unit",
@@ -1948,3 +1941,143 @@ def test_ci_runs_the_evidence_release_gate() -> None:
     assert "Evidence lifecycle and release admission" in workflow
     assert "python scripts/check_evidence_release.py" in workflow
     assert (ROOT / "scripts/check_evidence_release.py").is_file()
+
+
+# ---------------------------------------------------------------------------
+# Fourth review batch
+# ---------------------------------------------------------------------------
+
+
+def test_duplicate_or_alternate_coverage_threshold_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=_unit_argv(run_dir, extra=["--cov-fail-under=10"]),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--cov-fail-under" in p for p in report["blocking_problems"])
+
+
+def test_absolute_supported_python_basename_normalizes(tmp_path: Path) -> None:
+    from scripts.evidence.contracts import normalize_argv
+
+    assert normalize_argv(["/venv/bin/python3.11", "x"])[0] == "python"
+    assert normalize_argv(["/venv/bin/python", "x"])[0] == "python"
+
+
+def test_reset_uses_the_selected_root(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    stale = root / "reports" / "evidence-report.json"
+    _write(stale, "stale")
+    assert cli.main(["reset", "--root", str(root)]) == 0
+    assert not stale.exists()
+
+
+def test_output_cannot_overwrite_the_authoritative_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, _root = build_valid_run(tmp_path, monkeypatch)
+    code = cli.main(
+        [
+            "generate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(_root),
+            "--output",
+            str(run_dir / "evidence-report.json"),
+            "--summary",
+            str(tmp_path / "s.md"),
+        ]
+    )
+    assert code == 2
+    assert not (run_dir / "evidence-report.json").exists()
+
+
+def test_cost_overflow_is_reported_as_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+
+    def overflow(data: dict) -> None:
+        data["models"][0]["actual_cost_usd"] = 1e308
+        data["models"][1]["actual_cost_usd"] = 1e308
+
+    _rewrite_benchmark(run_dir, overflow)
+    report = build_report(run_dir, root)
+    assert report["cost"]["valid"] is False
+    assert report["cost"]["amount_usd"] is None
+    assert report["release_admissible"] is False
+
+
+def test_pytest_warning_text_is_not_a_test_id(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _write(
+        repo / "test_warn.py",
+        "import warnings\n"
+        "def test_ok():\n"
+        "    warnings.warn('See tests/test_warn.py::test_fake')\n"
+        "    assert True\n",
+    )
+    ids = aggregate.collect_expected_ids(repo, ".")
+    assert "test_warn.py::test_ok" in ids
+    assert all("test_fake" not in item for item in ids)
+
+
+def test_finish_rejects_an_active_producer_lease(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    _write(run_dir / "producer-leases" / "late.json", "{}")
+    with pytest.raises(EvidenceError, match="active producers"):
+        finish_run(run_dir, root)
+
+
+def test_relative_output_resolves_against_the_selected_root(tmp_path: Path) -> None:
+    from scripts.evidence.producers import bind_output_paths
+
+    root = tmp_path / "root"
+    run_dir = root / "reports" / "evidence" / "run"
+    _write(run_dir / "benchmark-summary.json", "{}")
+    bind_output_paths(
+        "benchmark-report",
+        [
+            sys.executable,
+            "scripts/benchmark_report.py",
+            "--output=reports/evidence/run/benchmark-summary.json",
+        ],
+        run_dir,
+        root,
+    )
+
+
+def test_playback_receives_the_selected_run_directory(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(
+        root / "scripts" / "check_cassette_policy.py",
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['EVIDENCE_RUN_DIR'], 'env.txt').write_text("
+        "os.environ.get('EVIDENCE_RUN_ID', ''), encoding='utf-8')\n",
+    )
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    code = run_producer(
+        run_dir,
+        root,
+        "cassette-policy",
+        [sys.executable, "scripts/check_cassette_policy.py"],
+        ("env.txt",),
+    )
+    assert code == 0
+    assert (run_dir / "env.txt").read_text(encoding="utf-8") == RUN_ID

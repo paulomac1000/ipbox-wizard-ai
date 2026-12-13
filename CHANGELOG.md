@@ -41,6 +41,12 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Zakończony run jest terminalny: nie można go ponownie otworzyć, dopisać receiptu ani wydłużyć okna.
 - Niepoprawne wiersze benchmarku nie są sumowane do kosztu; raport oznacza koszt jako niedostępny.
 - Deterministic CI na Pythonie 3.13 uruchamia pełny cykl evidence i wymaga `release_admissible=true` dla dokładnego HEAD.
+- Kontrakt unit wymaga dokładnie jednego efektywnego progu `--cov-fail-under=90`; duplikaty i alternatywne progi są odrzucane.
+- Absolutna ścieżka interpretera (`…/python3.x`) jest normalizowana spójnie z `python`, a realpath nadal musi wskazywać interpreter wrappera.
+- Ścieżki wyjściowe producenta są liczone od wybranego rootu, a `EVIDENCE_RUN_DIR`/`EVIDENCE_RUN_ID` są przekazywane do skryptów playbacku.
+- Run ma leasing aktywnych producentów; `finish` czeka na ich brak i odmawia finalizacji z otwartym lease.
+- `reset --root` działa na wybranym checkoutcie, a `--output` nie może nadpisać raportu autorytatywnego.
+- Kolekcja testów ignoruje ostrzeżenia pytest i wymaga istniejącego pliku modułu; przepełnienie kosztu oznacza koszt niedostępny i blokuje wydanie.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

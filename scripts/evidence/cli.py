@@ -27,9 +27,16 @@ def default_run_dir() -> Path:
     return Path(value) if value else DEFAULT_RUN_DIR
 
 
-def clear_convenience_reports() -> None:
+def clear_convenience_reports(root: Path | None = None) -> None:
     """Remove copies that could otherwise be mistaken for the current run's result."""
-    for path in (CONVENIENCE_REPORT, CONVENIENCE_SUMMARY):
+    if root is None or root.resolve() == ROOT.resolve():
+        paths = (CONVENIENCE_REPORT, CONVENIENCE_SUMMARY)
+    else:
+        paths = (
+            root / "reports/evidence-report.json",
+            root / "reports/evidence-report.md",
+        )
+    for path in paths:
         if path.is_file():
             path.unlink()
 
@@ -83,7 +90,7 @@ def _relative(path: Path, root: Path) -> str:
 
 
 def _cmd_begin(args: argparse.Namespace) -> int:
-    clear_convenience_reports()
+    clear_convenience_reports(args.root)
     context = begin_run(args.run_dir, args.root, run_id=args.run_id)
     print(f"evidence run {context.run_id} at {args.run_dir}")
     print(f"tree matches commit: {context.identity.worktree_matches_commit}")
@@ -97,7 +104,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_reset(args: argparse.Namespace) -> int:
-    clear_convenience_reports()
+    clear_convenience_reports(args.root)
     return 0
 
 
@@ -119,6 +126,12 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     report = build_report(run_dir, args.root)
     output = args.output if args.output.is_absolute() else args.root / args.output
     summary_path = args.summary if args.summary.is_absolute() else args.root / args.summary
+    for target in (output, summary_path):
+        resolved = target.resolve()
+        if resolved == run_dir or run_dir in resolved.parents:
+            raise EvidenceError(
+                f"output {target} would overwrite the authoritative report in the run directory"
+            )
     authoritative = run_dir / "evidence-report.json"
     authoritative_summary = run_dir / "evidence-report.md"
     report["run"]["authoritative_report_path"] = _relative(authoritative, args.root)

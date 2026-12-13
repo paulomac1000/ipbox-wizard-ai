@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := quality
+
 .PHONY: quality evidence-reset evidence-init test record verify evidence full
 
 # One isolated evidence run per make invocation. The random suffix keeps separate

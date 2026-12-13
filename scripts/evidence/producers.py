@@ -36,6 +36,7 @@ PRODUCER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
 RUN_FILE = "run.json"
 IDENTITY_AFTER_FILE = "identity-after.json"
 RECEIPTS_DIRECTORY = "receipts"
+LEASES_DIRECTORY = "producer-leases"
 
 
 class EvidenceError(RuntimeError):
@@ -117,6 +118,12 @@ def finish_run(run_dir: Path, root: Path) -> SourceIdentity:
     load_run_context(resolved_run)
     if (resolved_run / IDENTITY_AFTER_FILE).exists():
         raise EvidenceError(f"run directory {resolved_run} is already finalized")
+    leases = active_leases(resolved_run)
+    if leases:
+        raise EvidenceError(
+            f"run directory {resolved_run} still has active producers: "
+            f"{[path.name for path in leases]}"
+        )
     identity = capture_identity(root)
     _write_json(resolved_run / IDENTITY_AFTER_FILE, identity.to_dict())
     return identity
@@ -175,7 +182,14 @@ def resolve_producer_argv(argv: list[str]) -> list[str]:
     return [sys.executable, *argv[1:]]
 
 
-def bind_output_paths(name: str, argv: list[str], run_dir: Path) -> None:
+def active_leases(run_dir: Path) -> list[Path]:
+    directory = run_dir.resolve() / LEASES_DIRECTORY
+    if not directory.is_dir():
+        return []
+    return [path for path in directory.iterdir() if path.is_file()]
+
+
+def bind_output_paths(name: str, argv: list[str], run_dir: Path, root: Path) -> None:
     """Require output options to point at the declared artifact inside the run."""
     contract = CONTRACT_BY_NAME.get(name)
     if contract is None:
@@ -189,7 +203,10 @@ def bind_output_paths(name: str, argv: list[str], run_dir: Path) -> None:
         if len(values) != 1:
             raise EvidenceError(f"{name}: {option} must be given exactly once")
         expected = artifact_path(run_dir, artifact)
-        if Path(values[0]).resolve() != expected:
+        value_path = Path(values[0])
+        if not value_path.is_absolute():
+            value_path = root / value_path
+        if value_path.resolve() != expected:
             raise EvidenceError(f"{name}: {option} must point to {artifact}")
 
 
@@ -223,8 +240,11 @@ def run_producer(
     resolved_run = run_dir.resolve()
     if (resolved_run / IDENTITY_AFTER_FILE).exists():
         raise EvidenceError(f"run directory {resolved_run} is already finalized")
-    bind_output_paths(name, argv, resolved_run)
+    bind_output_paths(name, argv, resolved_run, root)
     executed_argv = resolve_producer_argv(list(argv))
+    lease = resolved_run / LEASES_DIRECTORY / f"{name}.json"
+    lease.parent.mkdir(parents=True, exist_ok=True)
+    _write_json(lease, {"name": name, "pid": os.getpid(), "started_at": utc_now()})
     declared_names = tuple(dict.fromkeys((*artifacts, *required_artifacts(name))))
     declared = [artifact_path(resolved_run, relative) for relative in declared_names]
     # Remove declared outputs first so a command that exits zero without writing
@@ -243,6 +263,8 @@ def run_producer(
         and key not in {"OPENROUTER_API_KEY", "LLM_PAID_RUN_CONFIRMATION"}
     }
     child_env["VCR_MODE"] = "playback"
+    child_env["EVIDENCE_RUN_DIR"] = str(resolved_run)
+    child_env["EVIDENCE_RUN_ID"] = context.run_id
     # Make a script's bare `python` resolve to the recording interpreter.
     child_env["PATH"] = os.pathsep.join(
         [os.path.dirname(sys.executable), child_env.get("PATH", "")]
@@ -304,9 +326,13 @@ def run_producer(
         "stderr_bytes": len(completed.stderr),
         "artifacts": artifact_rows,
     }
+    if (resolved_run / IDENTITY_AFTER_FILE).exists():
+        lease.unlink(missing_ok=True)
+        raise EvidenceError(f"run directory {resolved_run} was finalized during the producer")
     receipts = resolved_run / RECEIPTS_DIRECTORY
     receipts.mkdir(parents=True, exist_ok=True)
     _write_json(receipts / f"{name}.json", receipt)
+    lease.unlink(missing_ok=True)
     return effective_code
 
 
@@ -425,6 +451,7 @@ def verify_receipt_artifacts(
     run_id: str,
     run_identity: SourceIdentity,
     *,
+    root: Path,
     run_python: dict[str, str],
     run_started_at: str,
     run_finished_at: str,
@@ -437,7 +464,7 @@ def verify_receipt_artifacts(
     except EvidenceError as exc:
         return [f"{receipt.name}: {exc}"]
     try:
-        bind_output_paths(receipt.name, list(receipt.argv), run_dir)
+        bind_output_paths(receipt.name, list(receipt.argv), run_dir, root)
     except EvidenceError as exc:
         problems.append(f"{receipt.name}: {exc}")
     if payload.get("run_id") != run_id:

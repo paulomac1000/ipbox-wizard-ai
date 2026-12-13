@@ -131,7 +131,8 @@ Każda wymagana bramka ma jeden kanoniczny kontrakt w
 argumenty i wymagane artefakty.
 
 - `unit-tests` — `python -m pytest tests/unit`, `--junitxml`,
-  `--cov=python_helper`, `--cov-fail-under=90`, `unit.junit.xml`;
+  `--cov=python_helper` i **dokładnie jeden** `--cov-fail-under=90`,
+  `unit.junit.xml`;
 - `free-suite` — `python -m pytest tests`, `--junitxml`, `free-suite.junit.xml`;
 - `cassette-policy` — `python scripts/check_cassette_policy.py`;
 - `vcr-precommit` — `python scripts/vcr_precommit.py --all-models`;
@@ -141,8 +142,10 @@ argumenty i wymagane artefakty.
 Receipt o nazwie wymaganej bramki, ale z komendą `true`, innym zakresem, flagą
 selekcji pytest (`-k`, `-x`, `--deselect=…`), nieznaną opcją, `--no-cov`,
 `--run-llm` albo `--vcr-mode` jest odrzucany. Opcje `--junitxml` i `--output`
-muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu. Producent
-Python musi działać pod tym samym interpreterem co wrapper. Manifest playbacku
+muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu (ścieżki
+względne są liczone od wybranego rootu). Producent Python działa wyłącznie pod
+interpreterem wrappera, a ścieżka absolutna `…/python3.x` jest normalizowana
+spójnie z nazwą `python`. Manifest playbacku
 jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
 ## Kompletność
@@ -254,7 +257,12 @@ producentami.
 
 - Brak lub pusty artefakt → błąd agregacji, brak raportu.
 - Run jest jednorazowy: po `finish` nie można ponownie otworzyć, dopisać
-  receiptu ani wydłużyć okna wykonania.
+  receiptu ani wydłużyć okna wykonania. `finish` odmawia, dopóki istnieje
+  aktywa producenta (lease), a producent odmawia zapisu po finalizacji.
+- `reset --root` czyści kopie wygody wybranego checkoutu; `--output` nie może
+  nadpisać raportu autorytatywnego w katalogu runu.
+- Kolekcja testów ignoruje tekst ostrzeżeń pytest (wymaga istniejącego pliku
+  modułu) i nie dziedziczy wtyczki ostrzeżeń.
 - Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc stary
   plik nie może zostać zaliczony jako świeży wynik.
 - Producent działa w środowisku bez instrumentacji coverage harnessu testowego.

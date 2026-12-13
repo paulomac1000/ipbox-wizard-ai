@@ -7,6 +7,7 @@ with the required scope and artifacts. A receipt named ``unit-tests`` whose argv
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -24,6 +25,7 @@ class ProducerContract:
     artifacts: tuple[str, ...]
     forbidden_tokens: tuple[str, ...] = ()
     allowed_options: tuple[str, ...] = ()
+    unique_options: tuple[tuple[str, str], ...] = ()
     output_bindings: tuple[tuple[str, str], ...] = ()
     forbid_pytest_selectors: bool = False
 
@@ -48,6 +50,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
             "--junitxml",
             "-q",
         ),
+        unique_options=(("--cov-fail-under", "90"),),
         output_bindings=(("--junitxml", "unit.junit.xml"),),
         forbid_pytest_selectors=True,
     ),
@@ -107,11 +110,7 @@ def normalize_argv(argv: tuple[str, ...] | list[str]) -> tuple[str, ...]:
         normalized = normalized[1:]
     elif first.startswith("./"):
         normalized[0] = first[2:]
-    if normalized and normalized[0] in {"python3", "python3.11", "python3.12", "python3.13"}:
-        normalized[0] = PREFIX
-    if normalized and normalized[0].endswith("/python"):
-        normalized[0] = PREFIX
-    if normalized and PurePosixPath(normalized[0]).name == "python":
+    if normalized and re.fullmatch(r"python3(?:\.\d+)?|python", PurePosixPath(normalized[0]).name):
         normalized[0] = PREFIX
     return tuple(normalized)
 
@@ -134,6 +133,14 @@ def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]
     for token in contract.forbidden_tokens:
         if any(item == token or item.startswith(f"{token}=") for item in normalized):
             problems.append(f"{name}: forbidden argument {token} is present")
+    for option, expected in contract.unique_options:
+        values = [
+            item.split("=", 1)[1]
+            for item in normalized
+            if item.startswith(f"{option}=") and len(item) > len(option) + 1
+        ]
+        if values != [expected]:
+            problems.append(f"{name}: {option} must appear exactly once with value {expected!r}")
     for item in normalized[len(contract.command) :]:
         if item.startswith("-"):
             if not any(

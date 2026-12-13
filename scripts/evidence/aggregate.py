@@ -191,6 +191,8 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
             "-q",
             "-p",
             "no:cacheprovider",
+            "-p",
+            "no:warnings",
         ],
         cwd=root,
         env=_clean_env(),
@@ -205,6 +207,9 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
     for raw in completed.stdout.splitlines():
         line = raw.strip()
         if "::" not in line or line.startswith("="):
+            continue
+        module = line.split("::", 1)[0]
+        if not (root / module).is_file():
             continue
         if line in seen:
             continue
@@ -980,7 +985,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     run_identity = context.identity
     identity_after = load_identity_after(resolved_run)
     source_stable = same_source(run_identity, identity_after)
-    inventory = scenario_inventory()
+    inventory = scenario_inventory(root)
     receipts = load_receipts(resolved_run)
     problems = ProblemSet()
     if not source_stable:
@@ -997,6 +1002,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 receipt,
                 context.run_id,
                 run_identity,
+                root=root,
                 run_python=run_python,
                 run_started_at=context.started_at,
                 run_finished_at=identity_after.captured_at,
@@ -1140,6 +1146,27 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             }
         )
 
+    accepted_cost = 0.0
+    seen_cost_models: set[str] = set()
+    for row in benchmark.get("models", []):
+        if not isinstance(row, dict):
+            continue
+        model = row.get("model")
+        if not isinstance(model, str) or model in seen_cost_models:
+            continue
+        seen_cost_models.add(model)
+        if row.get("complete_and_valid") is not True:
+            continue
+        cost = row.get("actual_cost_usd")
+        if isinstance(cost, bool) or not isinstance(cost, int | float):
+            continue
+        if math.isfinite(float(cost)) and cost >= 0:
+            accepted_cost += float(cost)
+    cost_valid = not (problems.integrity or problems.failure or problems.execution)
+    if not math.isfinite(accepted_cost):
+        cost_valid = False
+    accepted_cost = round(accepted_cost, 6) if cost_valid else None
+
     status = _status(capabilities, problems, matrix, suite_rows, source_stable, compatibility)
 
     def _required_achieved(row: dict[str, Any]) -> bool:
@@ -1162,6 +1189,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         and not integrity_broken
         and not problems.failure
         and not problems.execution
+        and cost_valid
         and required_milestones_achieved
         and all(
             row["provenance"] == Provenance.VERIFIED.value
@@ -1169,25 +1197,6 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             if not row["not_implemented"]
         )
     )
-
-    accepted_cost = 0.0
-    seen_cost_models: set[str] = set()
-    for row in benchmark.get("models", []):
-        if not isinstance(row, dict):
-            continue
-        model = row.get("model")
-        if not isinstance(model, str) or model in seen_cost_models:
-            continue
-        seen_cost_models.add(model)
-        if row.get("complete_and_valid") is not True:
-            continue
-        cost = row.get("actual_cost_usd")
-        if isinstance(cost, bool) or not isinstance(cost, int | float):
-            continue
-        if math.isfinite(float(cost)) and cost >= 0:
-            accepted_cost += float(cost)
-    cost_valid = not (problems.integrity or problems.failure or problems.execution)
-    accepted_cost = round(accepted_cost, 6) if cost_valid else None
 
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
