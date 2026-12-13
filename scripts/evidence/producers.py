@@ -28,7 +28,12 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None
 
 from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION
-from .contracts import CONTRACT_BY_NAME, contract_problems, required_artifacts
+from .contracts import (
+    CONTRACT_BY_NAME,
+    contract_problems,
+    normalize_argv,
+    required_artifacts,
+)
 from .identity import (
     SourceIdentity,
     capture_identity,
@@ -179,11 +184,15 @@ def resolve_producer_argv(argv: list[str], root: Path) -> list[str]:
         raise EvidenceError("producer argv must be non-empty")
     first = argv[0]
     if first.endswith(".sh"):
+        normalized = normalize_argv(list(argv))
+        canonical = (root / normalized[0]).resolve()
         script = Path(first)
         if not script.is_absolute():
             script = root / script
-        if root.resolve() not in script.resolve().parents:
-            raise EvidenceError(f"producer script {first!r} is outside the selected root")
+        if (root / normalized[0]).is_symlink():
+            raise EvidenceError(f"producer script {first!r} must not be a symlink")
+        if script.resolve() != canonical:
+            raise EvidenceError(f"producer script {first!r} is not the canonical script")
         if not script.is_file():
             raise EvidenceError(f"producer script {first!r} does not exist")
         if not os.access(script, os.X_OK):
@@ -217,33 +226,12 @@ def run_lifecycle_lock(run_dir: Path) -> Any:
         os.close(descriptor)
 
 
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
-
-
 def active_leases(run_dir: Path) -> list[Path]:
+    """Return every lease. Abandoned leases fail closed until a new run is used."""
     directory = run_dir.resolve() / LEASES_DIRECTORY
     if not directory.is_dir():
         return []
-    active: list[Path] = []
-    for path in directory.iterdir():
-        if not path.is_file():
-            continue
-        try:
-            pid = json.loads(path.read_text(encoding="utf-8")).get("pid")
-        except (OSError, json.JSONDecodeError, AttributeError):
-            pid = None
-        if type(pid) is int and not _pid_alive(pid):
-            path.unlink(missing_ok=True)
-            continue
-        active.append(path)
-    return active
+    return [path for path in directory.iterdir() if path.is_file()]
 
 
 def bind_output_paths(name: str, argv: list[str], run_dir: Path, root: Path) -> None:

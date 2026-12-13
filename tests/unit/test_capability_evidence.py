@@ -2192,7 +2192,7 @@ def test_same_artifact_claimed_by_two_producers_is_rejected(
     )
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
-    assert any("is claimed by" in p for p in report["blocking_problems"])
+    assert any("is owned by" in p for p in report["blocking_problems"])
 
 
 # ---------------------------------------------------------------------------
@@ -2210,7 +2210,7 @@ def test_foreign_absolute_playback_script_is_rejected(tmp_path: Path) -> None:
     from scripts.evidence.contracts import contract_problems
 
     assert contract_problems("playback-all", [str(evil)]) == []
-    with pytest.raises(EvidenceError, match="outside the selected root"):
+    with pytest.raises(EvidenceError, match="not the canonical script"):
         resolve_producer_argv([str(evil)], root)
 
 
@@ -2250,14 +2250,15 @@ def test_collection_parser_ignores_warning_text(tmp_path: Path) -> None:
     assert ids == ("tests/test_probe.py::test_ok",)
 
 
-def test_dead_producer_lease_is_reaped(tmp_path: Path) -> None:
-    from scripts.evidence.producers import active_leases
-
+def test_abandoned_lease_blocks_finalization(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
     run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    begin_run(run_dir, root, run_id=RUN_ID)
     _write(run_dir / "producer-leases" / "dead.json", '{"pid": 999999999}')
-    assert active_leases(run_dir) == []
-    assert not (run_dir / "producer-leases" / "dead.json").exists()
+    with pytest.raises(EvidenceError, match="active producers"):
+        finish_run(run_dir, root)
 
 
 def test_bare_coverage_option_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2291,7 +2292,7 @@ def test_external_playback_script_in_a_receipt_is_rejected(
     )
     report = build_report(run_dir, _root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
-    assert any("outside the selected root" in p for p in report["blocking_problems"])
+    assert any("not the canonical script" in p for p in report["blocking_problems"])
 
 
 def test_sequential_duplicate_producer_receipt_is_rejected(tmp_path: Path) -> None:
@@ -2327,4 +2328,55 @@ def test_manifest_junit_cannot_reuse_a_receipt_artifact(
     _refresh_playback_manifest(run_dir)
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
-    assert any("claimed by receipts and playback" in p for p in report["blocking_problems"])
+    assert any("is owned by" in p for p in report["blocking_problems"])
+
+
+def test_nested_or_symlinked_canonical_script_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "scripts").mkdir()
+    nested = root / "reports" / "foreign" / "scripts" / "verify_all_models.sh"
+    nested.parent.mkdir(parents=True)
+    _write(nested, "#!/bin/sh\nexit 0\n")
+    nested.chmod(0o755)
+    from scripts.evidence.contracts import contract_problems
+
+    assert contract_problems("playback-all", [str(nested)]) == []
+    with pytest.raises(EvidenceError, match="not the canonical script"):
+        resolve_producer_argv([str(nested)], root)
+
+    canonical = root / "scripts" / "verify_all_models.sh"
+    outside = tmp_path / "outside.sh"
+    _write(outside, "#!/bin/sh\nexit 0\n")
+    outside.chmod(0o755)
+    canonical.symlink_to(outside)
+    with pytest.raises(EvidenceError, match="must not be a symlink"):
+        resolve_producer_argv([str(canonical)], root)
+
+
+def test_lexical_path_alias_across_groups_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "cassette-policy",
+        ("./playback-0.junit.xml",),
+        identity=_identity(run_dir),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("is owned by" in p for p in report["blocking_problems"])
+
+
+def test_receipt_cannot_claim_run_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "cassette-policy",
+        ("run.json",),
+        identity=_identity(run_dir),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("is owned by" in p for p in report["blocking_problems"])

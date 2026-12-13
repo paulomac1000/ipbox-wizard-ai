@@ -41,11 +41,15 @@ from .dimensions import (
 from .identity import SourceIdentity, capture_identity, same_source
 from .junitxml import ERROR, FAILED, SKIPPED, JUnitError, JUnitReport, parse_junit, select_test
 from .producers import (
+    IDENTITY_AFTER_FILE,
+    RECEIPTS_DIRECTORY,
+    RUN_FILE,
     EvidenceError,
     ProducerReceipt,
     _read_json,
     artifact_identity,
     artifact_path,
+    confined_metadata_path,
     load_identity_after,
     load_receipts,
     load_run_context,
@@ -995,6 +999,32 @@ def _summary(capabilities: list[dict[str, Any]], playback: PlaybackEvidence) -> 
     }
 
 
+class OwnershipRegistry:
+    """One canonical resolved-path and inode owner for every evidence input."""
+
+    def __init__(self) -> None:
+        self.paths: dict[str, str] = {}
+        self.inodes: dict[tuple[int, int], str] = {}
+
+    def claim(self, path: Path, owner: str, problems: ProblemSet) -> None:
+        resolved = str(path.resolve())
+        inode = artifact_identity(path)
+        previous = self.paths.get(resolved)
+        if previous is not None and previous != owner:
+            problems.integrity.append(
+                f"evidence path {resolved} is owned by {previous!r} and {owner!r}"
+            )
+            return
+        previous_inode = self.inodes.get(inode)
+        if previous_inode is not None and previous_inode != owner:
+            problems.integrity.append(
+                f"evidence inode {resolved} is owned by {previous_inode!r} and {owner!r}"
+            )
+            return
+        self.paths[resolved] = owner
+        self.inodes[inode] = owner
+
+
 def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     """Build and validate one run-scoped evidence report."""
     resolved_run = run_dir.resolve()
@@ -1011,8 +1041,19 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     missing_producers = [name for name in REQUIRED_PRODUCERS if name not in receipts]
     problems.integrity.extend(f"missing producer receipt: {name}" for name in missing_producers)
     run_python = python_identity()
-    artifact_inodes: dict[tuple[int, int], str] = {}
-    artifact_path_owners: dict[str, str] = {}
+    registry = OwnershipRegistry()
+    for metadata_name in (RUN_FILE, IDENTITY_AFTER_FILE):
+        registry.claim(
+            confined_metadata_path(resolved_run, metadata_name),
+            f"metadata:{metadata_name}",
+            problems,
+        )
+    for receipt_name in receipts:
+        registry.claim(
+            confined_metadata_path(resolved_run, f"{RECEIPTS_DIRECTORY}/{receipt_name}.json"),
+            f"receipt:{receipt_name}",
+            problems,
+        )
     for receipt in receipts.values():
         problems.integrity.extend(
             verify_receipt_artifacts(
@@ -1034,21 +1075,8 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 path = artifact_path(resolved_run, relative)
             except EvidenceError:
                 continue
-            if not path.is_file():
-                continue
-            previous_owner = artifact_path_owners.get(relative)
-            if previous_owner is not None and previous_owner != receipt.name:
-                problems.integrity.append(
-                    f"artifact {relative!r} is claimed by {previous_owner!r} and {receipt.name!r}"
-                )
-            artifact_path_owners[relative] = receipt.name
-            identity = artifact_identity(path)
-            owner = artifact_inodes.get(identity)
-            if owner is not None and owner != relative:
-                problems.integrity.append(
-                    f"artifact {relative!r} aliases {owner!r} across receipts"
-                )
-            artifact_inodes[identity] = relative
+            if path.is_file():
+                registry.claim(path, f"artifact:{receipt.name}:{relative}", problems)
 
     try:
         expected = ExpectedInventory(
@@ -1094,10 +1122,15 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         playback = PlaybackEvidence({}, (), None, None)
     else:
         playback = load_playback(resolved_run, context.run_id, inventory, manifest_paths[0])
-    shared_paths = sorted(set(artifact_path_owners) & set(playback.junit_paths.values()))
-    problems.integrity.extend(
-        f"artifact {path!r} is claimed by receipts and playback" for path in shared_paths
-    )
+    for model, junit_name in playback.junit_paths.items():
+        try:
+            registry.claim(
+                artifact_path(resolved_run, junit_name),
+                f"playback:{model}",
+                problems,
+            )
+        except EvidenceError as exc:
+            problems.integrity.append(f"playback {model}: {exc}")
     matrix = evaluate_matrix(playback, inventory)
     problems.integrity.extend(matrix.integrity_problems)
     problems.failure.extend(f"playback: {item}" for item in matrix.failed_tests)
