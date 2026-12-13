@@ -131,8 +131,8 @@ Każda wymagana bramka ma jeden kanoniczny kontrakt w
 argumenty i wymagane artefakty.
 
 - `unit-tests` — `python -m pytest tests/unit`, `--junitxml`,
-  `--cov=python_helper` i **dokładnie jeden** `--cov-fail-under=90`,
-  `unit.junit.xml`;
+  **dokładnie jeden** `--cov=python_helper` i **dokładnie jeden**
+  `--cov-fail-under=90`, `unit.junit.xml`;
 - `free-suite` — `python -m pytest tests`, `--junitxml`, `free-suite.junit.xml`;
 - `cassette-policy` — `python scripts/check_cassette_policy.py`;
 - `vcr-precommit` — `python scripts/vcr_precommit.py --all-models`;
@@ -145,7 +145,9 @@ selekcji pytest (`-k`, `-x`, `--deselect=…`), nieznaną opcją, `--no-cov`,
 muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu (ścieżki
 względne są liczone od wybranego rootu). Producent Python działa wyłącznie pod
 interpreterem wrappera, a ścieżka absolutna `…/python3.x` jest normalizowana
-spójnie z nazwą `python`. Manifest playbacku
+spójnie z nazwą `python`. Nakładki `bash`/`sh` są odrzucane; skrypt playbacku
+jest wykonywany bezpośrednio jako plik wykonywalny, a walidowana i wykonywana
+reprezentacja komendy są takie same. Manifest playbacku
 jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
 ## Kompletność
@@ -186,7 +188,8 @@ identyfikatorów blobów z **surowych bajtów** worktree i porównanie z drzewem
 `HEAD`, a nie przez `git status`. Dzięki temu `assume-unchanged`,
 `skip-worktree`, filtry clean/smudge, nazwy plików z newline i brak tracked pliku
 nie mogą ukryć zmiany źródła. Wydanie wymaga `worktree_matches_commit=true`
-zarówno dla runu, jak i dla bieżącego checkoutu.
+zarówno dla runu, jak i dla bieżącego checkoutu oraz dla **każdego** producenta
+(`run.producer_tree_proven`).
 
 ## Suite activation policy
 
@@ -261,6 +264,12 @@ producentami.
   aktywa producenta (lease), a producent odmawia zapisu po finalizacji.
 - `reset --root` czyści kopie wygody wybranego checkoutu; `--output` nie może
   nadpisać raportu autorytatywnego w katalogu runu.
+- Cykl życia runu jest serializowany blokadą POSIX; lease producenta jest
+  tworzony atomowo, a duplikat nazwy producenta jest odrzucany.
+- Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
+  przypisany do dwóch producentów.
+- `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie
+  agreguje wskazany run, weryfikuje artefakty, czystość drzewa i zgodność z HEAD.
 - Kolekcja testów ignoruje tekst ostrzeżeń pytest (wymaga istniejącego pliku
   modułu) i nie dziedziczy wtyczki ostrzeżeń.
 - Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc stary

@@ -47,6 +47,12 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Run ma leasing aktywnych producentów; `finish` czeka na ich brak i odmawia finalizacji z otwartym lease.
 - `reset --root` działa na wybranym checkoutcie, a `--output` nie może nadpisać raportu autorytatywnego.
 - Kolekcja testów ignoruje ostrzeżenia pytest i wymaga istniejącego pliku modułu; przepełnienie kosztu oznacza koszt niedostępny i blokuje wydanie.
+- Kontrakt unit wymaga dokładnie jednego celu coverage (`--cov=python_helper`); dodatkowe cele coverage są odrzucane.
+- Nakładki `bash`/`sh` nie mogą udawać producenta Python; skrypt playbacku jest wykonywany bezpośrednio, a walidacja i wykonanie używają tej samej reprezentacji komendy.
+- Wydanie wymaga potwierdzenia zgodności worktree z commitem na granicy każdego producenta.
+- Cykl życia runu jest serializowany blokadą POSIX, lease jest tworzony atomowo, a duplikat producenta jest odrzucany.
+- Ten sam artefakt nie może należeć do dwóch producentów; metadane runu muszą mieć jeden link.
+- Checker wydania ponownie agreguje wskazany run i weryfikuje artefakty, czystość drzewa oraz HEAD zamiast ufać samym polom JSON.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Fail unless the newest authoritative evidence report admits the current HEAD."""
+"""Fail unless a selected authoritative evidence run admits the current HEAD."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 from pathlib import Path
+
+from scripts.evidence.aggregate import build_report
+from scripts.evidence.producers import EvidenceError
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,30 +30,56 @@ def _head_sha(root: Path) -> str | None:
     return completed.stdout.strip()
 
 
-def check(root: Path, head_sha: str | None = None) -> tuple[bool, str]:
-    reports = sorted((root / "reports/evidence").glob("*/evidence-report.json"))
-    if not reports:
+def _selected_run(root: Path, run_dir: Path | None) -> Path | None:
+    if run_dir is not None:
+        return run_dir.resolve()
+    candidates = sorted((root / "reports/evidence").glob("*/evidence-report.json"))
+    if not candidates:
+        return None
+    return candidates[-1].parent
+
+
+def check(
+    root: Path,
+    head_sha: str | None = None,
+    run_dir: Path | None = None,
+) -> tuple[bool, str]:
+    selected = _selected_run(root, run_dir)
+    if selected is None:
         return False, "no authoritative evidence report found"
-    path = reports[-1]
+    report_path = selected / "evidence-report.json"
+    if not report_path.is_file():
+        return False, f"{report_path} is missing"
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(report_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return False, f"cannot read {path}: {exc}"
-    if payload.get("evidence_status") != "COMPLETE":
-        return False, f"{path}: evidence_status={payload.get('evidence_status')!r}"
-    if payload.get("release_admissible") is not True:
-        return False, f"{path}: release_admissible is not true"
+        return False, f"cannot read {report_path}: {exc}"
+    if payload.get("run", {}).get("convenience_copy") is not False:
+        return False, f"{report_path}: not an authoritative report"
     expected = head_sha if head_sha is not None else _head_sha(root)
-    actual = payload.get("run", {}).get("identity", {}).get("commit_sha")
     if expected is None:
         return False, "cannot determine the current HEAD"
-    if actual != expected:
-        return False, f"{path}: commit {actual!r} does not match HEAD {expected!r}"
+    try:
+        fresh = build_report(selected, root)
+    except EvidenceError as exc:
+        return False, f"{selected}: evidence revalidation failed: {exc}"
+    if fresh["evidence_status"] != "COMPLETE":
+        return False, f"{selected}: evidence_status={fresh['evidence_status']!r}"
+    if fresh["release_admissible"] is not True:
+        return False, f"{selected}: release_admissible is not true"
+    if fresh["run"]["run_id"] != payload.get("run", {}).get("run_id"):
+        return False, f"{selected}: report run_id does not match the run context"
+    if fresh["run"]["identity"]["commit_sha"] != expected:
+        return False, f"{selected}: commit does not match HEAD {expected!r}"
     return True, f"release-admissible evidence at {expected}"
 
 
 def main() -> int:
-    ok, message = check(ROOT)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--run-dir", type=Path, default=None)
+    args = parser.parse_args()
+    ok, message = check(args.root, run_dir=args.run_dir)
     print(message)
     return 0 if ok else 1
 

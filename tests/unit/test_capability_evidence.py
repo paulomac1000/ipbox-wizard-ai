@@ -1833,7 +1833,7 @@ def test_foreign_python_executable_is_refused(tmp_path: Path) -> None:
     fake.parent.mkdir()
     fake.symlink_to("/bin/true")
     with pytest.raises(EvidenceError, match="differs from the recording interpreter"):
-        resolve_producer_argv([str(fake)])
+        resolve_producer_argv([str(fake)], tmp_path)
 
 
 def test_run_metadata_symlink_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1921,19 +1921,38 @@ def test_invalid_benchmark_rows_do_not_report_cost(
     assert report["cost"]["amount_usd"] is None
 
 
-def test_release_checker_requires_complete_admissible_exact_commit(tmp_path: Path) -> None:
-    reports = tmp_path / "reports" / "evidence" / "run"
-    reports.mkdir(parents=True)
-    payload = {
-        "evidence_status": "COMPLETE",
-        "release_admissible": True,
-        "run": {"identity": {"commit_sha": "a" * 40}},
-    }
-    (reports / "evidence-report.json").write_text(json.dumps(payload), encoding="utf-8")
-    ok, _ = check_evidence_release.check(tmp_path, head_sha="a" * 40)
+def test_release_checker_revalidates_the_selected_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    code = cli.main(
+        [
+            "generate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(root),
+            "--output",
+            str(tmp_path / "c.json"),
+            "--summary",
+            str(tmp_path / "c.md"),
+        ]
+    )
+    assert code == 0
+    commit = _identity(run_dir)["commit_sha"]
+    ok, _ = check_evidence_release.check(root, head_sha=commit, run_dir=run_dir)
     assert ok
-    bad, message = check_evidence_release.check(tmp_path, head_sha="b" * 40)
+    bad, message = check_evidence_release.check(root, head_sha="b" * 40, run_dir=run_dir)
     assert bad is False and "does not match HEAD" in message
+
+
+def test_release_checker_rejects_an_unproven_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    commit = _identity(run_dir)["commit_sha"]
+    ok, message = check_evidence_release.check(root, head_sha=commit, run_dir=run_dir)
+    assert ok is False and "missing" in message
 
 
 def test_ci_runs_the_evidence_release_gate() -> None:
@@ -2094,3 +2113,80 @@ def test_raw_bytes_are_compared_even_with_git_normalization(tmp_path: Path) -> N
     _git(root, "commit", "-q", "-m", "init")
     (root / "a.txt").write_bytes(b"original\r\n")
     assert capture_identity(root).worktree_matches_commit is False
+
+
+# ---------------------------------------------------------------------------
+# Fifth review batch
+# ---------------------------------------------------------------------------
+
+
+def test_single_coverage_target_is_enforced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=_unit_argv(run_dir, extra=["--cov=tests"]),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--cov" in p for p in report["blocking_problems"])
+
+
+def test_shell_wrapper_cannot_impersonate_a_python_producer(tmp_path: Path) -> None:
+    from scripts.evidence.contracts import contract_problems, normalize_argv
+
+    problems = contract_problems("cassette-policy", ["bash", "/tmp/python", "-c", "print('fake')"])
+    assert any("command must start with" in item for item in problems)
+    assert normalize_argv(["bash", "x"])[0] == "bash"
+
+
+def test_duplicate_producer_lease_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    _write(run_dir / "producer-leases" / "cassette-policy.json", "{}")
+    with pytest.raises(EvidenceError, match="lease already exists"):
+        run_producer(
+            run_dir, root, "cassette-policy", [sys.executable, "scripts/check_cassette_policy.py"]
+        )
+
+
+def test_receipt_without_tree_proof_blocks_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    for path in (run_dir / "receipts").glob("*.json"):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["identity_before"] = {
+            **payload["identity_before"],
+            "worktree_matches_commit": False,
+        }
+        payload["identity_after"] = {
+            **payload["identity_after"],
+            "worktree_matches_commit": False,
+        }
+        _write_json(path, payload)
+    report = build_report(run_dir, root)
+    assert report["run"]["producer_tree_proven"] is False
+    assert report["release_admissible"] is False
+
+
+def test_same_artifact_claimed_by_two_producers_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "free-suite",
+        ("free-suite.junit.xml", "benchmark-summary.json"),
+        identity=_identity(run_dir),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("is claimed by" in p for p in report["blocking_problems"])

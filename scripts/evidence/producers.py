@@ -7,6 +7,7 @@ No module accepts a caller-supplied "passed" flag.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -20,6 +21,11 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+try:  # POSIX lifecycle lock; the supported gates run on Linux/WSL.
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None
 
 from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION
 from .contracts import CONTRACT_BY_NAME, contract_problems, required_artifacts
@@ -116,15 +122,16 @@ def load_run_context(run_dir: Path) -> RunContext:
 def finish_run(run_dir: Path, root: Path) -> SourceIdentity:
     resolved_run = run_dir.resolve()
     load_run_context(resolved_run)
-    if (resolved_run / IDENTITY_AFTER_FILE).exists():
-        raise EvidenceError(f"run directory {resolved_run} is already finalized")
-    leases = active_leases(resolved_run)
-    if leases:
-        raise EvidenceError(
-            f"run directory {resolved_run} still has active producers: "
-            f"{[path.name for path in leases]}"
-        )
-    identity = capture_identity(root)
+    with run_lifecycle_lock(resolved_run):
+        if (resolved_run / IDENTITY_AFTER_FILE).exists():
+            raise EvidenceError(f"run directory {resolved_run} is already finalized")
+        leases = active_leases(resolved_run)
+        if leases:
+            raise EvidenceError(
+                f"run directory {resolved_run} still has active producers: "
+                f"{[path.name for path in leases]}"
+            )
+        identity = capture_identity(root)
     _write_json(resolved_run / IDENTITY_AFTER_FILE, identity.to_dict())
     return identity
 
@@ -138,6 +145,8 @@ def confined_metadata_path(run_dir: Path, relative: str) -> Path:
     path = artifact_path(run_dir, relative)
     if not path.is_file():
         raise EvidenceError(f"missing {relative}")
+    if path.stat().st_nlink != 1:
+        raise EvidenceError(f"{relative}: metadata file is hardlinked")
     return path
 
 
@@ -164,11 +173,20 @@ def _python_like(value: str) -> bool:
     return name in {"python", "python3"} or name.startswith("python3.")
 
 
-def resolve_producer_argv(argv: list[str]) -> list[str]:
-    """Run every python producer under the recording interpreter, never another one."""
+def resolve_producer_argv(argv: list[str], root: Path) -> list[str]:
+    """Execute the validated command representation, never a shell wrapper."""
     if not argv:
         raise EvidenceError("producer argv must be non-empty")
     first = argv[0]
+    if first.endswith(".sh"):
+        script = Path(first)
+        if not script.is_absolute():
+            script = root / script
+        if not script.is_file():
+            raise EvidenceError(f"producer script {first!r} does not exist")
+        if not os.access(script, os.X_OK):
+            raise EvidenceError(f"producer script {first!r} is not executable")
+        return [str(script.resolve()), *argv[1:]]
     if not _python_like(first):
         return list(argv)
     resolved = first if os.path.isabs(first) else shutil.which(first)
@@ -180,6 +198,21 @@ def resolve_producer_argv(argv: list[str]) -> list[str]:
             f"{sys.executable}"
         )
     return [sys.executable, *argv[1:]]
+
+
+@contextlib.contextmanager
+def run_lifecycle_lock(run_dir: Path) -> Any:
+    """Serialize lease acquisition, receipt publication and finalization."""
+    if fcntl is None:  # pragma: no cover - non-POSIX fallback
+        yield
+        return
+    descriptor = os.open(run_dir.resolve() / ".lifecycle.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
 
 
 def active_leases(run_dir: Path) -> list[Path]:
@@ -241,10 +274,21 @@ def run_producer(
     if (resolved_run / IDENTITY_AFTER_FILE).exists():
         raise EvidenceError(f"run directory {resolved_run} is already finalized")
     bind_output_paths(name, argv, resolved_run, root)
-    executed_argv = resolve_producer_argv(list(argv))
+    executed_argv = resolve_producer_argv(list(argv), root)
     lease = resolved_run / LEASES_DIRECTORY / f"{name}.json"
     lease.parent.mkdir(parents=True, exist_ok=True)
-    _write_json(lease, {"name": name, "pid": os.getpid(), "started_at": utc_now()})
+    with run_lifecycle_lock(resolved_run):
+        if (resolved_run / IDENTITY_AFTER_FILE).exists():
+            raise EvidenceError(f"run directory {resolved_run} is already finalized")
+        try:
+            descriptor = os.open(lease, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError as exc:
+            raise EvidenceError(f"{name}: a producer lease already exists") from exc
+        os.write(
+            descriptor,
+            json.dumps({"name": name, "pid": os.getpid(), "started_at": utc_now()}).encode(),
+        )
+        os.close(descriptor)
     declared_names = tuple(dict.fromkeys((*artifacts, *required_artifacts(name))))
     declared = [artifact_path(resolved_run, relative) for relative in declared_names]
     # Remove declared outputs first so a command that exits zero without writing
@@ -326,13 +370,14 @@ def run_producer(
         "stderr_bytes": len(completed.stderr),
         "artifacts": artifact_rows,
     }
-    if (resolved_run / IDENTITY_AFTER_FILE).exists():
+    with run_lifecycle_lock(resolved_run):
+        if (resolved_run / IDENTITY_AFTER_FILE).exists():
+            lease.unlink(missing_ok=True)
+            raise EvidenceError(f"run directory {resolved_run} was finalized during the producer")
+        receipts = resolved_run / RECEIPTS_DIRECTORY
+        receipts.mkdir(parents=True, exist_ok=True)
+        _write_json(receipts / f"{name}.json", receipt)
         lease.unlink(missing_ok=True)
-        raise EvidenceError(f"run directory {resolved_run} was finalized during the producer")
-    receipts = resolved_run / RECEIPTS_DIRECTORY
-    receipts.mkdir(parents=True, exist_ok=True)
-    _write_json(receipts / f"{name}.json", receipt)
-    lease.unlink(missing_ok=True)
     return effective_code
 
 

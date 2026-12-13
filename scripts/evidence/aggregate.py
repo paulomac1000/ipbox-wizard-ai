@@ -995,6 +995,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     problems.integrity.extend(f"missing producer receipt: {name}" for name in missing_producers)
     run_python = python_identity()
     artifact_inodes: dict[tuple[int, int], str] = {}
+    artifact_path_owners: dict[str, str] = {}
     for receipt in receipts.values():
         problems.integrity.extend(
             verify_receipt_artifacts(
@@ -1018,6 +1019,12 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 continue
             if not path.is_file():
                 continue
+            previous_owner = artifact_path_owners.get(relative)
+            if previous_owner is not None and previous_owner != receipt.name:
+                problems.integrity.append(
+                    f"artifact {relative!r} is claimed by {previous_owner!r} and {receipt.name!r}"
+                )
+            artifact_path_owners[relative] = receipt.name
             identity = artifact_identity(path)
             owner = artifact_inodes.get(identity)
             if owner is not None and owner != relative:
@@ -1088,6 +1095,16 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
 
     current_identity = capture_identity(root)
     compatibility = _compatibility(run_identity, current_identity)
+    producer_tree_proven = all(
+        (
+            receipt.identity_before.source != "git"
+            or (
+                receipt.identity_before.worktree_matches_commit is True
+                and receipt.identity_after.worktree_matches_commit is True
+            )
+        )
+        for receipt in receipts.values()
+    )
     clean_tree_proven = (
         run_identity.dirty is False
         and current_identity.dirty is False
@@ -1185,6 +1202,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         status is EvidenceStatus.COMPLETE
         and compatibility is Compatibility.CURRENT
         and clean_tree_proven
+        and producer_tree_proven
         and not external_cassette_tree
         and not integrity_broken
         and not problems.failure
@@ -1213,6 +1231,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             "identity_after": identity_after.to_dict(),
             "source_stable_during_run": source_stable,
             "clean_tree_proven": clean_tree_proven,
+            "producer_tree_proven": producer_tree_proven,
             "external_cassette_tree": external_cassette_tree,
             "evaluated_against_current_tree": compatibility.value,
         },

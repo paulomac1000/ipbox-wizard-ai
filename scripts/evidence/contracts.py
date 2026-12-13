@@ -50,7 +50,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
             "--junitxml",
             "-q",
         ),
-        unique_options=(("--cov-fail-under", "90"),),
+        unique_options=(("--cov", "python_helper"), ("--cov-fail-under", "90")),
         output_bindings=(("--junitxml", "unit.junit.xml"),),
         forbid_pytest_selectors=True,
     ),
@@ -106,10 +106,11 @@ def normalize_argv(argv: tuple[str, ...] | list[str]) -> tuple[str, ...]:
         return ()
     normalized = list(argv)
     first = normalized[0]
-    if first in {"bash", "sh"} and len(normalized) > 1:
-        normalized = normalized[1:]
-    elif first.startswith("./"):
+    if first.startswith("./"):
         normalized[0] = first[2:]
+    marker = "/scripts/"
+    if marker in first:
+        normalized[0] = "scripts/" + first.split(marker, 1)[1]
     if normalized and re.fullmatch(r"python3(?:\.\d+)?|python", PurePosixPath(normalized[0]).name):
         normalized[0] = PREFIX
     return tuple(normalized)
