@@ -147,8 +147,9 @@ muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu (ścieżki
 względne są liczone od wybranego rootu). Producent Python działa wyłącznie pod
 interpreterem wrappera, a ścieżka absolutna `…/python3.x` jest normalizowana
 spójnie z nazwą `python`. Nakładki `bash`/`sh` są odrzucane; skrypt playbacku
-jest wykonywany bezpośrednio jako plik wykonywalny, musi być dokładnie
-kanonicznym plikiem w wybranym rootcie (ścieżka spoza rootu jest odrzucana),
+jest wykonywany bezpośrednio jako plik wykonywalny i musi być **dokładnie**
+kanonicznym plikiem `scripts/verify_all_models.sh` w wybranym rootcie; ścieżka
+spoza rootu, zagnieżdżony katalog (np. `reports/…`) i symlink są odrzucane,
 a walidowana i wykonywana reprezentacja komendy są takie same. Manifest playbacku
 jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
@@ -269,9 +270,12 @@ producentami.
 - Cykl życia runu jest serializowany blokadą POSIX; lease producenta jest
   tworzony atomowo, duplikat nazwy producenta i ponowne użycie istniejącego
   receiptu są odrzucane, a finalizacja jest publikowana wewnątrz blokady.
-- Wszystkie wejścia dowodowe (metadane, receipts, artefakty, JUnit playbacku)
-  współdzielą jedną rejestrację ścieżek i inodów; kolizja między receipts a
-  manifestem playbacku jest odrzucana.
+- Wszystkie wejścia dowodowe (metadane runu, receipts, artefakty, manifest i
+  JUnit playbacku) przechodzą przez **jedną** rejestrację rozwiązanych ścieżek
+  i inodów; kolizja właścicieli jest odrzucana, także dla aliasów leksykalnych
+  typu `./x` vs `x`.
+- Porzucony lease producenta nie jest automatycznie zwalniany: finalizacja
+  pozostaje zablokowana, dopóki nie zostanie użyty nowy run.
 - Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
   przypisany do dwóch producentów.
 - `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie

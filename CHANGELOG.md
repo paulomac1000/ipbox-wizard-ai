@@ -58,6 +58,9 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Receipt jest odczytywany przez tę samą kontrolę metadanych co run (symlink i twardy link odrzucone), a ponowne użycie istniejącego receiptu jest zabronione.
 - Finalizacja publikuje marker wewnątrz blokady cyklu życia; kolizja ścieżek między receipts a manifestem playbacku jest odrzucana.
 - Koszt przekraczający zakres `float` jest oznaczany jako niedostępny zamiast powodować wyjątek; checker odrzuca niepoprawne kształty JSON.
+- Skrypt playbacku musi być dokładnie kanonicznym `scripts/verify_all_models.sh`; zagnieżdżone katalogi i symlinki są odrzucane.
+- Wszystkie wejścia dowodowe korzystają z jednej rejestracji ścieżek i inodów, co wykrywa aliasy leksykalne i kolizje z metadanymi runu.
+- Porzucony lease producenta blokuje finalizację (fail-closed) zamiast być automatycznie zwalniany po martwym PID.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026
