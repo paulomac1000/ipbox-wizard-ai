@@ -61,6 +61,7 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Skrypt playbacku musi być dokładnie kanonicznym `scripts/verify_all_models.sh`; zagnieżdżone katalogi i symlinki są odrzucane.
 - Wszystkie wejścia dowodowe korzystają z jednej rejestracji ścieżek i inodów, co wykrywa aliasy leksykalne i kolizje z metadanymi runu.
 - Porzucony lease producenta blokuje finalizację (fail-closed) zamiast być automatycznie zwalniany po martwym PID.
+- Inventory modeli jest ładowany z wybranego rootu, więc `--root` wskazujący inny checkout nie jest oceniany względem modeli bieżącego checkoutu.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

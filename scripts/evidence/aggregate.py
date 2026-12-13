@@ -8,6 +8,7 @@ one confined path resolver, and every dimension is computed independently.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -168,6 +169,29 @@ def scenario_inventory(root: Path | None = None, *_args: Any, **_kwargs: Any) ->
     return ScenarioInventory(tuple(ids))
 
 
+def model_inventory(root: Path) -> tuple[str, ...]:
+    """Load BENCHMARK_MODELS from the selected checkout, not the package checkout."""
+    resolved = root.resolve()
+    if resolved == Path(__file__).resolve().parents[2]:
+        return tuple(BENCHMARK_MODELS)
+    path = resolved / "tests/llm/models.py"
+    if not path.is_file():
+        raise EvidenceError(f"{path}: selected root has no model inventory")
+    spec = importlib.util.spec_from_file_location("_evidence_selected_models", path)
+    if spec is None or spec.loader is None:
+        raise EvidenceError(f"cannot load model inventory from {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(spec.name, None)
+    models = getattr(module, "BENCHMARK_MODELS", None)
+    if not models or not all(isinstance(model, str) for model in models):
+        raise EvidenceError(f"{path}: BENCHMARK_MODELS is missing or invalid")
+    return tuple(models)
+
+
 def expected_playback_id(scenario_id: str) -> str:
     return f"{LLM_SCENARIO_PREFIX}{scenario_id}]"
 
@@ -260,6 +284,7 @@ def load_playback(
     run_id: str,
     inventory: ScenarioInventory,
     manifest_relative: str,
+    models: tuple[str, ...],
 ) -> PlaybackEvidence:
     problems: list[str] = []
     reports: dict[str, JUnitReport] = {}
@@ -309,7 +334,7 @@ def load_playback(
             continue
         model = entry.get("model")
         junit_name = entry.get("junit")
-        if not isinstance(model, str) or model not in BENCHMARK_MODELS:
+        if not isinstance(model, str) or model not in models:
             problems.append(f"playback manifest has unknown model {model!r}")
             continue
         if model in seen_models:
@@ -365,7 +390,7 @@ def load_playback(
             )
         reports[model] = report
         junit_paths[model] = junit_name
-    missing_models = sorted(set(BENCHMARK_MODELS) - seen_models)
+    missing_models = sorted(set(models) - seen_models)
     if missing_models:
         problems.append(f"playback manifest is missing models: {missing_models}")
     return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest, junit_paths)
@@ -374,6 +399,7 @@ def load_playback(
 def evaluate_matrix(
     playback: PlaybackEvidence,
     inventory: ScenarioInventory,
+    models: tuple[str, ...],
 ) -> MatrixVerdict:
     expected_ids = {expected_playback_id(scenario_id) for scenario_id in inventory.scenario_ids}
     missing_models: list[str] = []
@@ -382,7 +408,7 @@ def evaluate_matrix(
     skipped: list[str] = []
     collection: list[str] = []
     integrity = list(playback.problems)
-    for model in BENCHMARK_MODELS:
+    for model in models:
         report = playback.reports.get(model)
         if report is None:
             missing_models.append(model)
@@ -401,7 +427,7 @@ def evaluate_matrix(
     complete = not (missing_models or missing_tests or failed or skipped or collection or integrity)
     return MatrixVerdict(
         complete=complete,
-        expected=len(BENCHMARK_MODELS) * inventory.count,
+        expected=len(models) * inventory.count,
         observed=sum(report.total for report in playback.reports.values()),
         missing_models=tuple(missing_models),
         missing_tests=tuple(missing_tests),
@@ -747,6 +773,7 @@ def _validate_benchmark_summary(
     run_dir: Path,
     receipt: ProducerReceipt,
     inventory: ScenarioInventory,
+    expected_models: tuple[str, ...],
     problems: ProblemSet,
 ) -> dict[str, Any]:
     json_artifacts = [
@@ -771,13 +798,13 @@ def _validate_benchmark_summary(
     rows = payload.get("models")
     if not isinstance(rows, list):
         raise EvidenceError("benchmark summary models must be a list")
-    models = [row.get("model") for row in rows if isinstance(row, dict)]
-    if len(models) != len(BENCHMARK_MODELS):
-        problems.integrity.append("benchmark summary model count disagrees with BENCHMARK_MODELS")
-    if len(set(models)) != len(models):
+    row_models = [row.get("model") for row in rows if isinstance(row, dict)]
+    if len(row_models) != len(expected_models):
+        problems.integrity.append("benchmark summary model count disagrees with the inventory")
+    if len(set(row_models)) != len(row_models):
         problems.integrity.append("benchmark summary contains duplicate models")
-    if set(models) != set(BENCHMARK_MODELS):
-        problems.integrity.append("benchmark summary model set disagrees with BENCHMARK_MODELS")
+    if set(row_models) != set(expected_models):
+        problems.integrity.append("benchmark summary model set disagrees with the inventory")
     for row in rows:
         if not isinstance(row, dict):
             problems.integrity.append("benchmark summary row is not an object")
@@ -1033,6 +1060,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     identity_after = load_identity_after(resolved_run)
     source_stable = same_source(run_identity, identity_after)
     inventory = scenario_inventory(root)
+    models = model_inventory(root)
     receipts = load_receipts(resolved_run)
     problems = ProblemSet()
     if not source_stable:
@@ -1108,7 +1136,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         _execution_problems("free-suite", free_report, expected.free, allowed_skips, problems)
 
     benchmark = _validate_benchmark_summary(
-        resolved_run, receipts["benchmark-report"], inventory, problems
+        resolved_run, receipts["benchmark-report"], inventory, models, problems
     )
     manifest_paths = [
         str(artifact["path"])
@@ -1121,7 +1149,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         )
         playback = PlaybackEvidence({}, (), None, None)
     else:
-        playback = load_playback(resolved_run, context.run_id, inventory, manifest_paths[0])
+        playback = load_playback(resolved_run, context.run_id, inventory, manifest_paths[0], models)
     for model, junit_name in playback.junit_paths.items():
         try:
             registry.claim(
@@ -1131,7 +1159,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             )
         except EvidenceError as exc:
             problems.integrity.append(f"playback {model}: {exc}")
-    matrix = evaluate_matrix(playback, inventory)
+    matrix = evaluate_matrix(playback, inventory, models)
     problems.integrity.extend(matrix.integrity_problems)
     problems.failure.extend(f"playback: {item}" for item in matrix.failed_tests)
     problems.execution.extend(f"playback: {item}" for item in matrix.skipped_tests)
@@ -1296,7 +1324,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         "matrix": {
             "cassette_root": playback.cassette_root,
             "cassette_set_digest": playback.cassette_set_digest,
-            "expected_models": list(BENCHMARK_MODELS),
+            "expected_models": list(models),
             "expected_scenarios": inventory.count,
             "expected_executions": matrix.expected,
             "observed_executions": matrix.observed,

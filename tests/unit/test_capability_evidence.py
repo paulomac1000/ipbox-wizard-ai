@@ -253,6 +253,7 @@ def build_valid_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, use_git: bool = True
 ) -> tuple[Path, Path]:
     monkeypatch.setattr(aggregate, "BENCHMARK_MODELS", MODELS)
+    monkeypatch.setattr(aggregate, "model_inventory", lambda _root: MODELS)
     monkeypatch.setattr(
         aggregate,
         "scenario_inventory",
@@ -2380,3 +2381,12 @@ def test_receipt_cannot_claim_run_metadata(tmp_path: Path, monkeypatch: pytest.M
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
     assert any("is owned by" in p for p in report["blocking_problems"])
+
+
+def test_model_inventory_is_loaded_from_the_selected_root(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    _write(
+        root / "tests/llm/models.py",
+        'MODEL_PROFILES = {"selected/one": object()}\nBENCHMARK_MODELS = tuple(MODEL_PROFILES)\n',
+    )
+    assert aggregate.model_inventory(root) == ("selected/one",)

@@ -157,8 +157,8 @@ jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
 Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalogu:
 
-- modele: `BENCHMARK_MODELS` z `tests/llm/models.py`;
-- scenariusze: `meta.id` z `tests/llm/scenarios/*.yaml`;
+- modele: `BENCHMARK_MODELS` z `tests/llm/models.py` **wybranego rootu**;
+- scenariusze: `meta.id` z `tests/llm/scenarios/*.yaml` wybranego rootu;
 - testy unit i free: niezależna kolekcja `pytest --collect-only` (wszystkie
   warianty parametryzacji), uruchamiana bez dziedziczenia `PYTEST_ADDOPTS` i bez
   flag selekcji; nie liczniki z dostarczonego artefaktu;
