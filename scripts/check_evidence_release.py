@@ -6,12 +6,15 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
-from scripts.evidence.aggregate import build_report
-from scripts.evidence.producers import EvidenceError
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.evidence.aggregate import build_report  # noqa: E402
+from scripts.evidence.producers import EvidenceError  # noqa: E402
 
 
 def _head_sha(root: Path) -> str | None:
