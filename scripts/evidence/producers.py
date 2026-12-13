@@ -44,10 +44,25 @@ from .identity import (
 
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 PRODUCER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
+UNTRUSTED_ENVIRONMENT = frozenset(
+    {
+        "BASH_ENV",
+        "ENV",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONSTARTUP",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "CDPATH",
+    }
+)
 RUN_FILE = "run.json"
 IDENTITY_AFTER_FILE = "identity-after.json"
 RECEIPTS_DIRECTORY = "receipts"
 LEASES_DIRECTORY = "producer-leases"
+PROTECTED_TOP_LEVEL = frozenset({RECEIPTS_DIRECTORY, LEASES_DIRECTORY, ".lifecycle.lock"})
 
 
 class EvidenceError(RuntimeError):
@@ -173,6 +188,21 @@ def artifact_path(run_dir: Path, relative: str) -> Path:
     return resolved
 
 
+def is_protected_artifact(relative: str) -> bool:
+    parts = Path(relative).parts
+    return relative in {RUN_FILE, IDENTITY_AFTER_FILE} or (
+        bool(parts) and parts[0] in PROTECTED_TOP_LEVEL
+    )
+
+
+def _reject_symlink_ancestors(root: Path, relative: str) -> None:
+    current = root.resolve()
+    for part in Path(relative).parts:
+        current = current / part
+        if current.is_symlink():
+            raise EvidenceError(f"producer script path {relative!r} passes through a symlink")
+
+
 def _python_like(value: str) -> bool:
     name = Path(value).name
     return name in {"python", "python3"} or name.startswith("python3.")
@@ -185,12 +215,12 @@ def resolve_producer_argv(argv: list[str], root: Path) -> list[str]:
     first = argv[0]
     if first.endswith(".sh"):
         normalized = normalize_argv(list(argv))
-        canonical = (root / normalized[0]).resolve()
+        relative = normalized[0]
+        _reject_symlink_ancestors(root, relative)
+        canonical = (root / relative).resolve()
         script = Path(first)
         if not script.is_absolute():
             script = root / script
-        if (root / normalized[0]).is_symlink():
-            raise EvidenceError(f"producer script {first!r} must not be a symlink")
         if script.resolve() != canonical:
             raise EvidenceError(f"producer script {first!r} is not the canonical script")
         if not script.is_file():
@@ -240,13 +270,10 @@ def bind_output_paths(name: str, argv: list[str], run_dir: Path, root: Path) -> 
     if contract is None:
         return
     for option, artifact in contract.output_bindings:
-        values = [
-            item.split("=", 1)[1]
-            for item in argv
-            if item.startswith(f"{option}=") and len(item) > len(option) + 1
-        ]
-        if len(values) != 1:
-            raise EvidenceError(f"{name}: {option} must be given exactly once")
+        occurrences = [item for item in argv if item == option or item.startswith(f"{option}=")]
+        if len(occurrences) != 1 or occurrences[0] == option or occurrences[0] == f"{option}=":
+            raise EvidenceError(f"{name}: {option} must be given once with an attached value")
+        values = [occurrences[0].split("=", 1)[1]]
         expected = artifact_path(run_dir, artifact)
         value_path = Path(values[0])
         if not value_path.is_absolute():
@@ -305,6 +332,9 @@ def run_producer(
         )
         os.close(descriptor)
     declared_names = tuple(dict.fromkeys((*artifacts, *required_artifacts(name))))
+    for relative in declared_names:
+        if is_protected_artifact(relative):
+            raise EvidenceError(f"{name}: artifact {relative!r} is protected run state")
     declared = [artifact_path(resolved_run, relative) for relative in declared_names]
     # Remove declared outputs first so a command that exits zero without writing
     # cannot be receipted for bytes left by an earlier attempt.
@@ -320,6 +350,7 @@ def run_producer(
         for key, value in os.environ.items()
         if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
         and key not in {"OPENROUTER_API_KEY", "LLM_PAID_RUN_CONFIRMATION"}
+        and key not in UNTRUSTED_ENVIRONMENT
     }
     child_env["VCR_MODE"] = "playback"
     child_env["EVIDENCE_RUN_DIR"] = str(resolved_run)
@@ -337,8 +368,8 @@ def run_producer(
             capture_output=True,
         )
     except BaseException:
-        with run_lifecycle_lock(resolved_run):
-            lease.unlink(missing_ok=True)
+        # The producer may still be running (e.g. a stopped shell); keep the
+        # lease so finalization stays blocked.
         raise
     finished_at = utc_now()
     identity_after = capture_identity(root)
@@ -577,6 +608,9 @@ def verify_receipt_artifacts(
         relative = artifact.get("path")
         if not isinstance(relative, str):
             problems.append(f"{receipt.name}: artifact path missing")
+            continue
+        if is_protected_artifact(relative):
+            problems.append(f"{receipt.name}: artifact {relative!r} is protected run state")
             continue
         if relative in seen_paths:
             problems.append(f"{receipt.name}: artifact {relative!r} is declared twice")

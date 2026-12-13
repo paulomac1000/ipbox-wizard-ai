@@ -55,7 +55,7 @@ def check(
         return False, f"{report_path} is missing"
     try:
         payload = json.loads(report_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return False, f"cannot read {report_path}: {exc}"
     if not isinstance(payload, dict):
         return False, f"{report_path}: report is not an object"
@@ -75,6 +75,8 @@ def check(
         return False, f"{selected}: evidence_status={fresh['evidence_status']!r}"
     if fresh["release_admissible"] is not True:
         return False, f"{selected}: release_admissible is not true"
+    if fresh["run"].get("cross_checkout") is not False:
+        return False, f"{selected}: cross-checkout evidence cannot admit this checkout"
     if fresh["run"]["run_id"] != run_section.get("run_id"):
         return False, f"{selected}: report run_id does not match the run context"
     if fresh["run"]["identity"]["commit_sha"] != expected:

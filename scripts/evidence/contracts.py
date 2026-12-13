@@ -110,7 +110,7 @@ def normalize_argv(argv: tuple[str, ...] | list[str]) -> tuple[str, ...]:
         normalized[0] = first[2:]
     marker = "/scripts/"
     if marker in first:
-        normalized[0] = "scripts/" + first.split(marker, 1)[1]
+        normalized[0] = "scripts/" + first[first.rfind(marker) + len(marker) :]
     if normalized and re.fullmatch(r"python3(?:\.\d+)?|python", PurePosixPath(normalized[0]).name):
         normalized[0] = PREFIX
     return tuple(normalized)
@@ -150,7 +150,7 @@ def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]
                 for option in contract.allowed_options
             ):
                 problems.append(f"{name}: undeclared option {item!r}")
-        elif not item.startswith("="):
+        else:
             problems.append(f"{name}: unexpected positional argument {item!r}")
     if contract.forbid_pytest_selectors:
         used: set[str] = set()

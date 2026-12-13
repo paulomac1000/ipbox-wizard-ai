@@ -149,7 +149,8 @@ interpreterem wrappera, a ścieżka absolutna `…/python3.x` jest normalizowana
 spójnie z nazwą `python`. Nakładki `bash`/`sh` są odrzucane; skrypt playbacku
 jest wykonywany bezpośrednio jako plik wykonywalny i musi być **dokładnie**
 kanonicznym plikiem `scripts/verify_all_models.sh` w wybranym rootcie; ścieżka
-spoza rootu, zagnieżdżony katalog (np. `reports/…`) i symlink są odrzucane,
+spoza rootu, zagnieżdżony katalog (np. `reports/…`), symlink pliku i symlink
+katalogu nadrzędnego są odrzucane,
 a walidowana i wykonywana reprezentacja komendy są takie same. Manifest playbacku
 jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
@@ -276,6 +277,13 @@ producentami.
   typu `./x` vs `x`.
 - Porzucony lease producenta nie jest automatycznie zwalniany: finalizacja
   pozostaje zablokowana, dopóki nie zostanie użyty nowy run.
+- Producent nie może zadeklarować jako artefaktu stanu runu (`run.json`,
+  `identity-after.json`, `receipts/`, `producer-leases/`, `.lifecycle.lock`).
+- Środowisko producenta jest czyszczone z `BASH_ENV`, `PYTHONPATH`,
+  `LD_PRELOAD` i podobnych zmiennych wpływających na wykonanie.
+- Ewaluacja innego checkoutu (`--root` z własnym `scripts/evidence`) nie jest
+  dopuszczona do wydania: raport może być `COMPLETE`, ale nie jest
+  release-admissible (cross-checkout authority).
 - Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
   przypisany do dwóch producentów.
 - `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie

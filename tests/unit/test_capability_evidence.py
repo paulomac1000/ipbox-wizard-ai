@@ -2351,7 +2351,7 @@ def test_nested_or_symlinked_canonical_script_is_rejected(tmp_path: Path) -> Non
     _write(outside, "#!/bin/sh\nexit 0\n")
     outside.chmod(0o755)
     canonical.symlink_to(outside)
-    with pytest.raises(EvidenceError, match="must not be a symlink"):
+    with pytest.raises(EvidenceError, match="passes through a symlink"):
         resolve_producer_argv([str(canonical)], root)
 
 
@@ -2390,3 +2390,184 @@ def test_model_inventory_is_loaded_from_the_selected_root(tmp_path: Path) -> Non
         'MODEL_PROFILES = {"selected/one": object()}\nBENCHMARK_MODELS = tuple(MODEL_PROFILES)\n',
     )
     assert aggregate.model_inventory(root) == ("selected/one",)
+
+
+# ---------------------------------------------------------------------------
+# Eighth review batch
+# ---------------------------------------------------------------------------
+
+
+def test_release_checker_handles_invalid_utf8(tmp_path: Path) -> None:
+    base = tmp_path / "reports" / "evidence" / "run"
+    base.mkdir(parents=True)
+    (base / "evidence-report.json").write_bytes(b"\xff\xfe")
+    ok, message = check_evidence_release.check(tmp_path, head_sha="a" * 40)
+    assert ok is False and "cannot read" in message
+
+
+def test_model_inventory_rejects_string_and_duplicates(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    _write(root / "tests/llm/models.py", "BENCHMARK_MODELS = 'abc'\n")
+    with pytest.raises(EvidenceError, match="non-empty tuple"):
+        aggregate.model_inventory(root)
+    _write(
+        root / "tests/llm/models.py",
+        "BENCHMARK_MODELS = ('a', 'a')\n",
+    )
+    with pytest.raises(EvidenceError, match="duplicates"):
+        aggregate.model_inventory(root)
+
+
+def test_invalid_benchmark_model_id_does_not_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _rewrite_benchmark(
+        run_dir,
+        lambda data: data["models"][0].__setitem__("model", []),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_rejected_playback_entry_is_not_listed_as_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["entries"][0]["sha256"] = "abc"
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert not any(artifact["sha256"] == "abc" for artifact in report["artifacts"])
+
+
+def test_normalization_uses_the_last_scripts_segment() -> None:
+    from scripts.evidence.contracts import normalize_argv
+
+    assert (
+        normalize_argv(["/work/scripts/checkout/scripts/verify_all_models.sh"])[0]
+        == "scripts/verify_all_models.sh"
+    )
+
+
+def test_bare_output_option_is_rejected(tmp_path: Path) -> None:
+    from scripts.evidence.producers import bind_output_paths
+
+    root = tmp_path / "root"
+    run_dir = root / "reports" / "evidence" / "run"
+    _write(run_dir / "benchmark-summary.json", "{}")
+    with pytest.raises(EvidenceError, match="attached value"):
+        bind_output_paths(
+            "benchmark-report",
+            [sys.executable, "scripts/benchmark_report.py", "--output"],
+            run_dir,
+            root,
+        )
+
+
+def test_protected_artifact_path_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    with pytest.raises(EvidenceError, match="protected run state"):
+        run_producer(
+            run_dir,
+            root,
+            "cassette-policy",
+            [sys.executable, "scripts/check_cassette_policy.py"],
+            ("run.json",),
+        )
+
+
+def test_symlinked_script_ancestor_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    (root / "scripts").mkdir(parents=True)
+    foreign = tmp_path / "foreign" / "scripts"
+    foreign.mkdir(parents=True)
+    script = foreign / "verify_all_models.sh"
+    _write(script, "#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+    (root / "scripts").rmdir()
+    (root / "scripts").symlink_to(foreign)
+    with pytest.raises(EvidenceError, match="passes through a symlink"):
+        resolve_producer_argv(["./scripts/verify_all_models.sh"], root)
+
+
+@pytest.mark.parametrize(
+    "artifact", ["producer-leases/x.json", ".lifecycle.lock", "receipts/x.json"]
+)
+def test_protected_lifecycle_artifact_is_rejected(tmp_path: Path, artifact: str) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    with pytest.raises(EvidenceError, match="protected run state"):
+        run_producer(
+            run_dir,
+            root,
+            "cassette-policy",
+            [sys.executable, "scripts/check_cassette_policy.py"],
+            (artifact,),
+        )
+
+
+def test_cross_checkout_is_detected(tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    _write(other / "scripts/evidence/aggregate.py", "")
+    assert aggregate.is_cross_checkout(other) is True
+    assert aggregate.is_cross_checkout(ROOT) is False
+
+
+def test_untrusted_environment_is_removed(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(
+        root / "scripts" / "check_cassette_policy.py",
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['EVIDENCE_RUN_DIR'], 'env.txt').write_text("
+        "os.environ.get('BASH_ENV', 'clean'), encoding='utf-8')\n",
+    )
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("BASH_ENV", "evil.sh")
+    try:
+        assert (
+            run_producer(
+                run_dir,
+                root,
+                "cassette-policy",
+                [sys.executable, "scripts/check_cassette_policy.py"],
+                ("env.txt",),
+            )
+            == 0
+        )
+    finally:
+        monkeypatch.undo()
+    assert (run_dir / "env.txt").read_text(encoding="utf-8") == "clean"
+
+
+def test_empty_and_duplicate_output_option_is_rejected(tmp_path: Path) -> None:
+    from scripts.evidence.producers import bind_output_paths
+
+    root = tmp_path / "root"
+    run_dir = root / "reports" / "evidence" / "run"
+    _write(run_dir / "benchmark-summary.json", "{}")
+    with pytest.raises(EvidenceError, match="once with an attached value"):
+        bind_output_paths(
+            "benchmark-report",
+            [
+                sys.executable,
+                "scripts/benchmark_report.py",
+                "--output=",
+                f"--output={run_dir / 'benchmark-summary.json'}",
+            ],
+            run_dir,
+            root,
+        )

@@ -173,7 +173,7 @@ def model_inventory(root: Path) -> tuple[str, ...]:
     """Load BENCHMARK_MODELS from the selected checkout, not the package checkout."""
     resolved = root.resolve()
     if resolved == Path(__file__).resolve().parents[2]:
-        return tuple(BENCHMARK_MODELS)
+        return _validated_models(tuple(BENCHMARK_MODELS), resolved)
     path = resolved / "tests/llm/models.py"
     if not path.is_file():
         raise EvidenceError(f"{path}: selected root has no model inventory")
@@ -187,9 +187,17 @@ def model_inventory(root: Path) -> tuple[str, ...]:
     finally:
         sys.modules.pop(spec.name, None)
     models = getattr(module, "BENCHMARK_MODELS", None)
-    if not models or not all(isinstance(model, str) for model in models):
-        raise EvidenceError(f"{path}: BENCHMARK_MODELS is missing or invalid")
-    return tuple(models)
+    return _validated_models(models, path)
+
+
+def _validated_models(models: object, source: Path) -> tuple[str, ...]:
+    if isinstance(models, str) or not isinstance(models, tuple) or not models:
+        raise EvidenceError(f"{source}: BENCHMARK_MODELS must be a non-empty tuple")
+    if not all(isinstance(model, str) and model.strip() for model in models):
+        raise EvidenceError(f"{source}: BENCHMARK_MODELS contains an invalid id")
+    if len(set(models)) != len(models):
+        raise EvidenceError(f"{source}: BENCHMARK_MODELS contains duplicates")
+    return models
 
 
 def expected_playback_id(scenario_id: str) -> str:
@@ -799,6 +807,9 @@ def _validate_benchmark_summary(
     if not isinstance(rows, list):
         raise EvidenceError("benchmark summary models must be a list")
     row_models = [row.get("model") for row in rows if isinstance(row, dict)]
+    if not all(isinstance(model, str) and model.strip() for model in row_models):
+        problems.integrity.append("benchmark summary contains an invalid model id")
+    row_models = [model for model in row_models if isinstance(model, str)]
     if len(row_models) != len(expected_models):
         problems.integrity.append("benchmark summary model count disagrees with the inventory")
     if len(set(row_models)) != len(row_models):
@@ -925,7 +936,6 @@ def _artifact_rows(
     receipts: dict[str, ProducerReceipt],
     playback: PlaybackEvidence,
 ) -> list[dict[str, Any]]:
-    del playback
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for receipt in receipts.values():
@@ -950,45 +960,24 @@ def _artifact_rows(
                     "bytes": path.stat().st_size,
                 }
             )
-    playback_receipt = receipts.get("playback-all")
-    if playback_receipt is not None:
-        manifest_relative = next(
-            (
-                str(artifact["path"])
-                for artifact in playback_receipt.artifacts
-                if str(artifact.get("path", "")).endswith(".json")
-            ),
-            None,
+    for junit_name in playback.junit_paths.values():
+        if junit_name in seen:
+            continue
+        try:
+            path = artifact_path(run_dir, junit_name)
+        except EvidenceError:
+            continue
+        if not path.is_file():
+            continue
+        seen.add(junit_name)
+        rows.append(
+            {
+                "path": junit_name,
+                "producer": "playback-all",
+                "sha256": _sha256(path),
+                "bytes": path.stat().st_size,
+            }
         )
-        if manifest_relative is not None:
-            try:
-                manifest = _read_json(artifact_path(run_dir, manifest_relative))
-            except EvidenceError:
-                manifest = {}
-            entries = manifest.get("entries")
-            for entry in entries if isinstance(entries, list) else []:
-                if not isinstance(entry, dict):
-                    continue
-                name = entry.get("junit")
-                digest = entry.get("sha256")
-                size = entry.get("bytes")
-                if not isinstance(name, str) or name in seen:
-                    continue
-                try:
-                    path = artifact_path(run_dir, name)
-                except EvidenceError:
-                    continue
-                if not path.is_file() or not isinstance(digest, str):
-                    continue
-                seen.add(name)
-                rows.append(
-                    {
-                        "path": name,
-                        "producer": "playback-all",
-                        "sha256": digest,
-                        "bytes": size,
-                    }
-                )
     return sorted(rows, key=lambda row: row["path"])
 
 
@@ -1052,6 +1041,13 @@ class OwnershipRegistry:
         self.inodes[inode] = owner
 
 
+def is_cross_checkout(root: Path) -> bool:
+    package_root = Path(__file__).resolve().parents[2]
+    return (
+        root / "scripts/evidence/aggregate.py"
+    ).is_file() and root.resolve() != package_root.resolve()
+
+
 def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     """Build and validate one run-scoped evidence report."""
     resolved_run = run_dir.resolve()
@@ -1059,6 +1055,10 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
     run_identity = context.identity
     identity_after = load_identity_after(resolved_run)
     source_stable = same_source(run_identity, identity_after)
+    package_root = Path(__file__).resolve().parents[2]
+    cross_checkout = (
+        root / "scripts/evidence/aggregate.py"
+    ).is_file() and root.resolve() != package_root.resolve()
     inventory = scenario_inventory(root)
     models = model_inventory(root)
     receipts = load_receipts(resolved_run)
@@ -1294,6 +1294,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         and not problems.failure
         and not problems.execution
         and cost_valid
+        and not cross_checkout
         and required_milestones_achieved
         and all(
             row["provenance"] == Provenance.VERIFIED.value
@@ -1319,6 +1320,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             "clean_tree_proven": clean_tree_proven,
             "producer_tree_proven": producer_tree_proven,
             "external_cassette_tree": external_cassette_tree,
+            "cross_checkout": cross_checkout,
             "evaluated_against_current_tree": compatibility.value,
         },
         "matrix": {
