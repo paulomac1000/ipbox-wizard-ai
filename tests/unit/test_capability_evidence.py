@@ -254,6 +254,7 @@ def build_valid_run(
 ) -> tuple[Path, Path]:
     monkeypatch.setattr(aggregate, "BENCHMARK_MODELS", MODELS)
     monkeypatch.setattr(aggregate, "model_inventory", lambda _root: MODELS)
+    monkeypatch.setattr(aggregate, "is_cross_checkout", lambda _root: False)
     monkeypatch.setattr(
         aggregate,
         "scenario_inventory",
@@ -2571,3 +2572,79 @@ def test_empty_and_duplicate_output_option_is_rejected(tmp_path: Path) -> None:
             run_dir,
             root,
         )
+
+
+def test_dot_prefixed_protected_artifact_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    before = (run_dir / "run.json").read_bytes()
+    with pytest.raises(EvidenceError, match="protected run state"):
+        run_producer(
+            run_dir,
+            root,
+            "cassette-policy",
+            [sys.executable, "scripts/check_cassette_policy.py"],
+            ("./run.json",),
+        )
+    assert (run_dir / "run.json").read_bytes() == before
+
+
+def test_bash_functions_and_pythonpath_are_removed(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(
+        root / "scripts" / "check_cassette_policy.py",
+        "import json\n"
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['EVIDENCE_RUN_DIR'], 'env.txt').write_text("
+        "json.dumps(dict(os.environ)), encoding='utf-8')\n",
+    )
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("BASH_FUNC_python%%", "() { :; }")
+    monkeypatch.setenv("PYTHONPATH", "/evil")
+    try:
+        assert (
+            run_producer(
+                run_dir,
+                root,
+                "cassette-policy",
+                [sys.executable, "scripts/check_cassette_policy.py"],
+                ("env.txt",),
+            )
+            == 0
+        )
+    finally:
+        monkeypatch.undo()
+    payload = json.loads((run_dir / "env.txt").read_text(encoding="utf-8"))
+    assert "BASH_FUNC_python%%" not in payload
+    assert "PYTHONPATH" not in payload
+    assert payload["PYTHON"] == sys.executable
+
+
+def test_verifier_and_git_environments_are_sanitized() -> None:
+    from scripts.evidence import identity
+    from scripts.evidence.aggregate import _clean_env
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("PYTHONPATH", "/evil")
+    monkeypatch.setenv("BASH_FUNC_python%%", "() { :; }")
+    monkeypatch.setenv("GIT_DIR", "/evil")
+    try:
+        cleaned = _clean_env()
+        git_env = identity._git_env()
+    finally:
+        monkeypatch.undo()
+    assert "PYTHONPATH" not in cleaned
+    assert "BASH_FUNC_python%%" not in cleaned
+    assert "GIT_DIR" not in git_env
+
+
+def test_playback_script_binds_the_explicit_interpreter() -> None:
+    script = (ROOT / "scripts/verify_all_models.sh").read_text(encoding="utf-8")
+    assert '"${PYTHON:-python}"' in script

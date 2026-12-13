@@ -208,11 +208,28 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+UNTRUSTED_ENVIRONMENT = frozenset(
+    {
+        "BASH_ENV",
+        "ENV",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONSTARTUP",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "CDPATH",
+    }
+)
+
+
 def _clean_env() -> dict[str, str]:
     return {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
+        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_", "BASH_FUNC_"))
+        and key not in UNTRUSTED_ENVIRONMENT
     }
 
 

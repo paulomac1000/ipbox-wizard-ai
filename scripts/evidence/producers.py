@@ -19,7 +19,7 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 try:  # POSIX lifecycle lock; the supported gates run on Linux/WSL.
@@ -189,8 +189,9 @@ def artifact_path(run_dir: Path, relative: str) -> Path:
 
 
 def is_protected_artifact(relative: str) -> bool:
-    parts = Path(relative).parts
-    return relative in {RUN_FILE, IDENTITY_AFTER_FILE} or (
+    normalized = PurePosixPath(relative).as_posix()
+    parts = PurePosixPath(normalized).parts
+    return normalized in {RUN_FILE, IDENTITY_AFTER_FILE} or (
         bool(parts) and parts[0] in PROTECTED_TOP_LEVEL
     )
 
@@ -351,8 +352,11 @@ def run_producer(
         if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
         and key not in {"OPENROUTER_API_KEY", "LLM_PAID_RUN_CONFIRMATION"}
         and key not in UNTRUSTED_ENVIRONMENT
+        and not key.startswith("BASH_FUNC_")
+        and not key.startswith("GIT_")
     }
     child_env["VCR_MODE"] = "playback"
+    child_env["PYTHON"] = sys.executable
     child_env["EVIDENCE_RUN_DIR"] = str(resolved_run)
     child_env["EVIDENCE_RUN_ID"] = context.run_id
     # Make a script's bare `python` resolve to the recording interpreter.

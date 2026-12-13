@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-vcr_cassettes_root="$(python - <<'PY_CASSETTES'
+vcr_cassettes_root="$("${PYTHON:-python}" - <<'PY_CASSETTES'
 from scripts.vcr_paths import resolve_cassette_root
 print(resolve_cassette_root())
 PY_CASSETTES
@@ -15,7 +15,7 @@ run_id="${EVIDENCE_RUN_ID:-local}"
 if [[ -n "$evidence_dir" ]]; then
   mkdir -p "$evidence_dir"
   if [[ -f "$evidence_dir/run.json" ]]; then
-    run_id="$(python - "$evidence_dir/run.json" <<'PY_RUN_ID'
+    run_id="$("${PYTHON:-python}" - "$evidence_dir/run.json" <<'PY_RUN_ID'
 import json
 import sys
 from pathlib import Path
@@ -26,14 +26,14 @@ PY_RUN_ID
   manifest_tmp="$(mktemp)"
 fi
 
-mapfile -t models < <(python - <<'PY_MODELS'
+mapfile -t models < <("${PYTHON:-python}" - <<'PY_MODELS'
 from tests.llm.models import BENCHMARK_MODELS
 print("\n".join(BENCHMARK_MODELS))
 PY_MODELS
 )
 
 for model in "${models[@]}"; do
-  slug="$(python - "$model" <<'PY_SLUG'
+  slug="$("${PYTHON:-python}" - "$model" <<'PY_SLUG'
 import sys
 from tests.llm.models import model_slug
 print(model_slug(sys.argv[1]))
@@ -49,12 +49,12 @@ PY_SLUG
   LLM_PROVIDER=openrouter \
   LLM_MODEL="$model" \
   VCR_MODE=playback \
-  python -m pytest "${pytest_args[@]}"
-  python scripts/vcr_precommit.py --model "$model"
+  "${PYTHON:-python}" -m pytest "${pytest_args[@]}"
+  "${PYTHON:-python}" scripts/vcr_precommit.py --model "$model"
 done
 
 if [[ -n "$evidence_dir" ]]; then
-  python - "$manifest_tmp" "$evidence_dir/playback-manifest.json" "$run_id" \
+  "${PYTHON:-python}" - "$manifest_tmp" "$evidence_dir/playback-manifest.json" "$run_id" \
     "$VCR_CASSETTES_ROOT" <<'PY_MANIFEST'
 import hashlib
 import json
@@ -103,4 +103,4 @@ PY_MANIFEST
   rm -f "$manifest_tmp"
 fi
 
-python scripts/check_cassette_policy.py
+"${PYTHON:-python}" scripts/check_cassette_policy.py

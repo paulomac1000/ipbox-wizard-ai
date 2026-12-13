@@ -65,6 +65,10 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Skrypt playbacku odrzuca także symlink katalogu nadrzędnego, a producent nie może zadeklarować jako artefaktu stanu runu (`run.json`, receipts, leases, lock).
 - Środowisko producenta usuwa `BASH_ENV`, `PYTHONPATH`, `LD_PRELOAD` i pokrewne zmienne; dowód z innego checkoutu nie jest dopuszczany do wydania.
 - Opcja `--output` musi wystąpić dokładnie raz z dołączoną, niepustą wartością; zduplikowane lub puste wystąpienia są odrzucane.
+- Ochrona stanu runu działa na znormalizowanej ścieżce, więc `./run.json` również jest odrzucany przed usunięciem.
+- Środowisko usuwa eksportowane funkcje `BASH_FUNC_*` i `GIT_*`; playback używa jawnego `$PYTHON` wskazującego interpreter wrappera.
+- Kolekcja testów i tożsamość Git korzystają z tej samej polityki oczyszczonego środowiska co producenci.
+- Cross-checkout authority jest bezwarunkowe poza testami: dowód z innego checkoutu nigdy nie jest release-admissible.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

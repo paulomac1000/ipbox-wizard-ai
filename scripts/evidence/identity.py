@@ -58,11 +58,33 @@ class SourceIdentity:
         return asdict(self)
 
 
+def _git_env() -> dict[str, str]:
+    """Git identity must not inherit caller overrides such as GIT_DIR."""
+    untrusted = {
+        "BASH_ENV",
+        "ENV",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONSTARTUP",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "CDPATH",
+    }
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GIT_", "BASH_FUNC_")) and key not in untrusted
+    }
+
+
 def _run_git(root: Path, *args: str) -> str | None:
     try:
         completed = subprocess.run(
             ["git", *args],
             cwd=root,
+            env=_git_env(),
             check=False,
             capture_output=True,
             text=True,

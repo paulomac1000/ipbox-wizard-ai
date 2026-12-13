@@ -278,12 +278,19 @@ producentami.
 - Porzucony lease producenta nie jest automatycznie zwalniany: finalizacja
   pozostaje zablokowana, dopóki nie zostanie użyty nowy run.
 - Producent nie może zadeklarować jako artefaktu stanu runu (`run.json`,
-  `identity-after.json`, `receipts/`, `producer-leases/`, `.lifecycle.lock`).
-- Środowisko producenta jest czyszczone z `BASH_ENV`, `PYTHONPATH`,
-  `LD_PRELOAD` i podobnych zmiennych wpływających na wykonanie.
-- Ewaluacja innego checkoutu (`--root` z własnym `scripts/evidence`) nie jest
+  `identity-after.json`, `receipts/`, `producer-leases/`, `.lifecycle.lock`);
+  ochrona działa na znormalizowanej ścieżce, więc `./run.json` też jest
+  odrzucany przed jakimkolwiek usunięciem.
+- Środowisko producenta jest czyszczone z `BASH_ENV`, `ENV`, `PYTHONPATH`,
+  `PYTHONHOME`, `PYTHONSTARTUP`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `SHELLOPTS`,
+  `BASHOPTS`, `CDPATH`, eksportowanych funkcji `BASH_FUNC_*` i `GIT_*`.
+  Playback używa jawnego `$PYTHON` ustawionego na interpreter wrappera.
+- Kolekcja testów, tożsamość Git i producenci używają jednej polityki
+  oczyszczonego środowiska.
+- Ewaluacja innego checkoutu (`--root` różny od checkoutu verifyera) nie jest
   dopuszczona do wydania: raport może być `COMPLETE`, ale nie jest
-  release-admissible (cross-checkout authority).
+  release-admissible (cross-checkout authority). Wyjątek dla fixture'ów
+  syntetycznych istnieje wyłącznie w testach.
 - Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
   przypisany do dwóch producentów.
 - `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie
