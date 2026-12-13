@@ -132,7 +132,7 @@ def finish_run(run_dir: Path, root: Path) -> SourceIdentity:
                 f"{[path.name for path in leases]}"
             )
         identity = capture_identity(root)
-    _write_json(resolved_run / IDENTITY_AFTER_FILE, identity.to_dict())
+        _write_json(resolved_run / IDENTITY_AFTER_FILE, identity.to_dict())
     return identity
 
 
@@ -182,6 +182,8 @@ def resolve_producer_argv(argv: list[str], root: Path) -> list[str]:
         script = Path(first)
         if not script.is_absolute():
             script = root / script
+        if root.resolve() not in script.resolve().parents:
+            raise EvidenceError(f"producer script {first!r} is outside the selected root")
         if not script.is_file():
             raise EvidenceError(f"producer script {first!r} does not exist")
         if not os.access(script, os.X_OK):
@@ -215,11 +217,33 @@ def run_lifecycle_lock(run_dir: Path) -> Any:
         os.close(descriptor)
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def active_leases(run_dir: Path) -> list[Path]:
     directory = run_dir.resolve() / LEASES_DIRECTORY
     if not directory.is_dir():
         return []
-    return [path for path in directory.iterdir() if path.is_file()]
+    active: list[Path] = []
+    for path in directory.iterdir():
+        if not path.is_file():
+            continue
+        try:
+            pid = json.loads(path.read_text(encoding="utf-8")).get("pid")
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pid = None
+        if type(pid) is int and not _pid_alive(pid):
+            path.unlink(missing_ok=True)
+            continue
+        active.append(path)
+    return active
 
 
 def bind_output_paths(name: str, argv: list[str], run_dir: Path, root: Path) -> None:
@@ -280,6 +304,9 @@ def run_producer(
     with run_lifecycle_lock(resolved_run):
         if (resolved_run / IDENTITY_AFTER_FILE).exists():
             raise EvidenceError(f"run directory {resolved_run} is already finalized")
+        receipt_path = resolved_run / RECEIPTS_DIRECTORY / f"{name}.json"
+        if receipt_path.exists():
+            raise EvidenceError(f"{name}: a producer receipt already exists")
         try:
             descriptor = os.open(lease, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError as exc:
@@ -313,13 +340,18 @@ def run_producer(
     child_env["PATH"] = os.pathsep.join(
         [os.path.dirname(sys.executable), child_env.get("PATH", "")]
     ).rstrip(os.pathsep)
-    completed = subprocess.run(
-        executed_argv,
-        cwd=root,
-        env=child_env,
-        check=False,
-        capture_output=True,
-    )
+    try:
+        completed = subprocess.run(
+            executed_argv,
+            cwd=root,
+            env=child_env,
+            check=False,
+            capture_output=True,
+        )
+    except BaseException:
+        with run_lifecycle_lock(resolved_run):
+            lease.unlink(missing_ok=True)
+        raise
     finished_at = utc_now()
     identity_after = capture_identity(root)
     if completed.stdout:
@@ -428,7 +460,7 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
     for candidate in sorted(receipts_dir.iterdir()):
         if candidate.is_symlink() or not candidate.is_file():
             raise EvidenceError(f"{candidate}: receipt must be a regular file")
-        path = artifact_path(run_dir, f"{RECEIPTS_DIRECTORY}/{candidate.name}")
+        path = confined_metadata_path(run_dir, f"{RECEIPTS_DIRECTORY}/{candidate.name}")
         payload = _read_json(path)
         if payload.get("schema_version") != PRODUCER_RECEIPT_VERSION:
             raise EvidenceError(f"{path}: unsupported receipt schema")
@@ -517,6 +549,10 @@ def verify_receipt_artifacts(
             f"{receipt.name}: receipt belongs to run {payload.get('run_id')!r}, expected {run_id!r}"
         )
     problems.extend(contract_problems(receipt.name, receipt.argv))
+    try:
+        resolve_producer_argv(list(receipt.argv), root)
+    except EvidenceError as exc:
+        problems.append(f"{receipt.name}: {exc}")
     if not receipt.source_stable or not same_source(
         receipt.identity_before, receipt.identity_after
     ):

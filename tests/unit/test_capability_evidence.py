@@ -262,6 +262,9 @@ def build_valid_run(
     root = tmp_path / "source"
     root.mkdir()
     _write(root / "README.md", "synthetic source\n")
+    script = root / "scripts" / "verify_all_models.sh"
+    _write(script, "#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
     cassettes = root / "tests/llm/vcr/cassettes"
     _write(cassettes / "m" / "one.yaml", "id: s1\n")
     _write(cassettes / "m" / "two.yaml", "id: s2\n")
@@ -2190,3 +2193,138 @@ def test_same_artifact_claimed_by_two_producers_is_rejected(
     report = build_report(run_dir, root)
     assert report["evidence_status"] == EvidenceStatus.INVALID.value
     assert any("is claimed by" in p for p in report["blocking_problems"])
+
+
+# ---------------------------------------------------------------------------
+# Sixth review batch
+# ---------------------------------------------------------------------------
+
+
+def test_foreign_absolute_playback_script_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    evil = tmp_path / "evil" / "scripts" / "verify_all_models.sh"
+    evil.parent.mkdir(parents=True)
+    _write(evil, "#!/bin/sh\nexit 0\n")
+    evil.chmod(0o755)
+    from scripts.evidence.contracts import contract_problems
+
+    assert contract_problems("playback-all", [str(evil)]) == []
+    with pytest.raises(EvidenceError, match="outside the selected root"):
+        resolve_producer_argv([str(evil)], root)
+
+
+def test_huge_integer_cost_does_not_crash_aggregation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _rewrite_benchmark(
+        run_dir,
+        lambda data: data["models"][0].__setitem__("actual_cost_usd", 10**400),
+    )
+    report = build_report(run_dir, root)
+    assert report["cost"]["valid"] is False
+    assert report["cost"]["amount_usd"] is None
+
+
+def test_release_checker_rejects_malformed_report_shapes(tmp_path: Path) -> None:
+    base = tmp_path / "reports" / "evidence" / "run"
+    base.mkdir(parents=True)
+    (base / "evidence-report.json").write_text("[]", encoding="utf-8")
+    ok, message = check_evidence_release.check(tmp_path, head_sha="a" * 40)
+    assert ok is False and "not an object" in message
+    (base / "evidence-report.json").write_text('{"run": null}', encoding="utf-8")
+    ok, message = check_evidence_release.check(tmp_path, head_sha="a" * 40)
+    assert ok is False and "run section" in message
+
+
+def test_collection_parser_ignores_warning_text(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _write(root / "tests" / "test_probe.py", "def test_ok():\n    pass\n")
+    stdout = (
+        "tests/test_probe.py::test_ok\n"
+        "  /tmp/x.py:1: UserWarning: See tests/test_probe.py::test_fake\n"
+        "1 test collected in 0.01s\n"
+    )
+    ids = aggregate.parse_collected_ids(stdout, root)
+    assert ids == ("tests/test_probe.py::test_ok",)
+
+
+def test_dead_producer_lease_is_reaped(tmp_path: Path) -> None:
+    from scripts.evidence.producers import active_leases
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    _write(run_dir / "producer-leases" / "dead.json", '{"pid": 999999999}')
+    assert active_leases(run_dir) == []
+    assert not (run_dir / "producer-leases" / "dead.json").exists()
+
+
+def test_bare_coverage_option_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=_unit_argv(run_dir, extra=["--cov"]),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--cov" in p for p in report["blocking_problems"])
+
+
+def test_external_playback_script_in_a_receipt_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, _root = build_valid_run(tmp_path, monkeypatch)
+    evil = tmp_path / "evil" / "scripts" / "verify_all_models.sh"
+    evil.parent.mkdir(parents=True)
+    _write(evil, "#!/bin/sh\nexit 0\n")
+    evil.chmod(0o755)
+    _receipt(
+        run_dir,
+        "playback-all",
+        ("playback-manifest.json",),
+        identity=_identity(run_dir),
+        argv=[str(evil)],
+    )
+    report = build_report(run_dir, _root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("outside the selected root" in p for p in report["blocking_problems"])
+
+
+def test_sequential_duplicate_producer_receipt_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "scripts" / "check_cassette_policy.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    args = [sys.executable, "scripts/check_cassette_policy.py"]
+    assert run_producer(run_dir, root, "cassette-policy", args) == 0
+    with pytest.raises(EvidenceError, match="receipt already exists"):
+        run_producer(run_dir, root, "cassette-policy", args)
+
+
+def test_hardlinked_receipt_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    outside = tmp_path / "outside-receipt.json"
+    receipt = run_dir / "receipts" / "unit-tests.json"
+    outside.write_bytes(receipt.read_bytes())
+    receipt.unlink()
+    os.link(outside, receipt)
+    with pytest.raises(EvidenceError, match="hardlinked"):
+        build_report(run_dir, root)
+
+
+def test_manifest_junit_cannot_reuse_a_receipt_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["entries"][0]["junit"] = "unit.junit.xml"
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _refresh_playback_manifest(run_dir)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("claimed by receipts and playback" in p for p in report["blocking_problems"])

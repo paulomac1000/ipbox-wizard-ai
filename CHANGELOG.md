@@ -53,6 +53,11 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Cykl życia runu jest serializowany blokadą POSIX, lease jest tworzony atomowo, a duplikat producenta jest odrzucany.
 - Ten sam artefakt nie może należeć do dwóch producentów; metadane runu muszą mieć jeden link.
 - Checker wydania ponownie agreguje wskazany run i weryfikuje artefakty, czystość drzewa oraz HEAD zamiast ufać samym polom JSON.
+- Opcja `--cov` bez wartości, pusta albo dodatkowy cel coverage jest odrzucana; wymagany jest dokładnie jeden `--cov=python_helper`.
+- Skrypt playbacku musi być dokładnie kanonicznym plikiem w wybranym rootcie; ścieżka spoza rootu jest odrzucana także przy walidacji receiptu.
+- Receipt jest odczytywany przez tę samą kontrolę metadanych co run (symlink i twardy link odrzucone), a ponowne użycie istniejącego receiptu jest zabronione.
+- Finalizacja publikuje marker wewnątrz blokady cyklu życia; kolizja ścieżek między receipts a manifestem playbacku jest odrzucana.
+- Koszt przekraczający zakres `float` jest oznaczany jako niedostępny zamiast powodować wyjątek; checker odrzuca niepoprawne kształty JSON.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

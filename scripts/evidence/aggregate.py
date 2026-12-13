@@ -128,6 +128,7 @@ class PlaybackEvidence:
     problems: tuple[str, ...]
     cassette_root: str | None
     cassette_set_digest: str | None
+    junit_paths: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +180,24 @@ def _clean_env() -> dict[str, str]:
     }
 
 
+def parse_collected_ids(stdout: str, root: Path) -> tuple[str, ...]:
+    """Keep only node ids whose module file exists; warning text is ignored."""
+    ids: list[str] = []
+    seen: set[str] = set()
+    for raw in stdout.splitlines():
+        line = raw.strip()
+        if "::" not in line or line.startswith("="):
+            continue
+        module = line.split("::", 1)[0]
+        if not (root / module).is_file():
+            continue
+        if line in seen:
+            continue
+        seen.add(line)
+        ids.append(line)
+    return tuple(ids)
+
+
 def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
     """Collect expected test IDs from pytest itself, independent of any artifact."""
     completed = subprocess.run(
@@ -202,22 +221,10 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
     )
     if completed.returncode != 0:
         raise EvidenceError(f"pytest collection for {target} failed: {completed.returncode}")
-    ids: list[str] = []
-    seen: set[str] = set()
-    for raw in completed.stdout.splitlines():
-        line = raw.strip()
-        if "::" not in line or line.startswith("="):
-            continue
-        module = line.split("::", 1)[0]
-        if not (root / module).is_file():
-            continue
-        if line in seen:
-            continue
-        seen.add(line)
-        ids.append(line)
+    ids = parse_collected_ids(completed.stdout, root)
     if not ids:
         raise EvidenceError(f"pytest collection for {target} produced no test ids")
-    return tuple(ids)
+    return ids
 
 
 def cassette_set_digest(cassette_root: Path) -> str | None:
@@ -252,6 +259,7 @@ def load_playback(
 ) -> PlaybackEvidence:
     problems: list[str] = []
     reports: dict[str, JUnitReport] = {}
+    junit_paths: dict[str, str] = {}
     cassette_root: str | None = None
     cassette_digest: str | None = None
     try:
@@ -284,7 +292,9 @@ def load_playback(
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         problems.append("playback manifest has no entries")
-        return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest)
+        return PlaybackEvidence(
+            reports, tuple(problems), cassette_root, cassette_digest, junit_paths
+        )
     expected_ids = {expected_playback_id(scenario_id) for scenario_id in inventory.scenario_ids}
     seen_models: set[str] = set()
     seen_files: set[str] = set()
@@ -350,10 +360,11 @@ def load_playback(
                 f"extra={len(set(report.by_id) - expected_ids)}"
             )
         reports[model] = report
+        junit_paths[model] = junit_name
     missing_models = sorted(set(BENCHMARK_MODELS) - seen_models)
     if missing_models:
         problems.append(f"playback manifest is missing models: {missing_models}")
-    return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest)
+    return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest, junit_paths)
 
 
 def evaluate_matrix(
@@ -781,10 +792,16 @@ def _validate_benchmark_summary(
         if row.get("complete_and_valid") is not True:
             problems.integrity.append(f"benchmark summary marks {model!r} incomplete")
         cost = row.get("actual_cost_usd")
-        if isinstance(cost, bool) or not isinstance(cost, int | float) or cost < 0:
+        if isinstance(cost, bool) or not isinstance(cost, int | float):
             problems.integrity.append(f"benchmark summary cost is invalid for {model!r}")
-        elif cost != cost or cost in {float("inf"), float("-inf")}:
-            problems.integrity.append(f"benchmark summary cost is not finite for {model!r}")
+        else:
+            try:
+                numeric = float(cost)
+            except (OverflowError, ValueError):
+                problems.integrity.append(f"benchmark summary cost is not finite for {model!r}")
+            else:
+                if not math.isfinite(numeric) or numeric < 0:
+                    problems.integrity.append(f"benchmark summary cost is invalid for {model!r}")
     if payload.get("all_complete_and_valid") is not True:
         problems.integrity.append("benchmark summary is not complete and valid")
     return payload
@@ -1077,6 +1094,10 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         playback = PlaybackEvidence({}, (), None, None)
     else:
         playback = load_playback(resolved_run, context.run_id, inventory, manifest_paths[0])
+    shared_paths = sorted(set(artifact_path_owners) & set(playback.junit_paths.values()))
+    problems.integrity.extend(
+        f"artifact {path!r} is claimed by receipts and playback" for path in shared_paths
+    )
     matrix = evaluate_matrix(playback, inventory)
     problems.integrity.extend(matrix.integrity_problems)
     problems.failure.extend(f"playback: {item}" for item in matrix.failed_tests)
@@ -1177,8 +1198,12 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         cost = row.get("actual_cost_usd")
         if isinstance(cost, bool) or not isinstance(cost, int | float):
             continue
-        if math.isfinite(float(cost)) and cost >= 0:
-            accepted_cost += float(cost)
+        try:
+            numeric = float(cost)
+        except (OverflowError, ValueError):
+            continue
+        if math.isfinite(numeric) and numeric >= 0:
+            accepted_cost += numeric
     cost_valid = not (problems.integrity or problems.failure or problems.execution)
     if not math.isfinite(accepted_cost):
         cost_valid = False

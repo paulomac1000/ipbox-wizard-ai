@@ -132,7 +132,8 @@ argumenty i wymagane artefakty.
 
 - `unit-tests` — `python -m pytest tests/unit`, `--junitxml`,
   **dokładnie jeden** `--cov=python_helper` i **dokładnie jeden**
-  `--cov-fail-under=90`, `unit.junit.xml`;
+  `--cov-fail-under=90`; opcja `--cov` bez wartości, pusta albo dodatkowy cel
+  coverage jest odrzucana; `unit.junit.xml`;
 - `free-suite` — `python -m pytest tests`, `--junitxml`, `free-suite.junit.xml`;
 - `cassette-policy` — `python scripts/check_cassette_policy.py`;
 - `vcr-precommit` — `python scripts/vcr_precommit.py --all-models`;
@@ -146,8 +147,9 @@ muszą wskazywać dokładnie zadeklarowany artefakt w katalogu runu (ścieżki
 względne są liczone od wybranego rootu). Producent Python działa wyłącznie pod
 interpreterem wrappera, a ścieżka absolutna `…/python3.x` jest normalizowana
 spójnie z nazwą `python`. Nakładki `bash`/`sh` są odrzucane; skrypt playbacku
-jest wykonywany bezpośrednio jako plik wykonywalny, a walidowana i wykonywana
-reprezentacja komendy są takie same. Manifest playbacku
+jest wykonywany bezpośrednio jako plik wykonywalny, musi być dokładnie
+kanonicznym plikiem w wybranym rootcie (ścieżka spoza rootu jest odrzucana),
+a walidowana i wykonywana reprezentacja komendy są takie same. Manifest playbacku
 jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
 
 ## Kompletność
@@ -265,7 +267,11 @@ producentami.
 - `reset --root` czyści kopie wygody wybranego checkoutu; `--output` nie może
   nadpisać raportu autorytatywnego w katalogu runu.
 - Cykl życia runu jest serializowany blokadą POSIX; lease producenta jest
-  tworzony atomowo, a duplikat nazwy producenta jest odrzucany.
+  tworzony atomowo, duplikat nazwy producenta i ponowne użycie istniejącego
+  receiptu są odrzucane, a finalizacja jest publikowana wewnątrz blokady.
+- Wszystkie wejścia dowodowe (metadane, receipts, artefakty, JUnit playbacku)
+  współdzielą jedną rejestrację ścieżek i inodów; kolizja między receipts a
+  manifestem playbacku jest odrzucana.
 - Metadane runu muszą mieć dokładnie jeden link; ten sam artefakt nie może być
   przypisany do dwóch producentów.
 - `scripts/check_evidence_release.py` nie ufa samym trzem polom JSON: ponownie

@@ -135,11 +135,12 @@ def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]
         if any(item == token or item.startswith(f"{token}=") for item in normalized):
             problems.append(f"{name}: forbidden argument {token} is present")
     for option, expected in contract.unique_options:
-        values = [
-            item.split("=", 1)[1]
-            for item in normalized
-            if item.startswith(f"{option}=") and len(item) > len(option) + 1
-        ]
+        values: list[str | None] = []
+        for item in normalized:
+            if item == option:
+                values.append(None)
+            elif item.startswith(f"{option}="):
+                values.append(item.split("=", 1)[1])
         if values != [expected]:
             problems.append(f"{name}: {option} must appear exactly once with value {expected!r}")
     for item in normalized[len(contract.command) :]:

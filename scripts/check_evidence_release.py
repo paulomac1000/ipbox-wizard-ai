@@ -57,7 +57,12 @@ def check(
         payload = json.loads(report_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return False, f"cannot read {report_path}: {exc}"
-    if payload.get("run", {}).get("convenience_copy") is not False:
+    if not isinstance(payload, dict):
+        return False, f"{report_path}: report is not an object"
+    run_section = payload.get("run")
+    if not isinstance(run_section, dict):
+        return False, f"{report_path}: run section is not an object"
+    if run_section.get("convenience_copy") is not False:
         return False, f"{report_path}: not an authoritative report"
     expected = head_sha if head_sha is not None else _head_sha(root)
     if expected is None:
@@ -70,7 +75,7 @@ def check(
         return False, f"{selected}: evidence_status={fresh['evidence_status']!r}"
     if fresh["release_admissible"] is not True:
         return False, f"{selected}: release_admissible is not true"
-    if fresh["run"]["run_id"] != payload.get("run", {}).get("run_id"):
+    if fresh["run"]["run_id"] != run_section.get("run_id"):
         return False, f"{selected}: report run_id does not match the run context"
     if fresh["run"]["identity"]["commit_sha"] != expected:
         return False, f"{selected}: commit does not match HEAD {expected!r}"
