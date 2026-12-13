@@ -1,0 +1,129 @@
+"""Canonical producer contracts.
+
+A required gate may only be satisfied by the command that actually implements it,
+with the required scope and artifacts. A receipt named ``unit-tests`` whose argv is
+``true`` is not evidence for the unit gate.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+# Flags that would silently narrow a collection instead of running the full scope.
+FORBIDDEN_PYTEST_SELECTORS = frozenset(
+    {"-k", "-x", "--maxfail", "--deselect", "--lf", "--ff", "--last-failed", "--stepwise"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ProducerContract:
+    name: str
+    command: tuple[str, ...]
+    required_tokens: tuple[str, ...]
+    artifacts: tuple[str, ...]
+    forbid_pytest_selectors: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.command:
+            raise ValueError(f"producer contract {self.name!r} is incomplete")
+
+
+PREFIX = "python"
+
+PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
+    ProducerContract(
+        name="unit-tests",
+        command=(PREFIX, "-m", "pytest", "tests/unit"),
+        required_tokens=("--junitxml",),
+        artifacts=("unit.junit.xml",),
+        forbid_pytest_selectors=True,
+    ),
+    ProducerContract(
+        name="free-suite",
+        command=(PREFIX, "-m", "pytest", "tests"),
+        required_tokens=("--junitxml",),
+        artifacts=("free-suite.junit.xml",),
+        forbid_pytest_selectors=True,
+    ),
+    ProducerContract(
+        name="cassette-policy",
+        command=(PREFIX, "scripts/check_cassette_policy.py"),
+        required_tokens=(),
+        artifacts=(),
+        # Cassette policy writes no artifact; the exit code is the observed result.
+    ),
+    ProducerContract(
+        name="vcr-precommit",
+        command=(PREFIX, "scripts/vcr_precommit.py"),
+        required_tokens=("--all-models",),
+        artifacts=(),
+    ),
+    ProducerContract(
+        name="benchmark-report",
+        command=(PREFIX, "scripts/benchmark_report.py"),
+        required_tokens=(),
+        artifacts=("benchmark-summary.json",),
+    ),
+    ProducerContract(
+        name="playback-all",
+        command=("scripts/verify_all_models.sh",),
+        required_tokens=(),
+        artifacts=("playback-manifest.json",),
+    ),
+)
+
+CONTRACT_BY_NAME = {contract.name: contract for contract in PRODUCER_CONTRACTS}
+
+
+def normalize_argv(argv: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    """Normalize the executable and script prefix without changing semantics."""
+    if not argv:
+        return ()
+    normalized = list(argv)
+    first = normalized[0]
+    if first in {"bash", "sh"} and len(normalized) > 1:
+        normalized = normalized[1:]
+    elif first.startswith("./"):
+        normalized[0] = first[2:]
+    if normalized and normalized[0] in {"python3", "python3.11", "python3.12", "python3.13"}:
+        normalized[0] = PREFIX
+    if normalized and normalized[0].endswith("/python"):
+        normalized[0] = PREFIX
+    if normalized and PurePosixPath(normalized[0]).name == "python":
+        normalized[0] = PREFIX
+    return tuple(normalized)
+
+
+def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]:
+    """Return every way a receipt argv fails its producer contract."""
+    contract = CONTRACT_BY_NAME.get(name)
+    if contract is None:
+        return [f"{name}: no canonical producer contract"]
+    normalized = normalize_argv(list(argv))
+    problems: list[str] = []
+    if normalized[: len(contract.command)] != contract.command:
+        problems.append(
+            f"{name}: command must start with {' '.join(contract.command)}, "
+            f"got {' '.join(normalized[: len(contract.command)]) or '<empty>'}"
+        )
+    for token in contract.required_tokens:
+        if not any(item == token or item.startswith(f"{token}=") for item in normalized):
+            problems.append(f"{name}: required argument {token} is missing")
+    if contract.forbid_pytest_selectors:
+        used = set(FORBIDDEN_PYTEST_SELECTORS.intersection(normalized))
+        pytest_index = normalized.index("pytest") if "pytest" in normalized else -1
+        if pytest_index >= 0 and "-m" in normalized[pytest_index + 1 :]:
+            used.add("-m")
+        if used:
+            problems.append(f"{name}: test selection arguments are forbidden: {sorted(used)}")
+    return problems
+
+
+def required_artifacts(name: str) -> tuple[str, ...]:
+    contract = CONTRACT_BY_NAME.get(name)
+    return () if contract is None else contract.artifacts
+
+
+def contract_names() -> tuple[str, ...]:
+    return tuple(contract.name for contract in PRODUCER_CONTRACTS)

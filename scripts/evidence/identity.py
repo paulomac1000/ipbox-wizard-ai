@@ -46,6 +46,7 @@ class SourceIdentity:
     tree_sha: str | None
     branch: str | None
     dirty: bool | None
+    worktree_matches_commit: bool | None
     source_digest: str
     source_scope: str
     source_file_count: int
@@ -128,7 +129,59 @@ def _filesystem_relative_paths(root: Path) -> list[str]:
     return paths
 
 
-def capture_identity(root: Path) -> SourceIdentity:
+def _git_worktree_matches_commit(root: Path) -> bool:
+    """Prove the worktree bytes equal HEAD's tree, ignoring assume/skip-worktree.
+
+    ``git status`` can be configured or index-flagged to hide modifications, so the
+    only trustworthy check is to compare worktree blob hashes with ``ls-tree HEAD``.
+    """
+    tree = _run_git(root, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+    if tree is None:
+        return False
+    expected: dict[str, str] = {}
+    for record in tree.split("\0"):
+        if not record:
+            continue
+        meta, separator, path = record.partition("\t")
+        if not separator or not path:
+            return False
+        parts = meta.split()
+        if len(parts) != 3:
+            return False
+        _mode, kind, oid = parts
+        if kind != "blob":
+            return False
+        expected[path] = oid
+    if not expected:
+        return False
+    for path in expected:
+        candidate = root / path
+        if not candidate.exists() and not candidate.is_symlink():
+            return False
+    try:
+        completed = subprocess.run(
+            ["git", "hash-object", "--stdin-paths"],
+            cwd=root,
+            input="\n".join(expected) + "\n",
+            text=True,
+            check=False,
+            capture_output=True,
+            timeout=300,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if completed.returncode != 0:
+        return False
+    observed = completed.stdout.splitlines()
+    if len(observed) != len(expected):
+        return False
+    return all(
+        observed_oid == expected_oid
+        for observed_oid, expected_oid in zip(observed, expected.values(), strict=True)
+    )
+
+
+def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:
     """Capture a deterministic identity, preferring Git over a filesystem walk."""
     resolved = root.resolve()
     now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -138,12 +191,14 @@ def capture_identity(root: Path) -> SourceIdentity:
         tree_sha = (_run_git(resolved, "rev-parse", "HEAD^{tree}") or "").strip() or None
         branch_text = (_run_git(resolved, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
         digest, count = _digest_files(resolved, paths)
+        matches = _git_worktree_matches_commit(resolved) if verify_tree else None
         return SourceIdentity(
             source="git",
             commit_sha=commit_sha,
             tree_sha=tree_sha,
             branch=branch_text or None,
             dirty=dirty,
+            worktree_matches_commit=matches,
             source_digest=digest,
             source_scope="tracked+untracked-not-ignored",
             source_file_count=count,
@@ -157,6 +212,7 @@ def capture_identity(root: Path) -> SourceIdentity:
         tree_sha=None,
         branch=None,
         dirty=None,
+        worktree_matches_commit=None,
         source_digest=digest,
         source_scope="filesystem-walk",
         source_file_count=count,
@@ -174,6 +230,7 @@ def identity_from_mapping(value: Any) -> SourceIdentity:
         "tree_sha": (str, type(None)),
         "branch": (str, type(None)),
         "dirty": (bool, type(None)),
+        "worktree_matches_commit": (bool, type(None)),
         "source_digest": str,
         "source_scope": str,
         "source_file_count": int,
@@ -197,6 +254,18 @@ def identity_from_mapping(value: Any) -> SourceIdentity:
 
 def same_source(left: SourceIdentity, right: SourceIdentity) -> bool:
     """True when both captures describe the same commit, tree, dirtiness and content."""
+    return (
+        left.source == right.source
+        and left.commit_sha == right.commit_sha
+        and left.tree_sha == right.tree_sha
+        and left.dirty == right.dirty
+        and left.worktree_matches_commit == right.worktree_matches_commit
+        and left.source_digest == right.source_digest
+    )
+
+
+def same_revision(left: SourceIdentity, right: SourceIdentity) -> bool:
+    """Compare the revision and content without requiring a tree proof on both sides."""
     return (
         left.source == right.source
         and left.commit_sha == right.commit_sha

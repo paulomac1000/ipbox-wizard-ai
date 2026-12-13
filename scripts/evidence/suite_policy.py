@@ -22,6 +22,7 @@ class SuitePolicy:
     owner_issue: int | None
     reason: str
     required_milestones: tuple[Milestone, ...]
+    producers: tuple[str, ...] = ()
     reliability_owner_issue: int | None = None
 
     def __post_init__(self) -> None:
@@ -34,6 +35,8 @@ class SuitePolicy:
                 raise ValueError(f"{self.suite_id}: an active suite must be required")
             if not self.required_milestones:
                 raise ValueError(f"{self.suite_id}: an active suite needs milestones")
+            if not self.producers:
+                raise ValueError(f"{self.suite_id}: an active suite needs producers")
         else:
             if self.required:
                 raise ValueError(f"{self.suite_id}: non-active suite cannot be required")
@@ -55,6 +58,7 @@ SUITE_POLICIES: tuple[SuitePolicy, ...] = (
             Milestone.CAPABILITY_EVALUATED,
             Milestone.REGRESSION_BASELINE_ACCEPTED,
         ),
+        producers=("unit-tests", "free-suite", "cassette-policy"),
     ),
     SuitePolicy(
         suite_id=DECISION_REPLAY_SUITE,
@@ -67,6 +71,7 @@ SUITE_POLICIES: tuple[SuitePolicy, ...] = (
             Milestone.CAPABILITY_EVALUATED,
             Milestone.REGRESSION_BASELINE_ACCEPTED,
         ),
+        producers=("vcr-precommit", "benchmark-report", "playback-all"),
         reliability_owner_issue=18,
     ),
     SuitePolicy(

@@ -246,7 +246,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         capability_id="llm.recording.provenance",
-        title="Cassette request identity and tamper detection",
+        title="Local cassette request identity and tamper detection",
         invariant="Playback rejects request, manifest and parsed-response tampering.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
         unit_tests=(
@@ -256,13 +256,23 @@ CAPABILITIES: tuple[Capability, ...] = (
         evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
         limitations=(
             "Integrity of supplied data is not proof of a trustworthy producer.",
-            "Immutable request/response provenance is owned by issue #12.",
+            "Durable immutable request/response provenance remains owned by issue #12.",
         ),
         future_owner_issue=12,
     ),
     Capability(
+        capability_id="llm.recording.provenance.durable",
+        title="Durable immutable request/response provenance",
+        invariant="Recorded requests and responses need an immutable producer-written provenance.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=12,
+        evidence_kinds=(EvidenceKind.CONTRACT,),
+        limitations=("Owned by issue #12; only local cassette identity is proven today.",),
+    ),
+    Capability(
         capability_id="llm.recording.attempt_accounting",
-        title="Rejected-attempt and cost accounting",
+        title="Local rejected-attempt accounting",
         invariant="Rejected, billed attempts are immutable and counted, never discarded.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
         unit_tests=(
@@ -273,10 +283,20 @@ CAPABILITIES: tuple[Capability, ...] = (
         ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(
-            "The durable HTTP attempt ledger is owned by issue #13.",
+            "The durable HTTP attempt ledger remains owned by issue #13.",
             "Reported cost covers accepted cassettes only, never all billed attempts.",
         ),
         future_owner_issue=13,
+    ),
+    Capability(
+        capability_id="llm.recording.attempt_accounting.durable",
+        title="Durable HTTP admission and attempt ledger",
+        invariant="Every billed transport attempt needs a durable, reconcilable ledger entry.",
+        suite_id=DETERMINISTIC_UNIT_SUITE,
+        not_implemented=True,
+        future_owner_issue=13,
+        evidence_kinds=(EvidenceKind.CONTRACT,),
+        limitations=("Owned by issue #13; no durable attempt ledger exists in this repository.",),
     ),
     Capability(
         capability_id="llm.recording.publication",

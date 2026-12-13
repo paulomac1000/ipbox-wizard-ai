@@ -8,24 +8,29 @@ import os
 import sys
 from pathlib import Path
 
-from .aggregate import build_report
+from .aggregate import build_report, validate_report
 from .dimensions import EvidenceStatus
 from .identity import IdentityError
-from .producers import (
-    EvidenceError,
-    begin_run,
-    finish_run,
-    run_producer,
-)
+from .producers import EvidenceError, begin_run, finish_run, run_producer
 from .registry import CAPABILITIES
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_RUN_DIR = ROOT / "reports/evidence"
+CONVENIENCE_REPORT = ROOT / "reports/evidence-report.json"
+CONVENIENCE_SUMMARY = ROOT / "reports/evidence-report.md"
 
 
 def default_run_dir() -> Path:
     """Prefer the run directory exported by make for this invocation."""
     value = os.environ.get("EVIDENCE_RUN_DIR")
-    return Path(value) if value else ROOT / "reports/evidence"
+    return Path(value) if value else DEFAULT_RUN_DIR
+
+
+def clear_convenience_reports() -> None:
+    """Remove copies that could otherwise be mistaken for the current run's result."""
+    for path in (CONVENIENCE_REPORT, CONVENIENCE_SUMMARY):
+        if path.is_file():
+            path.unlink()
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -34,21 +39,25 @@ def _build_parser() -> argparse.ArgumentParser:
 
     begin = subparsers.add_parser("begin", help="create one isolated evidence run directory")
     begin.add_argument("--run-dir", type=Path, default=default_run_dir())
+    begin.add_argument("--root", type=Path, default=ROOT)
     begin.add_argument("--run-id", default=None)
 
     producer = subparsers.add_parser("run", help="run one producer and record its receipt")
     producer.add_argument("--run-dir", type=Path, default=default_run_dir())
+    producer.add_argument("--root", type=Path, default=ROOT)
     producer.add_argument("--name", required=True)
     producer.add_argument("--artifact", action="append", default=[])
     producer.add_argument("argv", nargs=argparse.REMAINDER)
 
     finish = subparsers.add_parser("finish", help="capture the post-run source identity")
     finish.add_argument("--run-dir", type=Path, default=default_run_dir())
+    finish.add_argument("--root", type=Path, default=ROOT)
 
     generate = subparsers.add_parser("generate", help="aggregate and validate the report")
     generate.add_argument("--run-dir", type=Path, default=default_run_dir())
-    generate.add_argument("--output", type=Path, default=ROOT / "reports/evidence-report.json")
-    generate.add_argument("--summary", type=Path, default=None)
+    generate.add_argument("--root", type=Path, default=ROOT)
+    generate.add_argument("--output", type=Path, default=CONVENIENCE_REPORT)
+    generate.add_argument("--summary", type=Path, default=CONVENIENCE_SUMMARY)
 
     inventory = subparsers.add_parser("inventory", help="print the canonical capability registry")
     inventory.add_argument("--json", action="store_true")
@@ -62,39 +71,69 @@ def _split_argv(values: list[str]) -> list[str]:
     return values
 
 
+def _relative(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path.resolve())
+
+
 def _cmd_begin(args: argparse.Namespace) -> int:
-    context = begin_run(args.run_dir, ROOT, run_id=args.run_id)
+    clear_convenience_reports()
+    context = begin_run(args.run_dir, args.root, run_id=args.run_id)
     print(f"evidence run {context.run_id} at {args.run_dir}")
+    print(f"tree matches commit: {context.identity.worktree_matches_commit}")
     return 0
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    argv = _split_argv(list(args.argv))
-    return run_producer(args.run_dir, ROOT, args.name, argv, tuple(args.artifact))
+    return run_producer(
+        args.run_dir, args.root, args.name, _split_argv(list(args.argv)), tuple(args.artifact)
+    )
 
 
 def _cmd_finish(args: argparse.Namespace) -> int:
-    identity = finish_run(args.run_dir, ROOT)
+    identity = finish_run(args.run_dir, args.root)
     print(f"captured post-run source digest {identity.source_digest}")
     return 0
 
 
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
 def _cmd_generate(args: argparse.Namespace) -> int:
-    report = build_report(args.run_dir, ROOT)
-    output = args.output if args.output.is_absolute() else ROOT / args.output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    summary_path = args.summary or output.with_suffix(".md")
-    summary_path.parent.mkdir(parents=True, exist_ok=True)
-    summary_path.write_text(render_summary(report), encoding="utf-8")
-    print(render_summary(report))
-    print(f"evidence report: {output}")
+    run_dir = args.run_dir.resolve()
+    report = build_report(run_dir, args.root)
+    authoritative = run_dir / "evidence-report.json"
+    authoritative_summary = run_dir / "evidence-report.md"
+    report["run"]["authoritative_report_path"] = _relative(authoritative)
+    report["run"]["convenience_report_path"] = _relative(args.output)
+    report["run"]["convenience_copy"] = True
+    validate_report(report)
+
+    payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    summary = render_summary(report)
+    _write_text(authoritative, payload)
+    _write_text(authoritative_summary, summary)
+    output = args.output if args.output.is_absolute() else args.root / args.output
+    _write_text(output, payload)
+    summary_path = args.summary if args.summary.is_absolute() else args.root / args.summary
+    _write_text(summary_path, summary)
+
+    print(summary)
+    print(f"authoritative evidence report: {authoritative}")
+    print(f"convenience copy (non-authoritative): {output}")
     if report["evidence_status"] != EvidenceStatus.COMPLETE.value:
         return 1
     if not report["release_admissible"]:
         print(
             "warning: report is COMPLETE but not release-admissible "
-            f"(compatibility={report['run']['evaluated_against_current_tree']})"
+            f"(compatibility={report['run']['evaluated_against_current_tree']}, "
+            f"clean_tree_proven={report['run']['clean_tree_proven']})"
         )
     return 0
 
@@ -140,7 +179,8 @@ def render_summary(report: dict[str, object]) -> str:
         f"- run: `{run['run_id']}`",
         f"- evidence status: **{report['evidence_status']}**",
         f"- release admissible: `{str(report['release_admissible']).lower()}`",
-        f"- commit: `{run['identity']['commit_sha']}` dirty=`{run['identity']['dirty']}`",
+        f"- commit: `{run['identity']['commit_sha']}` dirty=`{run['identity']['dirty']}` "
+        f"tree_matches_commit=`{run['identity']['worktree_matches_commit']}`",
         f"- source stable during run: `{str(run['source_stable_during_run']).lower()}`",
         f"- execution mode: `{run['execution_mode']}`",
         f"- matrix: {matrix['observed_executions']}/{matrix['expected_executions']} "
@@ -148,15 +188,15 @@ def render_summary(report: dict[str, object]) -> str:
         f"- capabilities: {summary['capabilities_total']} total, "
         f"{summary['coverage_direct']} DIRECT, {summary['coverage_partial']} PARTIAL, "
         f"{summary['coverage_none']} NONE, {summary['not_implemented']} not implemented",
+        f"- observed evidence kinds: {summary['evidence_kinds_observed']}",
         f"- cost (accepted cassettes only): ${cost['amount_usd']:.6f}",
         "",
         "## Claim boundaries",
         "",
     ]
     lines.extend(f"- {item}" for item in report["claim_boundaries"])  # type: ignore[attr-defined]
-    unresolved = report["unresolved_gates"]
     lines.extend(["", "## Unresolved gates", ""])
-    lines.extend(f"- {item}" for item in unresolved)  # type: ignore[attr-defined]
+    lines.extend(f"- {item}" for item in report["unresolved_gates"])  # type: ignore[attr-defined]
     lines.append("")
     return "\n".join(lines)
 

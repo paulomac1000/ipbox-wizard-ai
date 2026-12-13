@@ -250,8 +250,10 @@ Po wypchnięciu zmian poczekaj na CI Python 3.11–3.13. Job 3.13 musi wykonać 
 
 ## 11. Raport pokrycia możliwości i dowodów ewaluacji
 
-`make full` generuje po każdym przebiegu `reports/evidence-report.json` oraz
-`reports/evidence-report.md`. Kanoniczny kontrakt, znaczenie wymiarów i granice
+`make full` generuje po każdym przebiegu autorytatywny
+`reports/evidence/<run-id>/evidence-report.json` oraz kopię wygody
+`reports/evidence-report.json`. Tylko raport w katalogu runu jest dowodem;
+kopia wygody jest kasowana na starcie kolejnego przebiegu. Kanoniczny kontrakt, znaczenie wymiarów i granice
 zaufania opisuje [`evidence-report.md`](evidence-report.md).
 
 Raport jest wiążący dla wydania tylko wtedy, gdy:

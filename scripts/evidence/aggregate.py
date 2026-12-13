@@ -1,15 +1,18 @@
 """Aggregate producer evidence into a capability-level report.
 
-The aggregator derives completeness from canonical expectations, reconciles
-contradictory producers, and refuses to promote replay, mock or unit evidence to a
-live or end-to-end claim. Every dimension is computed independently.
+Completeness comes from a canonical expectation (canonical inventory and pytest
+collection), never from the artifact being judged. Every artifact is read through
+one confined path resolver, and every dimension is computed independently.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+import os
+import subprocess
+import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +21,7 @@ import yaml
 from tests.llm.models import BENCHMARK_MODELS
 
 from . import SCHEMA_VERSION
+from .contracts import contract_names
 from .dimensions import (
     NON_CONFIRMED_COVERAGE,
     NON_CONFIRMED_EXECUTION,
@@ -28,6 +32,7 @@ from .dimensions import (
     EvidenceKind,
     EvidenceStatus,
     Execution,
+    ExecutionMode,
     Milestone,
     MilestoneState,
     Provenance,
@@ -37,18 +42,28 @@ from .junitxml import ERROR, FAILED, SKIPPED, JUnitError, JUnitReport, parse_jun
 from .producers import (
     EvidenceError,
     ProducerReceipt,
+    _read_json,
+    artifact_identity,
+    artifact_path,
     load_identity_after,
     load_receipts,
     load_run_context,
+    python_identity,
     verify_receipt_artifacts,
 )
-from .registry import CAPABILITIES, DECISION_REPLAY_SUITE, Capability
+from .registry import CAPABILITIES, Capability
 from .suite_policy import SUITE_POLICIES, SuitePolicy, suite_policy
 
-REQUIRED_PRODUCERS = ("unit-tests", "free-suite", "cassette-policy", "vcr-precommit")
-REPLAY_PRODUCERS = ("benchmark-report", "playback-all")
+REQUIRED_PRODUCERS = contract_names()
 PLAYBACK_MANIFEST = "playback-manifest.json"
 PLAYBACK_MANIFEST_VERSION = "playback-manifest/1"
+LLM_SCENARIO_PREFIX = "tests/llm/test_scenarios.py::test_ipbox_scenario["
+
+RELEASE_MILESTONES = (
+    Milestone.INFRASTRUCTURE_READY,
+    Milestone.CAPABILITY_EVALUATED,
+    Milestone.REGRESSION_BASELINE_ACCEPTED,
+)
 
 CLAIM_BOUNDARIES = (
     "Historical decision-protocol replay is not current live model quality evaluation.",
@@ -58,6 +73,7 @@ CLAIM_BOUNDARIES = (
     "Reported cost covers accepted cassettes only, not every billed transport attempt.",
     "External agent platforms remain unverified; API-harness replay does not certify them.",
     "Evidence binds artifacts to a revision by hash; it is not a signed build attestation.",
+    "Durable request provenance and a durable attempt ledger remain owned by #12 and #13.",
 )
 
 
@@ -70,8 +86,65 @@ class ScenarioInventory:
         return len(self.scenario_ids)
 
 
-def scenario_inventory(root: Path) -> ScenarioInventory:
-    directory = root / "tests/llm/scenarios"
+@dataclass(frozen=True, slots=True)
+class ExpectedInventory:
+    unit: tuple[str, ...]
+    free: tuple[str, ...]
+
+
+@dataclass
+class ProblemSet:
+    integrity: list[str] = field(default_factory=list)
+    execution: list[str] = field(default_factory=list)
+    failure: list[str] = field(default_factory=list)
+
+    def blocking(self) -> list[str]:
+        rows = [f"integrity: {item}" for item in self.integrity]
+        rows.extend(f"execution: {item}" for item in self.execution)
+        rows.extend(f"failure: {item}" for item in self.failure)
+        return rows
+
+    def empty(self) -> bool:
+        return not (self.integrity or self.execution or self.failure)
+
+
+@dataclass(frozen=True, slots=True)
+class MatrixVerdict:
+    complete: bool
+    expected: int
+    observed: int
+    missing_models: tuple[str, ...]
+    missing_tests: tuple[str, ...]
+    failed_tests: tuple[str, ...]
+    skipped_tests: tuple[str, ...]
+    collection_errors: tuple[str, ...]
+    integrity_problems: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PlaybackEvidence:
+    reports: dict[str, JUnitReport]
+    problems: tuple[str, ...]
+    cassette_root: str | None
+    cassette_set_digest: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SuiteEvaluation:
+    suite_id: str
+    expected: int
+    observed: int
+    missing: tuple[str, ...]
+    extra: tuple[str, ...]
+    failed: int
+    skipped: tuple[str, ...]
+    complete: bool
+    reason: str | None = None
+
+
+def scenario_inventory(*_args: Any, **_kwargs: Any) -> ScenarioInventory:
+    """Load the canonical scenario inventory from its single owner."""
+    directory = Path(__file__).resolve().parents[2] / "tests/llm/scenarios"
     ids: list[str] = []
     for path in sorted(directory.glob("*.yaml")):
         payload = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -89,35 +162,55 @@ def scenario_inventory(root: Path) -> ScenarioInventory:
 
 
 def expected_playback_id(scenario_id: str) -> str:
-    return f"tests/llm/test_scenarios.py::test_ipbox_scenario[{scenario_id}]"
+    return f"{LLM_SCENARIO_PREFIX}{scenario_id}]"
 
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _read_json(path: Path) -> dict[str, Any]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise EvidenceError(f"cannot read {path}: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise EvidenceError(f"{path} must contain a JSON object")
-    return payload
+def _clean_env() -> dict[str, str]:
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("COV_CORE_", "COVERAGE_"))
+    }
 
 
-class PlaybackEvidence:
-    """Validated per-model playback reports derived from the playback manifest."""
-
-    def __init__(self) -> None:
-        self.reports: dict[str, JUnitReport] = {}
-        self.problems: list[str] = []
-        self.cassette_root: str | None = None
-        self.cassette_set_digest: str | None = None
-
-    @property
-    def present(self) -> bool:
-        return bool(self.reports)
+def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
+    """Collect expected test IDs from pytest itself, independent of any artifact."""
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            target,
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+        ],
+        cwd=root,
+        env=_clean_env(),
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        raise EvidenceError(f"pytest collection for {target} failed: {completed.returncode}")
+    ids: list[str] = []
+    seen: set[str] = set()
+    for raw in completed.stdout.splitlines():
+        line = raw.strip()
+        if "::" not in line or not line.startswith("tests/"):
+            continue
+        if line in seen:
+            continue
+        seen.add(line)
+        ids.append(line)
+    if not ids:
+        raise EvidenceError(f"pytest collection for {target} produced no test ids")
+    return tuple(ids)
 
 
 def cassette_set_digest(cassette_root: Path) -> str | None:
@@ -136,107 +229,121 @@ def cassette_set_digest(cassette_root: Path) -> str | None:
     return digest.hexdigest() if count else None
 
 
-def load_playback(run_dir: Path, run_id: str, inventory: ScenarioInventory) -> PlaybackEvidence:
-    evidence = PlaybackEvidence()
-    manifest_path = run_dir / PLAYBACK_MANIFEST
+def _declared_paths(receipt: ProducerReceipt) -> list[str]:
+    return [
+        str(artifact["path"])
+        for artifact in receipt.artifacts
+        if isinstance(artifact.get("path"), str)
+    ]
+
+
+def load_playback(
+    run_dir: Path,
+    run_id: str,
+    inventory: ScenarioInventory,
+    manifest_relative: str,
+) -> PlaybackEvidence:
+    problems: list[str] = []
+    reports: dict[str, JUnitReport] = {}
+    cassette_root: str | None = None
+    cassette_digest: str | None = None
+    try:
+        manifest_path = artifact_path(run_dir, manifest_relative)
+    except EvidenceError as exc:
+        return PlaybackEvidence({}, (str(exc),), None, None)
     if not manifest_path.is_file():
-        evidence.problems.append("playback manifest is missing")
-        return evidence
+        return PlaybackEvidence(
+            {}, (f"playback manifest {manifest_relative!r} is missing",), None, None
+        )
     payload = _read_json(manifest_path)
     if payload.get("schema_version") != PLAYBACK_MANIFEST_VERSION:
-        evidence.problems.append("playback manifest has an unsupported schema")
-        return evidence
+        return PlaybackEvidence({}, ("playback manifest has an unsupported schema",), None, None)
     if payload.get("run_id") != run_id:
-        evidence.problems.append("playback manifest belongs to a different run")
-        return evidence
-    cassette_root = payload.get("cassette_root")
-    cassette_digest = payload.get("cassette_set_digest")
-    if not isinstance(cassette_root, str) or not cassette_root.strip():
-        evidence.problems.append("playback manifest does not identify the cassette tree")
+        return PlaybackEvidence({}, ("playback manifest belongs to another run",), None, None)
+    root_value = payload.get("cassette_root")
+    digest_value = payload.get("cassette_set_digest")
+    if isinstance(root_value, str) and root_value.strip():
+        cassette_root = root_value
     else:
-        evidence.cassette_root = cassette_root
+        problems.append("playback manifest does not identify the cassette tree")
     if (
-        not isinstance(cassette_digest, str)
-        or len(cassette_digest) != 64
-        or any(character not in "0123456789abcdef" for character in cassette_digest)
+        isinstance(digest_value, str)
+        and len(digest_value) == 64
+        and all(character in "0123456789abcdef" for character in digest_value)
     ):
-        evidence.problems.append("playback manifest does not fingerprint the cassette set")
+        cassette_digest = digest_value
     else:
-        evidence.cassette_set_digest = cassette_digest
+        problems.append("playback manifest does not fingerprint the cassette set")
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
-        evidence.problems.append("playback manifest has no entries")
-        return evidence
+        problems.append("playback manifest has no entries")
+        return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest)
     expected_ids = {expected_playback_id(scenario_id) for scenario_id in inventory.scenario_ids}
     seen_models: set[str] = set()
     seen_files: set[str] = set()
+    seen_inodes: dict[tuple[int, int], str] = {}
     for entry in entries:
         if not isinstance(entry, dict):
-            evidence.problems.append("playback manifest entry is not an object")
+            problems.append("playback manifest entry is not an object")
             continue
         model = entry.get("model")
         junit_name = entry.get("junit")
         if not isinstance(model, str) or model not in BENCHMARK_MODELS:
-            evidence.problems.append(f"playback manifest has unknown model {model!r}")
+            problems.append(f"playback manifest has unknown model {model!r}")
             continue
         if model in seen_models:
-            evidence.problems.append(f"playback manifest duplicates model {model!r}")
+            problems.append(f"playback manifest duplicates model {model!r}")
             continue
         seen_models.add(model)
         if not isinstance(junit_name, str) or Path(junit_name).name != junit_name:
-            evidence.problems.append(f"playback manifest has unsafe junit path for {model!r}")
+            problems.append(f"playback manifest has unsafe junit path for {model!r}")
             continue
         if junit_name in seen_files:
-            evidence.problems.append(f"playback manifest reuses result {junit_name!r}")
+            problems.append(f"playback manifest reuses result {junit_name!r}")
             continue
         seen_files.add(junit_name)
-        path = run_dir / junit_name
+        try:
+            path = artifact_path(run_dir, junit_name)
+        except EvidenceError as exc:
+            problems.append(f"playback {model}: {exc}")
+            continue
         expected_digest = entry.get("sha256")
         expected_bytes = entry.get("bytes")
         if not isinstance(expected_digest, str) or len(expected_digest) != 64:
-            evidence.problems.append(f"playback {model}: manifest has no JUnit digest")
+            problems.append(f"playback {model}: manifest has no JUnit digest")
             continue
         if type(expected_bytes) is not int or expected_bytes < 1:
-            evidence.problems.append(f"playback {model}: manifest has no JUnit size")
+            problems.append(f"playback {model}: manifest has no JUnit size")
             continue
         if not path.is_file():
-            evidence.problems.append(f"playback {model}: JUnit file is missing")
+            problems.append(f"playback {model}: JUnit file is missing")
             continue
+        inode = artifact_identity(path)
+        if inode in seen_inodes:
+            problems.append(
+                f"playback {model}: JUnit aliases {seen_inodes[inode]!r} on the same file"
+            )
+            continue
+        seen_inodes[inode] = junit_name
         if _sha256(path) != expected_digest or path.stat().st_size != expected_bytes:
-            evidence.problems.append(f"playback {model}: JUnit digest does not match the receipt")
+            problems.append(f"playback {model}: JUnit digest does not match the manifest")
             continue
         try:
             report = parse_junit(path)
         except JUnitError as exc:
-            evidence.problems.append(f"playback {model}: {exc}")
+            problems.append(f"playback {model}: {exc}")
             continue
-        observed = set(report.by_id)
-        if observed != expected_ids:
-            missing = sorted(expected_ids - observed)
-            extra = sorted(observed - expected_ids)
-            evidence.problems.append(
-                f"playback {model}: matrix mismatch missing={len(missing)} extra={len(extra)}"
+        if set(report.by_id) != expected_ids:
+            problems.append(
+                f"playback {model}: matrix mismatch "
+                f"missing={len(expected_ids - set(report.by_id))} "
+                f"extra={len(set(report.by_id) - expected_ids)}"
             )
-        evidence.reports[model] = report
+        reports[model] = report
     missing_models = sorted(set(BENCHMARK_MODELS) - seen_models)
     if missing_models:
-        evidence.problems.append(f"playback manifest is missing models: {missing_models}")
-    return evidence
-
-
-@dataclass(frozen=True, slots=True)
-class MatrixVerdict:
-    complete: bool
-    missing_models: tuple[str, ...]
-    missing_tests: tuple[str, ...]
-    failed_tests: tuple[str, ...]
-    skipped_tests: tuple[str, ...]
-    collection_errors: tuple[str, ...]
-    problems: tuple[str, ...]
-
-    @property
-    def blocked(self) -> bool:
-        return bool(self.collection_errors)
+        problems.append(f"playback manifest is missing models: {missing_models}")
+    return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest)
 
 
 def evaluate_matrix(
@@ -249,13 +356,13 @@ def evaluate_matrix(
     failed: list[str] = []
     skipped: list[str] = []
     collection: list[str] = []
-    problems: list[str] = list(playback.problems)
+    integrity = list(playback.problems)
     for model in BENCHMARK_MODELS:
         report = playback.reports.get(model)
         if report is None:
             missing_models.append(model)
             continue
-        collection.extend(f"{model}: collection error {name}" for name in report.collection_errors)
+        collection.extend(f"{model}: {name}" for name in report.collection_errors)
         observed = set(report.by_id)
         for test_id in sorted(expected_ids - observed):
             missing_tests.append(f"{model}: {test_id}")
@@ -264,18 +371,52 @@ def evaluate_matrix(
                 failed.append(f"{model}: {test_id}")
             elif outcome.outcome == SKIPPED:
                 skipped.append(f"{model}: {test_id}")
-    problems.extend(f"missing playback test: {test_id}" for test_id in missing_tests)
-    problems.extend(f"failed playback test: {test_id}" for test_id in failed)
-    problems.extend(f"skipped playback test: {test_id}" for test_id in skipped)
-    complete = not (missing_models or missing_tests or failed or skipped or collection)
+    for test_id in missing_tests:
+        integrity.append(f"missing playback test {test_id}")
+    complete = not (missing_models or missing_tests or failed or skipped or collection or integrity)
     return MatrixVerdict(
         complete=complete,
+        expected=len(BENCHMARK_MODELS) * inventory.count,
+        observed=sum(report.total for report in playback.reports.values()),
         missing_models=tuple(missing_models),
         missing_tests=tuple(missing_tests),
         failed_tests=tuple(failed),
         skipped_tests=tuple(skipped),
         collection_errors=tuple(collection),
-        problems=tuple(problems),
+        integrity_problems=tuple(integrity),
+    )
+
+
+def _execution_problems(
+    name: str,
+    report: JUnitReport,
+    expected_ids: tuple[str, ...],
+    allowed_skips: frozenset[str],
+    problems: ProblemSet,
+) -> None:
+    expected = set(expected_ids)
+    observed = set(report.by_id)
+    missing = sorted(expected - observed)
+    extra = sorted(observed - expected)
+    if missing:
+        problems.execution.append(f"{name}: {len(missing)} expected test(s) did not execute")
+    if extra:
+        problems.execution.append(f"{name}: {len(extra)} unexpected test(s) executed")
+    failed = [
+        test_id for test_id, outcome in report.by_id.items() if outcome.outcome in {FAILED, ERROR}
+    ]
+    if failed:
+        problems.failure.append(f"{name}: {len(failed)} failing or erroring test(s)")
+    skipped = sorted(
+        test_id for test_id, outcome in report.by_id.items() if outcome.outcome == SKIPPED
+    )
+    disallowed = [test_id for test_id in skipped if test_id not in allowed_skips]
+    if disallowed:
+        problems.execution.append(f"{name}: {len(disallowed)} disallowed skipped test(s)")
+    if report.passed == 0:
+        problems.execution.append(f"{name}: no test passed in this run")
+    problems.integrity.extend(
+        f"{name}: collection error {item}" for item in report.collection_errors
     )
 
 
@@ -286,7 +427,7 @@ def _capability_row(
     matrix: MatrixVerdict,
     policy: SuitePolicy,
     compatibility: Compatibility,
-    receipt_problems: list[str],
+    integrity_broken: bool,
 ) -> dict[str, Any]:
     missing: list[str] = []
     failed: list[str] = []
@@ -305,7 +446,15 @@ def _capability_row(
 
     matrix_required = capability.requires_full_matrix
     matrix_ok = (not matrix_required) or matrix.complete
-    matrix_blocked = matrix_required and matrix.blocked
+    matrix_blocked = matrix_required and bool(matrix.collection_errors)
+
+    observed_kinds: list[str] = []
+    if observed:
+        observed_kinds.append(EvidenceKind.UNIT.value)
+    if matrix_required and matrix.complete:
+        observed_kinds.append(EvidenceKind.REPLAY.value)
+    if EvidenceKind.LIVE.value in observed_kinds:
+        raise EvidenceError(f"{capability.capability_id}: LIVE cannot be observed offline")
 
     if capability.not_implemented:
         coverage = Coverage.NONE
@@ -332,7 +481,7 @@ def _capability_row(
         else:
             execution = Execution.PASS
             coverage = Coverage.DIRECT
-        if receipt_problems:
+        if integrity_broken:
             provenance = Provenance.INVALID
         elif matrix_required and not matrix.complete and not observed:
             provenance = Provenance.UNKNOWN
@@ -342,7 +491,7 @@ def _capability_row(
             provenance = Provenance.UNKNOWN
         reason = None
         if execution is not Execution.PASS:
-            reason = _execution_reason(execution, coverage, missing, matrix)
+            reason = _execution_reason(execution, coverage, missing)
 
     if reason is None and (
         coverage in NON_CONFIRMED_COVERAGE
@@ -361,6 +510,7 @@ def _capability_row(
         "coverage": coverage.value,
         "execution": execution.value,
         "evidence_kinds": [kind.value for kind in capability.evidence_kinds],
+        "observed_evidence_kinds": sorted(set(observed_kinds)),
         "provenance": provenance.value,
         "activation": policy.activation.value,
         "compatibility": compatibility.value,
@@ -377,12 +527,7 @@ def _capability_row(
     }
 
 
-def _execution_reason(
-    execution: Execution,
-    coverage: Coverage,
-    missing: list[str],
-    matrix: MatrixVerdict,
-) -> str:
+def _execution_reason(execution: Execution, coverage: Coverage, missing: list[str]) -> str:
     if execution is Execution.FAIL:
         return "at least one required producer test failed"
     if execution is Execution.BLOCKED:
@@ -398,16 +543,83 @@ def _execution_reason(
     return "coverage is not direct"
 
 
+def _suite_evaluation(
+    policy: SuitePolicy,
+    *,
+    matrix: MatrixVerdict,
+    unit: JUnitReport,
+    expected: ExpectedInventory,
+) -> SuiteEvaluation:
+    if policy.activation is not Activation.ACTIVE:
+        return SuiteEvaluation(
+            suite_id=policy.suite_id,
+            expected=0,
+            observed=0,
+            missing=(),
+            extra=(),
+            failed=0,
+            skipped=(),
+            complete=False,
+            reason=policy.reason,
+        )
+    if policy.suite_id == "deterministic.unit":
+        expected_ids = set(expected.unit)
+        observed_ids = set(unit.by_id)
+        missing = tuple(sorted(expected_ids - observed_ids))
+        extra = tuple(sorted(observed_ids - expected_ids))
+        skipped = tuple(
+            test_id for test_id, outcome in unit.by_id.items() if outcome.outcome == SKIPPED
+        )
+        complete = not missing and not extra and unit.failed == 0 and not skipped
+        return SuiteEvaluation(
+            suite_id=policy.suite_id,
+            expected=len(expected_ids),
+            observed=unit.total,
+            missing=missing,
+            extra=extra,
+            failed=unit.failed,
+            skipped=skipped,
+            complete=complete,
+            reason=None if complete else "unit execution differs from the collected inventory",
+        )
+    if policy.suite_id == "llm.replay.decision_protocol":
+        return SuiteEvaluation(
+            suite_id=policy.suite_id,
+            expected=matrix.expected,
+            observed=matrix.observed,
+            missing=matrix.missing_tests,
+            extra=(),
+            failed=len(matrix.failed_tests),
+            skipped=matrix.skipped_tests,
+            complete=matrix.complete,
+            reason=None if matrix.complete else "replay matrix is incomplete",
+        )
+    return SuiteEvaluation(
+        suite_id=policy.suite_id,
+        expected=0,
+        observed=0,
+        missing=(),
+        extra=(),
+        failed=0,
+        skipped=(),
+        complete=False,
+        reason="no evaluation adapter exists for this active suite",
+    )
+
+
 def _milestones(
     policy: SuitePolicy,
     *,
     capabilities: list[dict[str, Any]],
-    matrix: MatrixVerdict,
-    receipts_ok: bool,
-    provenance_ok: bool,
+    evaluation: SuiteEvaluation,
+    integrity_ok: bool,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    suite_capabilities = [row for row in capabilities if row["suite_id"] == policy.suite_id]
+    suite_capabilities = [
+        row
+        for row in capabilities
+        if row["suite_id"] == policy.suite_id and not row["not_implemented"]
+    ]
     for milestone in Milestone:
         if policy.activation is not Activation.ACTIVE:
             state = (
@@ -415,29 +627,28 @@ def _milestones(
                 if policy.activation is Activation.PENDING_APPROVAL
                 else MilestoneState.NOT_APPLICABLE
             )
-            reason = policy.reason
+            reason: str | None = policy.reason
         elif milestone is Milestone.RELIABILITY_EVALUATED:
             state = MilestoneState.PENDING_APPROVAL
             reason = (
                 f"reliability evaluation is owned by issue #{policy.reliability_owner_issue or 18}"
             )
         elif milestone is Milestone.INFRASTRUCTURE_READY:
-            state = MilestoneState.ACHIEVED if receipts_ok else MilestoneState.NOT_ACHIEVED
-            reason = None if receipts_ok else "producer artifacts are missing or invalid"
+            ready = integrity_ok and evaluation.expected > 0
+            state = MilestoneState.ACHIEVED if ready else MilestoneState.NOT_ACHIEVED
+            reason = None if ready else "producer artifacts or the expected inventory are missing"
         elif milestone is Milestone.CAPABILITY_EVALUATED:
             evaluated = bool(suite_capabilities) and all(
-                row["execution"] == Execution.PASS.value
-                for row in suite_capabilities
-                if not row["not_implemented"]
+                row["execution"] == Execution.PASS.value for row in suite_capabilities
             )
             state = MilestoneState.ACHIEVED if evaluated else MilestoneState.NOT_ACHIEVED
-            reason = None if evaluated else "not every declared capability was directly evaluated"
-        elif milestone is Milestone.REGRESSION_BASELINE_ACCEPTED:
-            accepted = matrix.complete and provenance_ok
-            state = MilestoneState.ACHIEVED if accepted else MilestoneState.NOT_ACHIEVED
             reason = (
-                None if accepted else "complete matrix with verified provenance was not accepted"
+                None if evaluated else "not every implemented capability was directly evaluated"
             )
+        elif milestone is Milestone.REGRESSION_BASELINE_ACCEPTED:
+            accepted = evaluation.complete and integrity_ok
+            state = MilestoneState.ACHIEVED if accepted else MilestoneState.NOT_ACHIEVED
+            reason = None if accepted else "the suite baseline is not complete and verified"
         else:
             state = MilestoneState.NOT_ACHIEVED
             reason = "milestone is not part of this baseline"
@@ -452,10 +663,7 @@ def _milestones(
     return rows
 
 
-def _compatibility(
-    run_identity: SourceIdentity,
-    current: SourceIdentity,
-) -> Compatibility:
+def _compatibility(run_identity: SourceIdentity, current: SourceIdentity) -> Compatibility:
     if run_identity.source != current.source:
         return Compatibility.INCOMPATIBLE
     if run_identity.source == "git" and (
@@ -467,354 +675,95 @@ def _compatibility(
     return Compatibility.STALE
 
 
-def _suite_completeness(
-    policy: SuitePolicy,
-    *,
-    matrix: MatrixVerdict,
-    playback: PlaybackEvidence,
-    unit: JUnitReport,
-    inventory: ScenarioInventory,
-) -> dict[str, Any]:
-    if policy.activation is not Activation.ACTIVE:
-        # An inactive suite is never evaluated here; reporting unit-test counts would
-        # present it as if it had been run and completed.
-        return {
-            "suite_id": policy.suite_id,
-            "activation": policy.activation.value,
-            "required": policy.required,
-            "expected_models": 0,
-            "expected_scenarios_per_model": 0,
-            "expected_executions": 0,
-            "observed_executions": 0,
-            "missing_models": [],
-            "missing_tests": 0,
-            "failed_tests": 0,
-            "skipped_tests": 0,
-            "collection_errors": [],
-            "complete": False,
-            "reason": policy.reason,
-        }
-    if policy.suite_id == DECISION_REPLAY_SUITE:
-        expected = len(BENCHMARK_MODELS) * inventory.count
-        observed = sum(report.total for report in playback.reports.values())
-        return {
-            "suite_id": policy.suite_id,
-            "activation": policy.activation.value,
-            "required": policy.required,
-            "expected_models": len(BENCHMARK_MODELS),
-            "expected_scenarios_per_model": inventory.count,
-            "expected_executions": expected,
-            "observed_executions": observed,
-            "missing_models": list(matrix.missing_models),
-            "missing_tests": len(matrix.missing_tests),
-            "failed_tests": len(matrix.failed_tests),
-            "skipped_tests": len(matrix.skipped_tests),
-            "collection_errors": list(matrix.collection_errors),
-            "complete": matrix.complete,
-            "reason": policy.reason,
-        }
-    return {
-        "suite_id": policy.suite_id,
-        "activation": policy.activation.value,
-        "required": policy.required,
-        "expected_models": 0,
-        "expected_scenarios_per_model": 0,
-        "expected_executions": unit.total,
-        "observed_executions": unit.total,
-        "missing_models": [],
-        "missing_tests": 0,
-        "failed_tests": unit.failed,
-        "skipped_tests": unit.skipped,
-        "collection_errors": list(unit.collection_errors),
-        "complete": unit.failed == 0 and not unit.collection_errors,
-        "reason": policy.reason,
-    }
-
-
-def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
-    """Build and validate the evidence report for one isolated run directory."""
-    resolved_run = run_dir.resolve()
-    context = load_run_context(resolved_run)
-    run_identity = context.identity
-    identity_after = load_identity_after(resolved_run)
-    source_stable = same_source(run_identity, identity_after)
-    inventory = scenario_inventory(root)
-    receipts = load_receipts(resolved_run)
-
-    problems: list[str] = []
-    for receipt in receipts.values():
-        problems.extend(
-            verify_receipt_artifacts(resolved_run, receipt, context.run_id, run_identity)
-        )
-    missing_producers = [
-        name for name in (*REQUIRED_PRODUCERS, *REPLAY_PRODUCERS) if name not in receipts
-    ]
-    problems.extend(f"missing producer receipt: {name}" for name in missing_producers)
-
-    unit_report = _parse_declared_junit(resolved_run, receipts, "unit-tests", problems)
-    free_report = _parse_declared_junit(resolved_run, receipts, "free-suite", problems)
-    if _require_no_hidden_failures("unit-tests", unit_report, problems):
-        problems.append("unit-tests: no test passed in this run")
-    if _require_no_hidden_failures("free-suite", free_report, problems):
-        problems.append("free-suite: no test passed in this run")
-    benchmark = _parse_benchmark_summary(resolved_run, receipts, problems, inventory)
-    playback = load_playback(resolved_run, context.run_id, inventory)
-    matrix = evaluate_matrix(playback, inventory)
-    problems.extend(matrix.problems)
-    if playback.cassette_root is not None and playback.cassette_root != benchmark.get(
-        "cassette_root"
-    ):
-        problems.append("playback and benchmark report disagree about the cassette tree")
-    if playback.cassette_root is not None:
-        actual_digest = cassette_set_digest(Path(playback.cassette_root))
-        if actual_digest is None:
-            problems.append("cassette tree is missing at the recorded location")
-        elif actual_digest != playback.cassette_set_digest:
-            problems.append("cassette set digest does not match the recorded tree")
-    _contradiction_checks(receipts, problems)
-    if not source_stable:
-        problems.append("source content changed during the run; clean execution is unproven")
-
-    current_identity = capture_identity(root)
-    compatibility = _compatibility(run_identity, current_identity)
-    receipts_ok = not missing_producers and not problems
-    provenance_ok = receipts_ok and source_stable
-
-    capabilities = [
-        _capability_row(
-            capability,
-            unit=unit_report,
-            matrix=matrix,
-            policy=suite_policy(capability.suite_id),
-            compatibility=compatibility,
-            receipt_problems=problems,
-        )
-        for capability in CAPABILITIES
-    ]
-
-    if not source_stable:
-        for row in capabilities:
-            row["provenance"] = Provenance.INVALID.value
-            row["compatibility"] = Compatibility.STALE.value
-            row["reason"] = row["reason"] or "source changed during the run"
-    if problems and source_stable:
-        for row in capabilities:
-            if row["provenance"] == Provenance.VERIFIED.value:
-                row["provenance"] = Provenance.INVALID.value
-
-    suites = [
-        _suite_completeness(
-            policy,
-            matrix=matrix,
-            playback=playback,
-            unit=unit_report,
-            inventory=inventory,
-        )
-        for policy in SUITE_POLICIES
-    ]
-    milestone_rows = {
-        policy.suite_id: _milestones(
-            policy,
-            capabilities=capabilities,
-            matrix=matrix,
-            receipts_ok=receipts_ok,
-            provenance_ok=provenance_ok,
-        )
-        for policy in SUITE_POLICIES
-    }
-
-    status = _status(capabilities, problems, matrix, source_stable, compatibility)
-    clean_tree_proven = run_identity.dirty is False and current_identity.dirty is False
-    playback_root = playback.cassette_root
-    external_cassette_tree = playback_root is None or (
-        Path(playback_root).resolve() != (root / "tests/llm/vcr/cassettes").resolve()
-    )
-    release_admissible = (
-        status is EvidenceStatus.COMPLETE
-        and compatibility is Compatibility.CURRENT
-        and clean_tree_proven
-        and not external_cassette_tree
-        and all(
-            row["provenance"] == Provenance.VERIFIED.value
-            for row in capabilities
-            if not row["not_implemented"]
-        )
-    )
-
-    cost_rows = benchmark.get("models", [])
-    accepted_cost = round(
-        sum(
-            float(row.get("actual_cost_usd", 0.0))
-            for row in cost_rows
-            if row.get("complete_and_valid")
-        ),
-        6,
-    )
-    report: dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
-        "report_kind": "capability_evidence_report",
-        "evidence_status": status.value,
-        "release_admissible": release_admissible,
-        "run": {
-            "run_id": context.run_id,
-            "started_at": context.started_at,
-            "finished_at": identity_after.captured_at,
-            "execution_mode": _execution_mode(receipts).value,
-            "python": _python_identity(),
-            "identity": run_identity.to_dict(),
-            "identity_after": identity_after.to_dict(),
-            "source_stable_during_run": source_stable,
-            "clean_tree_proven": clean_tree_proven,
-            "external_cassette_tree": external_cassette_tree,
-            "evaluated_against_current_tree": compatibility.value,
-        },
-        "matrix": {
-            "cassette_root": playback.cassette_root,
-            "cassette_set_digest": playback.cassette_set_digest,
-            "expected_models": list(BENCHMARK_MODELS),
-            "expected_scenarios": inventory.count,
-            "expected_executions": len(BENCHMARK_MODELS) * inventory.count,
-            "observed_executions": sum(report.total for report in playback.reports.values()),
-            "missing_models": list(matrix.missing_models),
-            "missing_tests": list(matrix.missing_tests),
-            "failed_tests": list(matrix.failed_tests),
-            "skipped_tests": list(matrix.skipped_tests),
-            "collection_errors": list(matrix.collection_errors),
-            "complete": matrix.complete,
-        },
-        "capabilities": capabilities,
-        "suites": [
-            {
-                **row,
-                "milestones": milestone_rows[row["suite_id"]],
-            }
-            for row in suites
-        ],
-        "cost": {
-            "scope": "accepted_cassettes_only",
-            "amount_usd": accepted_cost,
-            "excludes": [
-                "rejected or billed transport attempts",
-                "retries and failed HTTP responses",
-                "future paid live campaigns",
-            ],
-            "ledger_owner_issue": 13,
-        },
-        "claim_boundaries": list(CLAIM_BOUNDARIES),
-        "unresolved_gates": _unresolved_gates(capabilities, matrix, problems, source_stable),
-        "blocking_problems": problems,
-        "artifacts": _artifact_rows(resolved_run, receipts),
-        "summary": _summary(capabilities),
-    }
-    validate_report(report)
-    return report
-
-
-def _require_no_hidden_failures(
-    name: str,
-    report: JUnitReport,
-    problems: list[str],
-) -> bool:
-    """Block on any failure the capability mapping might not cover.
-
-    Returns True when no test passed at all, which is never a passing suite.
-    """
-    if report.failed:
-        problems.append(f"{name}: {report.failed} failing or erroring test(s)")
-    return report.passed == 0
-
-
 def _parse_declared_junit(
     run_dir: Path,
-    receipts: dict[str, ProducerReceipt],
-    name: str,
-    problems: list[str],
+    receipt: ProducerReceipt,
+    problems: ProblemSet,
 ) -> JUnitReport:
-    receipt = receipts.get(name)
-    if receipt is None:
-        raise EvidenceError(f"missing producer receipt: {name}")
-    junit_artifacts = [a for a in receipt.artifacts if str(a.get("path", "")).endswith(".xml")]
-    if not junit_artifacts:
-        raise EvidenceError(f"{name}: receipt declares no JUnit artifact")
-    path = run_dir / str(junit_artifacts[0]["path"])
+    junit_artifacts = [
+        str(artifact["path"])
+        for artifact in receipt.artifacts
+        if str(artifact.get("path", "")).endswith(".xml")
+    ]
+    if len(junit_artifacts) != 1:
+        raise EvidenceError(f"{receipt.name}: receipt must declare exactly one JUnit artifact")
     try:
-        report = parse_junit(path)
-    except JUnitError as exc:
-        raise EvidenceError(f"{name}: {exc}") from exc
-    if report.collection_errors:
-        problems.append(f"{name}: collection errors {list(report.collection_errors)}")
-    return report
+        path = artifact_path(run_dir, junit_artifacts[0])
+        return parse_junit(path)
+    except (EvidenceError, JUnitError) as exc:
+        raise EvidenceError(f"{receipt.name}: {exc}") from exc
 
 
-def _parse_benchmark_summary(
+def _validate_benchmark_summary(
     run_dir: Path,
-    receipts: dict[str, ProducerReceipt],
-    problems: list[str],
+    receipt: ProducerReceipt,
     inventory: ScenarioInventory,
+    problems: ProblemSet,
 ) -> dict[str, Any]:
-    receipt = receipts.get("benchmark-report")
-    if receipt is None:
-        raise EvidenceError("missing producer receipt: benchmark-report")
-    artifacts = [a for a in receipt.artifacts if str(a.get("path", "")).endswith(".json")]
-    if not artifacts:
-        raise EvidenceError("benchmark-report: receipt declares no JSON artifact")
-    payload = _read_json(run_dir / str(artifacts[0]["path"]))
-    if payload.get("scenario_count") != inventory.count:
-        problems.append("benchmark summary scenario_count disagrees with the canonical inventory")
+    json_artifacts = [
+        str(artifact["path"])
+        for artifact in receipt.artifacts
+        if str(artifact.get("path", "")).endswith(".json")
+    ]
+    if len(json_artifacts) != 1:
+        raise EvidenceError("benchmark-report: receipt must declare exactly one JSON artifact")
+    try:
+        payload = _read_json(artifact_path(run_dir, json_artifacts[0]))
+    except EvidenceError as exc:
+        raise EvidenceError(f"benchmark-report: {exc}") from exc
+    scenario_count = payload.get("scenario_count")
+    if type(scenario_count) is not int or scenario_count != inventory.count:
+        problems.integrity.append(
+            "benchmark summary scenario_count disagrees with the canonical inventory"
+        )
+    cassette_root = payload.get("cassette_root")
+    if not isinstance(cassette_root, str) or not cassette_root.strip():
+        problems.integrity.append("benchmark summary does not identify the cassette tree")
     rows = payload.get("models")
     if not isinstance(rows, list):
         raise EvidenceError("benchmark summary models must be a list")
-    models = {row.get("model") for row in rows if isinstance(row, dict)}
-    if models != set(BENCHMARK_MODELS):
-        problems.append("benchmark summary model set disagrees with BENCHMARK_MODELS")
+    models = [row.get("model") for row in rows if isinstance(row, dict)]
+    if len(models) != len(BENCHMARK_MODELS):
+        problems.integrity.append("benchmark summary model count disagrees with BENCHMARK_MODELS")
+    if len(set(models)) != len(models):
+        problems.integrity.append("benchmark summary contains duplicate models")
+    if set(models) != set(BENCHMARK_MODELS):
+        problems.integrity.append("benchmark summary model set disagrees with BENCHMARK_MODELS")
     for row in rows:
         if not isinstance(row, dict):
-            problems.append("benchmark summary row is not an object")
+            problems.integrity.append("benchmark summary row is not an object")
             continue
-        if row.get("complete_and_valid") is not True:
-            problems.append(f"benchmark summary marks {row.get('model')!r} incomplete")
+        model = row.get("model")
+        if row.get("recorded") != scenario_count:
+            problems.integrity.append(f"benchmark summary recorded count is wrong for {model!r}")
         if row.get("missing"):
-            problems.append(f"benchmark summary reports missing cassettes for {row.get('model')!r}")
+            problems.integrity.append(f"benchmark summary reports missing cassettes for {model!r}")
+        if row.get("orphan_files"):
+            problems.integrity.append(f"benchmark summary reports orphan files for {model!r}")
+        if row.get("orphan_manifest_entries"):
+            problems.integrity.append(f"benchmark summary reports orphan entries for {model!r}")
         if row.get("integrity_errors"):
-            problems.append(f"benchmark summary reports integrity errors for {row.get('model')!r}")
+            problems.integrity.append(f"benchmark summary reports integrity errors for {model!r}")
+        if row.get("complete_and_valid") is not True:
+            problems.integrity.append(f"benchmark summary marks {model!r} incomplete")
+        cost = row.get("actual_cost_usd")
+        if isinstance(cost, bool) or not isinstance(cost, int | float) or cost < 0:
+            problems.integrity.append(f"benchmark summary cost is invalid for {model!r}")
+        elif cost != cost or cost in {float("inf"), float("-inf")}:
+            problems.integrity.append(f"benchmark summary cost is not finite for {model!r}")
     if payload.get("all_complete_and_valid") is not True:
-        problems.append("benchmark summary is not complete and valid")
+        problems.integrity.append("benchmark summary is not complete and valid")
     return payload
 
 
-def _contradiction_checks(receipts: dict[str, ProducerReceipt], problems: list[str]) -> None:
-    for name in ("unit-tests", "free-suite"):
-        receipt = receipts.get(name)
-        if receipt is None:
-            continue
-        junit_artifacts = [a for a in receipt.artifacts if str(a.get("path", "")).endswith(".xml")]
-        if not junit_artifacts:
-            continue
-        if receipt.exit_code != 0:
-            # A nonzero exit is authoritative even when the report looks green.
-            problems.append(f"{name}: producer exited {receipt.exit_code} (non-passing)")
+def _contradiction_problems(receipts: dict[str, ProducerReceipt], problems: ProblemSet) -> None:
     for name in REQUIRED_PRODUCERS:
         receipt = receipts.get(name)
         if receipt is not None and receipt.exit_code != 0:
-            problems.append(f"{name}: producer exited {receipt.exit_code} (non-passing)")
-    for name in REPLAY_PRODUCERS:
-        receipt = receipts.get(name)
-        if receipt is not None and receipt.exit_code != 0:
-            problems.append(f"{name}: producer exited {receipt.exit_code} (non-passing)")
+            problems.failure.append(f"{name}: producer exited {receipt.exit_code} (non-passing)")
 
 
-def _python_identity() -> dict[str, str]:
-    import platform
-
-    return {
-        "implementation": platform.python_implementation(),
-        "version": platform.python_version(),
-    }
-
-
-def _execution_mode(receipts: dict[str, ProducerReceipt]) -> Any:
-    from .dimensions import ExecutionMode
-
+def _execution_mode(receipts: dict[str, ProducerReceipt]) -> ExecutionMode:
     names = set(receipts)
     if {"unit-tests", "playback-all"} <= names:
         return ExecutionMode.MIXED_OFFLINE
@@ -827,24 +776,24 @@ def _execution_mode(receipts: dict[str, ProducerReceipt]) -> Any:
 
 def _status(
     capabilities: list[dict[str, Any]],
-    problems: list[str],
+    problems: ProblemSet,
     matrix: MatrixVerdict,
+    suite_rows: list[dict[str, Any]],
     source_stable: bool,
     compatibility: Compatibility,
 ) -> EvidenceStatus:
-    if problems or not source_stable:
-        failing = ("non-passing", "failing", "failed")
-        if any(marker in problem for problem in problems for marker in failing):
-            return EvidenceStatus.FAIL
-        if matrix.failed_tests:
-            return EvidenceStatus.FAIL
-        return EvidenceStatus.INVALID
-    if any(row["provenance"] == Provenance.INVALID.value for row in capabilities):
-        return EvidenceStatus.INVALID
-    if matrix.failed_tests:
+    if problems.failure:
         return EvidenceStatus.FAIL
+    if problems.integrity or not source_stable:
+        return EvidenceStatus.INVALID
+    if problems.execution:
+        return EvidenceStatus.INCOMPLETE
     if not matrix.complete:
         return EvidenceStatus.BLOCKED
+    if any(
+        row["activation"] == Activation.ACTIVE.value and not row["complete"] for row in suite_rows
+    ):
+        return EvidenceStatus.INCOMPLETE
     if any(
         row["execution"] in {Execution.FAIL.value, Execution.BLOCKED.value}
         for row in capabilities
@@ -865,13 +814,13 @@ def _status(
 def _unresolved_gates(
     capabilities: list[dict[str, Any]],
     matrix: MatrixVerdict,
-    problems: list[str],
+    problems: ProblemSet,
     source_stable: bool,
 ) -> list[str]:
     gates: list[str] = []
     if not source_stable:
         gates.append("source content changed during the run")
-    gates.extend(problems)
+    gates.extend(problems.blocking())
     if not matrix.complete:
         gates.append("required decision-replay matrix is incomplete")
     for policy in SUITE_POLICIES:
@@ -883,25 +832,31 @@ def _unresolved_gates(
     for row in capabilities:
         if row["not_implemented"]:
             gates.append(
-                f"capability {row['capability_id']} is not implemented (owner issue "
-                f"#{row['future_owner_issue']})"
+                f"capability {row['capability_id']} is not implemented "
+                f"(owner issue #{row['future_owner_issue']})"
             )
     return gates
 
 
-def _artifact_rows(run_dir: Path, receipts: dict[str, ProducerReceipt]) -> list[dict[str, Any]]:
+def _artifact_rows(
+    run_dir: Path,
+    receipts: dict[str, ProducerReceipt],
+    playback: PlaybackEvidence,
+) -> list[dict[str, Any]]:
+    del playback
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for receipt in receipts.values():
         for artifact in receipt.artifacts:
             relative = artifact.get("path")
-            if (
-                not isinstance(relative, str)
-                or relative in seen
-                or artifact.get("present") is not True
-            ):
+            if not isinstance(relative, str) or relative in seen:
                 continue
-            path = run_dir / relative
+            if artifact.get("present") is not True:
+                continue
+            try:
+                path = artifact_path(run_dir, relative)
+            except EvidenceError:
+                continue
             if not path.is_file():
                 continue
             seen.add(relative)
@@ -913,25 +868,56 @@ def _artifact_rows(run_dir: Path, receipts: dict[str, ProducerReceipt]) -> list[
                     "bytes": path.stat().st_size,
                 }
             )
-    for path in sorted(run_dir.glob("playback-*.junit.xml")):
-        relative = path.name
-        if relative in seen:
-            continue
-        rows.append(
-            {
-                "path": relative,
-                "producer": "playback-all",
-                "sha256": _sha256(path),
-                "bytes": path.stat().st_size,
-            }
+    playback_receipt = receipts.get("playback-all")
+    if playback_receipt is not None:
+        manifest_relative = next(
+            (
+                str(artifact["path"])
+                for artifact in playback_receipt.artifacts
+                if str(artifact.get("path", "")).endswith(".json")
+            ),
+            None,
         )
+        if manifest_relative is not None:
+            try:
+                manifest = _read_json(artifact_path(run_dir, manifest_relative))
+            except EvidenceError:
+                manifest = {}
+            for entry in manifest.get("entries", []):
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("junit")
+                digest = entry.get("sha256")
+                size = entry.get("bytes")
+                if not isinstance(name, str) or name in seen:
+                    continue
+                try:
+                    path = artifact_path(run_dir, name)
+                except EvidenceError:
+                    continue
+                if not path.is_file() or not isinstance(digest, str):
+                    continue
+                seen.add(name)
+                rows.append(
+                    {
+                        "path": name,
+                        "producer": "playback-all",
+                        "sha256": digest,
+                        "bytes": size,
+                    }
+                )
     return sorted(rows, key=lambda row: row["path"])
 
 
-def _summary(capabilities: list[dict[str, Any]]) -> dict[str, Any]:
+def _summary(capabilities: list[dict[str, Any]], playback: PlaybackEvidence) -> dict[str, Any]:
     def count(dimension: str, value: str) -> int:
         return sum(1 for row in capabilities if row[dimension] == value)
 
+    observed_kinds = sorted(
+        {kind for row in capabilities for kind in row["observed_evidence_kinds"]}
+    )
+    if observed_kinds and EvidenceKind.LIVE.value in observed_kinds:
+        raise EvidenceError("offline evidence cannot contain LIVE observations")
     return {
         "capabilities_total": len(capabilities),
         "coverage_direct": count("coverage", Coverage.DIRECT.value),
@@ -949,10 +935,249 @@ def _summary(capabilities: list[dict[str, Any]]) -> dict[str, Any]:
                 if row["future_owner_issue"] is not None
             }
         ),
-        "evidence_kinds_present": sorted(
+        "evidence_kinds_declared": sorted(
             {kind for row in capabilities for kind in row["evidence_kinds"]}
         ),
+        "evidence_kinds_observed": observed_kinds,
+        "playback_cassette_root": playback.cassette_root,
     }
+
+
+def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
+    """Build and validate one run-scoped evidence report."""
+    resolved_run = run_dir.resolve()
+    context = load_run_context(resolved_run)
+    run_identity = context.identity
+    identity_after = load_identity_after(resolved_run)
+    source_stable = same_source(run_identity, identity_after)
+    inventory = scenario_inventory()
+    receipts = load_receipts(resolved_run)
+    problems = ProblemSet()
+    if not source_stable:
+        problems.integrity.append("source content changed during the run")
+
+    missing_producers = [name for name in REQUIRED_PRODUCERS if name not in receipts]
+    problems.integrity.extend(f"missing producer receipt: {name}" for name in missing_producers)
+    run_python = python_identity()
+    for receipt in receipts.values():
+        problems.integrity.extend(
+            verify_receipt_artifacts(
+                resolved_run,
+                receipt,
+                context.run_id,
+                run_identity,
+                run_python=run_python,
+                run_started_at=context.started_at,
+                run_finished_at=identity_after.captured_at,
+            )
+        )
+
+    try:
+        expected = ExpectedInventory(
+            unit=collect_expected_ids(root, "tests/unit"),
+            free=collect_expected_ids(root, "tests"),
+        )
+    except EvidenceError as exc:
+        problems.integrity.append(str(exc))
+        expected = ExpectedInventory(unit=(), free=())
+
+    for required in (
+        "unit-tests",
+        "free-suite",
+        "cassette-policy",
+        "vcr-precommit",
+        "benchmark-report",
+        "playback-all",
+    ):
+        if required not in receipts:
+            raise EvidenceError(f"missing producer receipt: {required}")
+    unit_report = _parse_declared_junit(resolved_run, receipts["unit-tests"], problems)
+    free_report = _parse_declared_junit(resolved_run, receipts["free-suite"], problems)
+    if expected.unit:
+        _execution_problems("unit-tests", unit_report, expected.unit, frozenset(), problems)
+    if expected.free:
+        allowed_skips = frozenset(
+            test_id for test_id in expected.free if test_id.startswith(LLM_SCENARIO_PREFIX)
+        )
+        _execution_problems("free-suite", free_report, expected.free, allowed_skips, problems)
+
+    benchmark = _validate_benchmark_summary(
+        resolved_run, receipts["benchmark-report"], inventory, problems
+    )
+    manifest_paths = [
+        str(artifact["path"])
+        for artifact in receipts["playback-all"].artifacts
+        if str(artifact.get("path", "")).endswith(".json")
+    ]
+    if len(manifest_paths) != 1:
+        problems.integrity.append(
+            "playback-all: receipt must declare exactly one playback manifest"
+        )
+        playback = PlaybackEvidence({}, (), None, None)
+    else:
+        playback = load_playback(resolved_run, context.run_id, inventory, manifest_paths[0])
+    matrix = evaluate_matrix(playback, inventory)
+    problems.integrity.extend(matrix.integrity_problems)
+    problems.failure.extend(f"playback: {item}" for item in matrix.failed_tests)
+    problems.execution.extend(f"playback: {item}" for item in matrix.skipped_tests)
+    if playback.cassette_root is not None and playback.cassette_root != benchmark.get(
+        "cassette_root"
+    ):
+        problems.integrity.append("playback and benchmark report disagree about the cassette tree")
+    if playback.cassette_root is not None:
+        actual_digest = cassette_set_digest(Path(playback.cassette_root))
+        if actual_digest is None:
+            problems.integrity.append("cassette tree is missing at the recorded location")
+        elif actual_digest != playback.cassette_set_digest:
+            problems.integrity.append("cassette set digest does not match the recorded tree")
+    _contradiction_problems(receipts, problems)
+
+    current_identity = capture_identity(root)
+    compatibility = _compatibility(run_identity, current_identity)
+    clean_tree_proven = (
+        run_identity.dirty is False
+        and current_identity.dirty is False
+        and run_identity.worktree_matches_commit is True
+        and current_identity.worktree_matches_commit is True
+    )
+    playback_root = playback.cassette_root
+    external_cassette_tree = playback_root is None or (
+        Path(playback_root).resolve() != (root / "tests/llm/vcr/cassettes").resolve()
+    )
+
+    integrity_broken = bool(problems.integrity)
+    capabilities = [
+        _capability_row(
+            capability,
+            unit=unit_report,
+            matrix=matrix,
+            policy=suite_policy(capability.suite_id),
+            compatibility=compatibility,
+            integrity_broken=integrity_broken,
+        )
+        for capability in CAPABILITIES
+    ]
+
+    suite_rows: list[dict[str, Any]] = []
+    for policy in SUITE_POLICIES:
+        evaluation = _suite_evaluation(policy, matrix=matrix, unit=unit_report, expected=expected)
+        milestones = _milestones(
+            policy,
+            capabilities=capabilities,
+            evaluation=evaluation,
+            integrity_ok=not problems.integrity,
+        )
+        suite_rows.append(
+            {
+                "suite_id": policy.suite_id,
+                "activation": policy.activation.value,
+                "required": policy.required,
+                "reason": policy.reason,
+                "expected_executions": evaluation.expected,
+                "observed_executions": evaluation.observed,
+                "missing_tests": len(evaluation.missing),
+                "extra_tests": len(evaluation.extra),
+                "failed_tests": evaluation.failed,
+                "skipped_tests": len(evaluation.skipped),
+                "complete": evaluation.complete,
+                "evaluation_reason": evaluation.reason,
+                "milestones": milestones,
+            }
+        )
+
+    status = _status(capabilities, problems, matrix, suite_rows, source_stable, compatibility)
+    required_milestones_achieved = all(
+        all(
+            milestone["state"] == MilestoneState.ACHIEVED.value
+            for milestone in row["milestones"]
+            if milestone["milestone"] in {item.value for item in RELEASE_MILESTONES}
+            and row["activation"] == Activation.ACTIVE.value
+        )
+        for row in suite_rows
+    )
+    release_admissible = (
+        status is EvidenceStatus.COMPLETE
+        and compatibility is Compatibility.CURRENT
+        and clean_tree_proven
+        and not external_cassette_tree
+        and not integrity_broken
+        and not problems.failure
+        and not problems.execution
+        and required_milestones_achieved
+        and all(
+            row["provenance"] == Provenance.VERIFIED.value
+            for row in capabilities
+            if not row["not_implemented"]
+        )
+    )
+
+    cost_rows = [row for row in benchmark.get("models", []) if row.get("complete_and_valid")]
+    accepted_cost = round(
+        sum(float(row.get("actual_cost_usd", 0.0)) for row in cost_rows),
+        6,
+    )
+
+    report: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "report_kind": "capability_evidence_report",
+        "evidence_status": status.value,
+        "release_admissible": release_admissible,
+        "run": {
+            "run_id": context.run_id,
+            "started_at": context.started_at,
+            "finished_at": identity_after.captured_at,
+            "execution_mode": _execution_mode(receipts).value,
+            "python": run_python,
+            "identity": run_identity.to_dict(),
+            "identity_after": identity_after.to_dict(),
+            "source_stable_during_run": source_stable,
+            "clean_tree_proven": clean_tree_proven,
+            "external_cassette_tree": external_cassette_tree,
+            "evaluated_against_current_tree": compatibility.value,
+        },
+        "matrix": {
+            "cassette_root": playback.cassette_root,
+            "cassette_set_digest": playback.cassette_set_digest,
+            "expected_models": list(BENCHMARK_MODELS),
+            "expected_scenarios": inventory.count,
+            "expected_executions": matrix.expected,
+            "observed_executions": matrix.observed,
+            "missing_models": list(matrix.missing_models),
+            "missing_tests": list(matrix.missing_tests),
+            "failed_tests": list(matrix.failed_tests),
+            "skipped_tests": list(matrix.skipped_tests),
+            "collection_errors": list(matrix.collection_errors),
+            "complete": matrix.complete,
+        },
+        "execution_inventory": {
+            "unit_expected": len(expected.unit),
+            "unit_observed": unit_report.total,
+            "free_expected": len(expected.free),
+            "free_observed": free_report.total,
+            "free_allowed_skips": sum(
+                1 for test_id in expected.free if test_id.startswith(LLM_SCENARIO_PREFIX)
+            ),
+        },
+        "capabilities": capabilities,
+        "suites": suite_rows,
+        "cost": {
+            "scope": "accepted_cassettes_only",
+            "amount_usd": accepted_cost,
+            "excludes": [
+                "rejected or billed transport attempts",
+                "retries and failed HTTP responses",
+                "future paid live campaigns",
+            ],
+            "ledger_owner_issue": 13,
+        },
+        "claim_boundaries": list(CLAIM_BOUNDARIES),
+        "unresolved_gates": _unresolved_gates(capabilities, matrix, problems, source_stable),
+        "blocking_problems": problems.blocking(),
+        "artifacts": _artifact_rows(resolved_run, receipts, playback),
+        "summary": _summary(capabilities, playback),
+    }
+    validate_report(report)
+    return report
 
 
 def validate_report(report: dict[str, Any]) -> None:
@@ -961,7 +1186,10 @@ def validate_report(report: dict[str, Any]) -> None:
         raise EvidenceError("report schema_version is not supported")
     if report.get("report_kind") != "capability_evidence_report":
         raise EvidenceError("report_kind is invalid")
-    if EvidenceStatus(str(report.get("evidence_status"))) is EvidenceStatus.COMPLETE:
+    status = report.get("evidence_status")
+    if status not in {value.value for value in EvidenceStatus}:
+        raise EvidenceError(f"invalid evidence_status {status!r}")
+    if status == EvidenceStatus.COMPLETE.value:
         if report["run"]["source_stable_during_run"] is not True:
             raise EvidenceError("COMPLETE report cannot have unstable source")
         if report["matrix"]["complete"] is not True:
@@ -983,16 +1211,14 @@ def validate_report(report: dict[str, Any]) -> None:
             raise EvidenceError(f"{row['capability_id']}: non-confirmed execution needs a reason")
         if row["activation"] != Activation.ACTIVE.value and not row["reason"]:
             raise EvidenceError(f"{row['capability_id']}: inactive capability needs a reason")
-        if (
-            row["provenance"] == Provenance.VERIFIED.value
-            and not row["observed_evidence"]
-            and not (row["requires_full_matrix"] and report["matrix"]["complete"])
-        ):
+        if row["provenance"] == Provenance.VERIFIED.value and not row["observed_evidence"]:
             raise EvidenceError(
                 f"{row['capability_id']}: VERIFIED provenance requires observed evidence"
             )
-        if row["evidence_kinds"] and EvidenceKind.MOCK.value in row["evidence_kinds"]:
+        if row["evidence_kinds"] and set(row["evidence_kinds"]) == {EvidenceKind.MOCK.value}:
             raise EvidenceError("MOCK evidence cannot be the only kind for a declared capability")
+        if EvidenceKind.LIVE.value in row["observed_evidence_kinds"]:
+            raise EvidenceError("offline evidence cannot observe LIVE")
     if report["cost"]["scope"] != "accepted_cassettes_only":
         raise EvidenceError("cost scope must stay limited to accepted cassettes")
     for artifact in report["artifacts"]:
@@ -1000,17 +1226,13 @@ def validate_report(report: dict[str, Any]) -> None:
             raise EvidenceError(f"artifact {artifact['path']}: invalid sha256")
     text = json.dumps(report, ensure_ascii=False)
     for secret_name in ("OPENROUTER_API_KEY",):
-        secret_value = _environment_secret(secret_name)
-        if secret_value and secret_value in text:
+        secret_value = os.environ.get(secret_name)
+        if secret_value and len(secret_value) >= 8 and secret_value in text:
             raise EvidenceError(f"report leaks {secret_name}")
     if report["summary"]["capabilities_total"] != len(report["capabilities"]):
         raise EvidenceError("summary capability count disagrees with capability rows")
-
-
-def _environment_secret(name: str) -> str | None:
-    import os
-
-    value = os.environ.get(name)
-    if value and len(value) >= 8:
-        return value
-    return None
+    if report["release_admissible"]:
+        if report["evidence_status"] != EvidenceStatus.COMPLETE.value:
+            raise EvidenceError("release admission requires COMPLETE evidence")
+        if report["run"]["clean_tree_proven"] is not True:
+            raise EvidenceError("release admission requires a proven clean tree")

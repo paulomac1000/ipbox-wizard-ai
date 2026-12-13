@@ -19,6 +19,14 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc exit code 0 bez zapisania świeżego artefaktu nie może zaliczyć starego pliku.
 - Wydanie wymaga pozytywnie potwierdzonego czystego drzewa Git (`dirty=false`) i domyślnego drzewa kaset w checkoutcie; uruchomienie bez Git nigdy nie jest dopuszczone do wydania.
 - Agregacja jest uporządkowana po obu producentach (`evidence: test verify`), więc `make -j full` nie może uruchomić raportu przed ich zakończeniem.
+- Wprowadzono kanoniczne kontrakty producentów: receipt wymaganej bramki musi pochodzić z właściwej komendy, z właściwym zakresem i wymaganymi artefaktami; `true`, zły zakres lub flaga selekcji pytest są odrzucane.
+- Tożsamość źródła porównuje bajty worktree z drzewem `HEAD`, więc `assume-unchanged`, `skip-worktree` i brak tracked pliku nie ukrywają zmiany; wydanie wymaga dodatniego potwierdzenia zgodności.
+- Oczekiwana liczba wykonanych testów pochodzi z niezależnej kolekcji pytest, a nie z dostarczonego raportu; brak pojedynczego wariantu parametryzacji lub niedozwolony skip blokuje kompletność.
+- Wszystkie odczyty artefaktów przechodzą przez jedną kontrolę ścieżek; symlinki i twarde aliasy są odrzucane, a manifest playbacku musi być zadeklarowany przez receipt.
+- Rozdzielono dowody deklarowane od zaobserwowanych oraz lokalną integralność kaset od trwałego provenance/attempt ledger; te ostatnie pozostają jawnie niewdrożone (#12/#13).
+- Milestone'y uczestniczą w decyzji o wydaniu, a aktywna suite bez adaptera ewaluacji jest niekompletna.
+- Raport autorytatywny jest zapisywany w katalogu runu; kopia wygody jest kasowana na starcie i nigdy nie jest dowodem nieudanego przebiegu.
+- Walidacja podsumowania benchmarku wykrywa duplikaty modeli, błędne liczniki, osierocone wpisy, niepoprawny koszt i duplikaty kluczy JSON.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

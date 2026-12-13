@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate
+from scripts.evidence import PRODUCER_RECEIPT_VERSION, SCHEMA_VERSION, aggregate, cli
 from scripts.evidence.aggregate import ScenarioInventory, build_report, validate_report
 from scripts.evidence.dimensions import (
     Activation,
@@ -19,9 +19,10 @@ from scripts.evidence.dimensions import (
     Coverage,
     EvidenceStatus,
     Execution,
+    Milestone,
     Provenance,
 )
-from scripts.evidence.identity import capture_identity, same_source
+from scripts.evidence.identity import IdentityError, capture_identity, same_source
 from scripts.evidence.junitxml import JUnitError, parse_junit
 from scripts.evidence.producers import (
     EvidenceError,
@@ -30,10 +31,11 @@ from scripts.evidence.producers import (
     finish_run,
     load_identity_after,
     load_receipts,
+    python_identity,
     run_producer,
 )
 from scripts.evidence.registry import CAPABILITIES, validate_registry
-from scripts.evidence.suite_policy import SUITE_POLICIES, validate_suite_policies
+from scripts.evidence.suite_policy import SUITE_POLICIES, SuitePolicy, validate_suite_policies
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ("m/one", "m/two")
@@ -71,6 +73,20 @@ def _junit(cases: list[tuple[str, str, str]]) -> str:
     return "<?xml version='1.0'?>" + header + "".join(body) + "</testsuite>"
 
 
+CONTRACT_ARGV = {
+    "unit-tests": ["python", "-m", "pytest", "tests/unit", "--junitxml=unit.junit.xml"],
+    "free-suite": ["python", "-m", "pytest", "tests", "--junitxml=free-suite.junit.xml"],
+    "cassette-policy": ["python", "scripts/check_cassette_policy.py"],
+    "vcr-precommit": ["python", "scripts/vcr_precommit.py", "--all-models"],
+    "benchmark-report": [
+        "python",
+        "scripts/benchmark_report.py",
+        "--output=benchmark-summary.json",
+    ],
+    "playback-all": ["./scripts/verify_all_models.sh"],
+}
+
+
 def _required_cases() -> list[tuple[str, str, str]]:
     cases: dict[tuple[str, str], str] = {}
     for capability in CAPABILITIES:
@@ -82,11 +98,33 @@ def _required_cases() -> list[tuple[str, str, str]]:
     return [(classname, name, outcome) for (classname, name), outcome in cases.items()]
 
 
-def _playback_cases(scenarios: tuple[str, ...]) -> list[tuple[str, str, str]]:
+def _required_ids() -> list[str]:
     return [
-        ("tests.llm.test_scenarios", f"test_ipbox_scenario[{scenario}]", "passed")
+        f"{classname.replace('.', '/')}.py::{name}"
+        for classname, name, _outcome in _required_cases()
+    ]
+
+
+def _playback_cases(
+    scenarios: tuple[str, ...], outcome: str = "passed"
+) -> list[tuple[str, str, str]]:
+    return [
+        ("tests.llm.test_scenarios", f"test_ipbox_scenario[{scenario}]", outcome)
         for scenario in scenarios
     ]
+
+
+def _expected_collector() -> object:
+    def fake_collect(_root: Path, target: str) -> tuple[str, ...]:
+        if target == "tests/unit":
+            return tuple(_required_ids())
+        if target == "tests":
+            return tuple(
+                [*_required_ids(), *[aggregate.expected_playback_id(item) for item in SCENARIOS]]
+            )
+        raise AssertionError(f"unexpected collection target {target!r}")
+
+    return fake_collect
 
 
 def _write(path: Path, text: str) -> None:
@@ -98,6 +136,17 @@ def _write_json(path: Path, payload: dict) -> None:
     _write(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
+def _run_window(run_dir: Path) -> tuple[str, str]:
+    run_payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    started = run_payload["started_at"]
+    after_path = run_dir / "identity-after.json"
+    if after_path.is_file():
+        finished = json.loads(after_path.read_text(encoding="utf-8"))["captured_at"]
+    else:
+        finished = started
+    return started, finished
+
+
 def _receipt(
     run_dir: Path,
     name: str,
@@ -106,6 +155,7 @@ def _receipt(
     identity: dict,
     run_id: str = RUN_ID,
     exit_code: int = 0,
+    argv: list[str] | None = None,
 ) -> None:
     rows = []
     for relative in artifacts:
@@ -121,17 +171,20 @@ def _receipt(
             )
         else:
             rows.append({"path": relative, "present": False})
+    started, finished = _run_window(run_dir)
     payload = {
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": run_id,
         "name": name,
-        "argv": ["stub"],
+        "argv": CONTRACT_ARGV.get(name, ["python", "-c", "pass"]) if argv is None else argv,
         "exit_code": exit_code,
-        "started_at": "2026-01-01T00:00:00Z",
-        "finished_at": "2026-01-01T00:00:10Z",
+        "started_at": started,
+        "finished_at": finished,
         "identity_before": identity,
         "identity_after": identity,
         "source_stable": True,
+        "python": python_identity(),
+        "contract": name if name in CONTRACT_ARGV else None,
         "stdout_sha256": "0" * 64,
         "stdout_bytes": 0,
         "stderr_sha256": "0" * 64,
@@ -171,6 +224,7 @@ def build_valid_run(
         "scenario_inventory",
         lambda *args, **kwargs: ScenarioInventory(SCENARIOS),
     )
+    monkeypatch.setattr(aggregate, "collect_expected_ids", _expected_collector())
     root = tmp_path / "source"
     root.mkdir()
     _write(root / "README.md", "synthetic source\n")
@@ -189,8 +243,10 @@ def build_valid_run(
     cassette_digest = aggregate.cassette_set_digest(cassettes)
     assert cassette_digest is not None
 
-    _write(run_dir / "unit.junit.xml", _junit(_required_cases()))
-    _write(run_dir / "free-suite.junit.xml", _junit(_required_cases()))
+    unit_cases = _required_cases()
+    free_cases = [*unit_cases, *_playback_cases(SCENARIOS, "skipped")]
+    _write(run_dir / "unit.junit.xml", _junit(unit_cases))
+    _write(run_dir / "free-suite.junit.xml", _junit(free_cases))
     summary = _benchmark_summary()
     summary["cassette_root"] = cassette_root
     _write_json(run_dir / "benchmark-summary.json", summary)
@@ -276,7 +332,7 @@ def _suite(report: dict, suite_id: str) -> dict:
 def test_registry_is_one_canonical_source_of_capability_ids() -> None:
     validate_registry()
     ids = [capability.capability_id for capability in CAPABILITIES]
-    assert len(ids) == len(set(ids)) == 23
+    assert len(ids) == len(set(ids)) == 25
     assert "tax.engine.nexus" in ids
     assert "llm.decision_protocol.replay" in ids
     assert "llm.reliability.drift" in ids
@@ -959,3 +1015,444 @@ def test_makefile_orders_aggregation_after_both_producers() -> None:
     assert "verify: evidence-init" in makefile
     assert "evidence: test verify" in makefile
     assert "full: test verify" in makefile
+
+
+# ---------------------------------------------------------------------------
+# F01 producer contract binding
+# ---------------------------------------------------------------------------
+
+
+def test_required_gate_receipt_with_true_command_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "cassette-policy",
+        (),
+        identity=_identity(run_dir),
+        argv=["true"],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("command must start with" in problem for problem in report["blocking_problems"])
+
+
+def test_required_gate_receipt_with_wrong_scope_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "vcr-precommit",
+        (),
+        identity=_identity(run_dir),
+        argv=["python", "scripts/vcr_precommit.py", "--model", "google/gemini-3-flash-preview"],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--all-models" in problem for problem in report["blocking_problems"])
+
+
+def test_pytest_selection_flags_are_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "unit-tests",
+        ("unit.junit.xml",),
+        identity=_identity(run_dir),
+        argv=[
+            "python",
+            "-m",
+            "pytest",
+            "tests/unit",
+            "--junitxml=unit.junit.xml",
+            "-k",
+            "nexus",
+        ],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("selection arguments" in problem for problem in report["blocking_problems"])
+
+
+def test_run_producer_refuses_a_wrong_command_for_a_contract_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    with pytest.raises(EvidenceError, match="command must start with"):
+        run_producer(run_dir, root, "unit-tests", ["true"])
+
+
+def test_playback_manifest_must_be_declared_by_the_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(run_dir, "playback-all", (), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] != EvidenceStatus.COMPLETE.value
+    assert any(
+        "must declare exactly one playback manifest" in problem or "is not declared" in problem
+        for problem in report["blocking_problems"]
+    )
+
+
+# ---------------------------------------------------------------------------
+# F02 exact source identity
+# ---------------------------------------------------------------------------
+
+
+def _repository(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "a.txt", "original\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def test_assume_unchanged_cannot_hide_source_drift(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    _git(root, "update-index", "--assume-unchanged", "a.txt")
+    _write(root / "a.txt", "modified\n")
+    identity = capture_identity(root)
+    assert identity.dirty is False
+    assert identity.worktree_matches_commit is False
+
+
+def test_skip_worktree_cannot_hide_source_drift(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    _git(root, "update-index", "--skip-worktree", "a.txt")
+    _write(root / "a.txt", "modified\n")
+    identity = capture_identity(root)
+    assert identity.dirty is False
+    assert identity.worktree_matches_commit is False
+
+
+def test_missing_tracked_file_cannot_produce_clean_identity(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    (root / "a.txt").unlink()
+    with pytest.raises(IdentityError):
+        capture_identity(root)
+
+
+def _set_worktree_match(run_dir: Path, value: bool) -> None:
+    for name in ("run.json", "identity-after.json"):
+        path = run_dir / name
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        identity = payload.get("identity", payload)
+        identity["worktree_matches_commit"] = value
+        _write_json(path, payload)
+    for path in (run_dir / "receipts").glob("*.json"):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["identity_before"] = {
+            **payload["identity_before"],
+            "worktree_matches_commit": value,
+        }
+        payload["identity_after"] = {**payload["identity_after"], "worktree_matches_commit": value}
+        _write_json(path, payload)
+
+
+def test_release_requires_a_proven_worktree_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _set_worktree_match(run_dir, False)
+    report = build_report(run_dir, root)
+    assert report["run"]["clean_tree_proven"] is False
+    assert report["release_admissible"] is False
+
+
+# ---------------------------------------------------------------------------
+# F03 independent execution inventory
+# ---------------------------------------------------------------------------
+
+
+def _collector_with_extra_unit(extra: tuple[str, ...]) -> object:
+    base = _expected_collector()
+
+    def fake_collect(root: Path, target: str) -> tuple[str, ...]:
+        values = base(root, target)  # type: ignore[operator]
+        if target == "tests/unit":
+            return (*values, *extra)
+        return values
+
+    return fake_collect
+
+
+def test_expected_inventory_is_independent_of_the_delivered_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        aggregate,
+        "collect_expected_ids",
+        _collector_with_extra_unit(("tests/unit/test_absent.py::test_absent",)),
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INCOMPLETE.value
+    assert any("expected test" in problem for problem in report["blocking_problems"])
+
+
+def test_missing_parameterized_variant_blocks_completeness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [case for case in _required_cases() if case[1] != "test_money_rejects_nonfinite[nan]"]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INCOMPLETE.value
+    assert _suite(report, "deterministic.unit")["complete"] is False
+
+
+def test_disallowed_unit_skip_blocks_completeness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        (
+            classname,
+            name,
+            "skipped" if name == "test_nexus_classification_and_aggregation" else outcome,
+        )
+        for classname, name, outcome in _required_cases()
+    ]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INCOMPLETE.value
+    assert any("disallowed skipped" in problem for problem in report["blocking_problems"])
+
+
+def test_junit_declared_count_mismatch_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "counts.xml"
+    _write(
+        path,
+        "<testsuite tests='2' failures='0' errors='0' skipped='0'>"
+        "<testcase classname='tests.unit.test_x' name='test_a'/></testsuite>",
+    )
+    with pytest.raises(JUnitError, match="tests count"):
+        parse_junit(path)
+
+
+# ---------------------------------------------------------------------------
+# F04 confined evidence I/O
+# ---------------------------------------------------------------------------
+
+
+def test_symlinked_playback_report_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    target = tmp_path / "outside.xml"
+    target.write_bytes((run_dir / "playback-0.junit.xml").read_bytes())
+    (run_dir / "playback-0.junit.xml").unlink()
+    (run_dir / "playback-0.junit.xml").symlink_to(target)
+    _refresh_playback_manifest(run_dir)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("symlink" in problem for problem in report["blocking_problems"])
+
+
+def test_hardlinked_playback_reports_are_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    first = run_dir / "playback-0.junit.xml"
+    second = run_dir / "playback-1.junit.xml"
+    second.unlink()
+    os.link(first, second)
+    _refresh_playback_manifest(run_dir)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("aliases" in problem for problem in report["blocking_problems"])
+
+
+# ---------------------------------------------------------------------------
+# F05 truthful dimensions, milestones and activation
+# ---------------------------------------------------------------------------
+
+
+def test_observed_evidence_kinds_never_claim_live_or_mock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    observed = report["summary"]["evidence_kinds_observed"]
+    assert observed == ["REPLAY", "UNIT"]
+    assert "LIVE" not in observed and "MOCK" not in observed
+
+
+def test_durable_provenance_and_accounting_remain_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    for capability_id, owner in (
+        ("llm.recording.provenance.durable", 12),
+        ("llm.recording.attempt_accounting.durable", 13),
+    ):
+        row = _capability(report, capability_id)
+        assert row["coverage"] == Coverage.NONE.value
+        assert row["execution"] == Execution.NOT_RUN.value
+        assert row["future_owner_issue"] == owner
+
+
+def test_milestone_failure_blocks_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [
+        case for case in _required_cases() if case[1] != "test_nexus_classification_and_aggregation"
+    ]
+    _write(run_dir / "unit.junit.xml", _junit(cases))
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    states = {
+        milestone["milestone"]: milestone["state"]
+        for milestone in _suite(report, "deterministic.unit")["milestones"]
+    }
+    assert states["REGRESSION_BASELINE_ACCEPTED"] == "NOT_ACHIEVED"
+    assert report["release_admissible"] is False
+
+
+def test_unknown_active_suite_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    extra = SuitePolicy(
+        suite_id="future.suite",
+        activation=Activation.ACTIVE,
+        required=True,
+        owner_issue=None,
+        reason="synthetic future suite",
+        required_milestones=(
+            Milestone.INFRASTRUCTURE_READY,
+            Milestone.CAPABILITY_EVALUATED,
+            Milestone.REGRESSION_BASELINE_ACCEPTED,
+        ),
+        producers=("unit-tests",),
+    )
+    monkeypatch.setattr(aggregate, "SUITE_POLICIES", (*SUITE_POLICIES, extra))
+    report = build_report(run_dir, root)
+    row = _suite(report, "future.suite")
+    assert row["complete"] is False
+    assert report["evidence_status"] == EvidenceStatus.INCOMPLETE.value
+    assert report["release_admissible"] is False
+
+
+# ---------------------------------------------------------------------------
+# F06 run-scoped result and stale-output safety
+# ---------------------------------------------------------------------------
+
+
+def test_begin_clears_a_stale_convenience_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    convenience = tmp_path / "reports" / "evidence-report.json"
+    summary = tmp_path / "reports" / "evidence-report.md"
+    _write(convenience, "stale")
+    _write(summary, "stale")
+    monkeypatch.setattr(cli, "CONVENIENCE_REPORT", convenience)
+    monkeypatch.setattr(cli, "CONVENIENCE_SUMMARY", summary)
+    code = cli.main(["begin", "--run-dir", str(tmp_path / "run")])
+    assert code == 0
+    assert not convenience.exists()
+    assert not summary.exists()
+
+
+def test_generate_writes_an_authoritative_report_inside_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, _root = build_valid_run(tmp_path, monkeypatch)
+    code = cli.main(
+        [
+            "generate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(_root),
+            "--output",
+            str(tmp_path / "convenience.json"),
+            "--summary",
+            str(tmp_path / "convenience.md"),
+        ]
+    )
+    assert code == 0
+    authoritative = run_dir / "evidence-report.json"
+    assert authoritative.is_file()
+    payload = json.loads(authoritative.read_text(encoding="utf-8"))
+    assert payload["run"]["run_id"] == RUN_ID
+    assert payload["run"]["convenience_copy"] is True
+
+
+def test_failed_run_leaves_no_authoritative_report(tmp_path: Path) -> None:
+    root = tmp_path / "source"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    finish_run(run_dir, root)
+    code = cli.main(
+        [
+            "generate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(root),
+            "--output",
+            str(tmp_path / "c.json"),
+        ]
+    )
+    assert code == 2
+    assert not (run_dir / "evidence-report.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# F07 benchmark summary consistency
+# ---------------------------------------------------------------------------
+
+
+def _rewrite_benchmark(run_dir: Path, mutate) -> None:
+    summary = json.loads((run_dir / "benchmark-summary.json").read_text(encoding="utf-8"))
+    mutate(summary)
+    _write_json(run_dir / "benchmark-summary.json", summary)
+    _receipt(
+        run_dir,
+        "benchmark-report",
+        ("benchmark-summary.json",),
+        identity=_identity(run_dir),
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda data: data["models"].__setitem__(1, dict(data["models"][0])),
+        lambda data: data["models"][0].__setitem__("recorded", 1),
+        lambda data: data["models"][0].__setitem__("orphan_files", ["x.yaml"]),
+        lambda data: data["models"][0].__setitem__("orphan_manifest_entries", ["x"]),
+        lambda data: data["models"][0].__setitem__("actual_cost_usd", -1),
+        lambda data: data["models"][0].__setitem__("actual_cost_usd", True),
+        lambda data: data["models"].append(dict(data["models"][0])),
+    ],
+)
+def test_inconsistent_benchmark_summary_is_invalid(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mutate,
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _rewrite_benchmark(run_dir, mutate)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_duplicate_json_keys_are_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    (run_dir / "receipts" / "unit-tests.json").write_text(
+        '{"schema_version": "producer-receipt/1", "run_id": "a", "run_id": "b"}',
+        encoding="utf-8",
+    )
+    with pytest.raises(EvidenceError, match="duplicate JSON key"):
+        build_report(run_dir, root)

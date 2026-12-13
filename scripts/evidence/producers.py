@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import secrets
 import subprocess
@@ -20,7 +21,14 @@ from pathlib import Path
 from typing import Any
 
 from . import PRODUCER_RECEIPT_VERSION, RUN_CONTEXT_VERSION
-from .identity import SourceIdentity, capture_identity, identity_from_mapping, same_source
+from .contracts import CONTRACT_BY_NAME, contract_problems, required_artifacts
+from .identity import (
+    SourceIdentity,
+    capture_identity,
+    identity_from_mapping,
+    same_revision,
+    same_source,
+)
 
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 PRODUCER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -120,9 +128,14 @@ def artifact_path(run_dir: Path, relative: str) -> Path:
     candidate = Path(relative)
     if candidate.is_absolute() or ".." in candidate.parts:
         raise EvidenceError(f"artifact reference {relative!r} escapes the run directory")
-    resolved = (run_dir.resolve() / candidate).resolve()
+    unresolved = run_dir.resolve() / candidate
+    if unresolved.is_symlink():
+        raise EvidenceError(f"artifact reference {relative!r} is a symlink")
+    resolved = unresolved.resolve()
     if resolved == run_dir.resolve() or run_dir.resolve() not in resolved.parents:
         raise EvidenceError(f"artifact reference {relative!r} escapes the run directory")
+    if any(part.is_symlink() for part in unresolved.parents if run_dir.resolve() in part.parents):
+        raise EvidenceError(f"artifact reference {relative!r} passes through a symlink")
     return resolved
 
 
@@ -148,9 +161,14 @@ def run_producer(
         raise EvidenceError(f"invalid producer name {name!r}")
     if not argv or not all(isinstance(item, str) and item for item in argv):
         raise EvidenceError("producer argv must be a non-empty list of strings")
+    if name in CONTRACT_BY_NAME:
+        problems = contract_problems(name, argv)
+        if problems:
+            raise EvidenceError("; ".join(problems))
     context = load_run_context(run_dir.resolve())
     resolved_run = run_dir.resolve()
-    declared = [artifact_path(resolved_run, relative) for relative in artifacts]
+    declared_names = tuple(dict.fromkeys((*artifacts, *required_artifacts(name))))
+    declared = [artifact_path(resolved_run, relative) for relative in declared_names]
     # Remove declared outputs first so a command that exits zero without writing
     # cannot be receipted for bytes left by an earlier attempt.
     for path in declared:
@@ -182,7 +200,7 @@ def run_producer(
         sys.stderr.flush()
 
     artifact_rows: list[dict[str, Any]] = []
-    for relative in artifacts:
+    for relative in declared_names:
         path = artifact_path(resolved_run, relative)
         if not path.is_file():
             # Record the absence honestly; the aggregator refuses to treat it as evidence.
@@ -202,6 +220,8 @@ def run_producer(
         "identity_before": identity_before.to_dict(),
         "identity_after": identity_after.to_dict(),
         "source_stable": same_source(identity_before, identity_after),
+        "python": python_identity(),
+        "contract": name if name in CONTRACT_BY_NAME else None,
         "stdout_sha256": hashlib.sha256(completed.stdout).hexdigest(),
         "stdout_bytes": len(completed.stdout),
         "stderr_sha256": hashlib.sha256(completed.stderr).hexdigest(),
@@ -214,6 +234,13 @@ def run_producer(
     return completed.returncode
 
 
+def python_identity() -> dict[str, str]:
+    return {
+        "implementation": platform.python_implementation(),
+        "version": platform.python_version(),
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class ProducerReceipt:
     name: str
@@ -223,6 +250,8 @@ class ProducerReceipt:
     finished_at: str
     identity_before: SourceIdentity
     identity_after: SourceIdentity
+    python: dict[str, str]
+    source_stable: bool
     artifacts: tuple[dict[str, Any], ...]
 
 
@@ -253,6 +282,14 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
         artifacts = payload.get("artifacts")
         if not isinstance(artifacts, list) or not all(isinstance(a, dict) for a in artifacts):
             raise EvidenceError(f"{path}: invalid artifact list")
+        python = payload.get("python")
+        if not isinstance(python, dict) or set(python) != {"implementation", "version"}:
+            raise EvidenceError(f"{path}: invalid python identity")
+        if not all(isinstance(value, str) and value for value in python.values()):
+            raise EvidenceError(f"{path}: invalid python identity")
+        source_stable = payload.get("source_stable")
+        if not isinstance(source_stable, bool):
+            raise EvidenceError(f"{path}: source_stable must be a boolean")
         receipts[name] = ProducerReceipt(
             name=name,
             argv=tuple(argv),
@@ -261,9 +298,28 @@ def load_receipts(run_dir: Path) -> dict[str, ProducerReceipt]:
             finished_at=finished_at,
             identity_before=identity_from_mapping(payload.get("identity_before")),
             identity_after=identity_from_mapping(payload.get("identity_after")),
+            python=dict(python),
+            source_stable=source_stable,
             artifacts=tuple(artifacts),
         )
     return receipts
+
+
+def parse_timestamp(value: str) -> datetime:
+    """Parse an ISO-8601 timestamp and require an explicit timezone."""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise EvidenceError(f"invalid ISO-8601 timestamp {value!r}") from exc
+    if parsed.tzinfo is None:
+        raise EvidenceError(f"timestamp {value!r} has no timezone")
+    return parsed
+
+
+def artifact_identity(path: Path) -> tuple[int, int]:
+    """Return the device/inode pair so hardlink aliases can be detected."""
+    stat = path.stat()
+    return (stat.st_dev, stat.st_ino)
 
 
 def verify_receipt_artifacts(
@@ -271,6 +327,10 @@ def verify_receipt_artifacts(
     receipt: ProducerReceipt,
     run_id: str,
     run_identity: SourceIdentity,
+    *,
+    run_python: dict[str, str],
+    run_started_at: str,
+    run_finished_at: str,
 ) -> list[str]:
     """Return every integrity problem found in one receipt and its artifacts."""
     problems: list[str] = []
@@ -279,27 +339,62 @@ def verify_receipt_artifacts(
         problems.append(
             f"{receipt.name}: receipt belongs to run {payload.get('run_id')!r}, expected {run_id!r}"
         )
-    if not same_source(receipt.identity_before, receipt.identity_after):
+    problems.extend(contract_problems(receipt.name, receipt.argv))
+    if not receipt.source_stable or not same_source(
+        receipt.identity_before, receipt.identity_after
+    ):
         problems.append(f"{receipt.name}: source changed during this producer")
-    if not same_source(receipt.identity_before, run_identity):
-        problems.append(f"{receipt.name}: producer did not start from the run source identity")
+    if not same_revision(receipt.identity_before, run_identity):
+        problems.append(f"{receipt.name}: producer did not start from the run source revision")
+    if receipt.python != run_python:
+        problems.append(f"{receipt.name}: producer used a different Python interpreter")
+    try:
+        started = parse_timestamp(receipt.started_at)
+        finished = parse_timestamp(receipt.finished_at)
+        window_start = parse_timestamp(run_started_at)
+        window_end = parse_timestamp(run_finished_at)
+    except EvidenceError as exc:
+        problems.append(f"{receipt.name}: {exc}")
+    else:
+        if not (window_start <= started <= finished <= window_end):
+            problems.append(f"{receipt.name}: receipt timestamps fall outside the run window")
+
+    declared = {
+        artifact.get("path")
+        for artifact in receipt.artifacts
+        if isinstance(artifact.get("path"), str)
+    }
+    for required in required_artifacts(receipt.name):
+        if required not in declared:
+            problems.append(f"{receipt.name}: required artifact {required!r} is not declared")
+    seen_paths: set[str] = set()
+    seen_inodes: dict[tuple[int, int], str] = {}
     for artifact in receipt.artifacts:
         relative = artifact.get("path")
         if not isinstance(relative, str):
             problems.append(f"{receipt.name}: artifact path missing")
             continue
+        if relative in seen_paths:
+            problems.append(f"{receipt.name}: artifact {relative!r} is declared twice")
+            continue
+        seen_paths.add(relative)
         try:
             path = artifact_path(run_dir, relative)
         except EvidenceError as exc:
             problems.append(f"{receipt.name}: {exc}")
             continue
-        present = artifact.get("present")
-        if present is not True:
+        if artifact.get("present") is not True:
             problems.append(f"{receipt.name}: required artifact {relative!r} was not produced")
             continue
         if not path.is_file():
             problems.append(f"{receipt.name}: artifact {relative!r} disappeared")
             continue
+        identity = artifact_identity(path)
+        if identity in seen_inodes:
+            problems.append(
+                f"{receipt.name}: artifacts {seen_inodes[identity]!r} and {relative!r} are aliases"
+            )
+        seen_inodes[identity] = relative
         digest, size = _sha256_file(path)
         if artifact.get("sha256") != digest:
             problems.append(f"{receipt.name}: artifact {relative!r} sha256 mismatch")
@@ -308,11 +403,23 @@ def verify_receipt_artifacts(
     return problems
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    seen: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in seen:
+            raise EvidenceError(f"duplicate JSON key {key!r}")
+        seen[key] = value
+    return seen
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise EvidenceError(f"missing {path}")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_reject_duplicate_keys,
+        )
     except (OSError, json.JSONDecodeError) as exc:
         raise EvidenceError(f"cannot read {path}: {exc}") from exc
     if not isinstance(payload, dict):

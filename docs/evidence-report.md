@@ -40,8 +40,14 @@ fail-closed.
 
 Wynik:
 
-- `reports/evidence-report.json` — kontrakt maszynowy;
-- `reports/evidence-report.md` — zwięzłe podsumowanie dla człowieka.
+- `reports/evidence/<run-id>/evidence-report.json` — **autorytatywny** raport tego runu;
+- `reports/evidence/<run-id>/evidence-report.md` — autorytatywne podsumowanie;
+- `reports/evidence-report.json` i `.md` — kopie wygody, oznaczone
+  `run.convenience_copy=true`, nigdy nie są dowodem, jeżeli nie wskazują
+  bieżącego runu.
+
+`begin` usuwa poprzednie kopie wygody, więc nieudany run nie może pozostawić
+starego raportu udającego bieżący wynik.
 
 Samodzielne komendy diagnostyczne:
 
@@ -63,12 +69,16 @@ python -m scripts.evidence inventory --json
 | `run.identity` | commit SHA, tree SHA, dirty, digest źródeł, liczba plików |
 | `run.identity_after` | tożsamość po zakończeniu producentów |
 | `run.source_stable_during_run` | czy źródła nie zmieniły się w trakcie |
+| `run.identity.worktree_matches_commit` | czy bajty worktree równają się drzewu HEAD |
+| `run.authoritative_report_path` | ścieżka autorytatywnego raportu w katalogu runu |
+| `run.convenience_copy` | kopia wygody, nieautorytatywna |
 | `run.clean_tree_proven` | czy czystość drzewa jest pozytywnie potwierdzona (Git `dirty=false`) |
 | `run.external_cassette_tree` | czy playback użył drzewa kaset poza checkoutem |
 | `run.execution_mode` | `local_unit`, `offline_replay`, `mixed_offline`, `UNKNOWN` |
 | `matrix` | oczekiwane i zaobserwowane wykonania playbacku |
 | `matrix.cassette_root`, `matrix.cassette_set_digest` | drzewo kaset i digest jego bajtów |
-| `capabilities[]` | wymiary per capability z uzasadnieniem |
+| `execution_inventory` | oczekiwane i zaobserwowane ID unit/free oraz dozwolone skipy LLM |
+| `capabilities[]` | wymiary per capability, deklarowane i zaobserwowane rodzaje dowodu |
 | `suites[]` | aktywacja, kompletność i milestone'y |
 | `cost` | koszt zaakceptowanych kaset i jawne wyłączenia |
 | `claim_boundaries` | czego raport nie twierdzi |
@@ -113,13 +123,35 @@ capability nieaktywne wymagają jawnego `reason`. `NOT_APPLICABLE` wymaga
 (`dirty=false`) i domyślnego drzewa kaset w checkoutcie. Uruchomienie na systemie
 plików bez Git ma `dirty=null` i dlatego nigdy nie jest dopuszczone do wydania.
 
+## Kontrakt producenta
+
+Każda wymagana bramka ma jeden kanoniczny kontrakt w
+`scripts/evidence/contracts.py`: nazwę, wymagany początek argv, wymagane
+argumenty i wymagane artefakty.
+
+- `unit-tests` — `python -m pytest tests/unit`, `--junitxml`, `unit.junit.xml`;
+- `free-suite` — `python -m pytest tests`, `--junitxml`, `free-suite.junit.xml`;
+- `cassette-policy` — `python scripts/check_cassette_policy.py`;
+- `vcr-precommit` — `python scripts/vcr_precommit.py --all-models`;
+- `benchmark-report` — `python scripts/benchmark_report.py`, `benchmark-summary.json`;
+- `playback-all` — `scripts/verify_all_models.sh`, `playback-manifest.json`.
+
+Receipt o nazwie wymaganej bramki, ale z komendą `true`, innym zakresem albo
+flagą selekcji pytest (`-k`, `-x`, `--deselect`, …) jest odrzucany. Manifest
+playbacku jest czytany wyłącznie wtedy, gdy receipt `playback-all` go deklaruje.
+
 ## Kompletność
 
 Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalogu:
 
 - modele: `BENCHMARK_MODELS` z `tests/llm/models.py`;
 - scenariusze: `meta.id` z `tests/llm/scenarios/*.yaml`;
+- testy unit i free: niezależna kolekcja `pytest --collect-only` (wszystkie
+  warianty parametryzacji), nie liczniki z dostarczonego artefaktu;
 - oczekiwana macierz: `modele × scenariusze`;
+- pojedynczy brakujący wariant parametryzacji oznacza niekompletność;
+- w free-suite dozwolone są wyłącznie 46 skipów testów LLM; każdy inny skip
+  oznacza niekompletność;
 - każdy wymagany test musi być obecny, wykonany i zaliczony;
 - `skipped` nie jest `passed`;
 - duplikat testu, błąd kolekcji, pusty raport i zerowa liczba testów są
@@ -134,6 +166,14 @@ zawiera `cassette_root` i `cassette_set_digest`. Agregator ponownie liczy digest
 drzewa kaset i odrzuca podmienioną kasetę, podmieniony JUnit, ponownie użyty plik
 wyniku oraz brakującą macierz.
 
+## Tożsamość źródła
+
+`run.identity.worktree_matches_commit` jest liczone przez porównanie bajtów
+worktree z drzewem `HEAD` (`git ls-tree` + `git hash-object`), a nie przez
+`git status`. Dzięki temu `assume-unchanged`, `skip-worktree` i brak tracked
+pliku nie mogą ukryć zmiany źródła. Wydanie wymaga `worktree_matches_commit=true`
+zarówno dla runu, jak i dla bieżącego checkoutu.
+
 ## Suite activation policy
 
 - `deterministic.unit` — `ACTIVE`, wymagana;
@@ -143,8 +183,13 @@ wyniku oraz brakującą macierz.
 - `tax.mutation` (#15), `llm.reliability` (#18) — `PENDING_APPROVAL`.
 
 Suite nieaktywna nie jest zaliczona: raport pokazuje `complete=false` i zerowe
-wykonania. Aktywacja nowej suite wymagającej realnych nagrań wymaga osobnej
-zgody kosztowej i kompletnego, kwalifikowanego baseline.
+wykonania. Suite aktywna bez zaimplementowanego adaptera ewaluacji jest
+niekompletna i blokuje wydanie. Aktywacja nowej suite wymagającej realnych
+nagrań wymaga osobnej zgody kosztowej i kompletnego, kwalifikowanego baseline.
+
+Wydanie (`release_admissible=true`) wymaga dodatkowo, aby wszystkie wymagane
+milestone'y suite aktywnych były `ACHIEVED`; samo zadeklarowanie milestone'u nie
+wystarcza.
 
 ## Milestone'y
 
@@ -152,8 +197,8 @@ Milestone'y są raportowane osobno, każdy z własnym dowodem:
 
 - `INFRASTRUCTURE_READY` — producenci dostarczyli poprawne artefakty;
 - `CAPABILITY_EVALUATED` — wszystkie **zaimplementowane** capability suite wykonane
-  bezpośrednio; capability oznaczone `not_implemented` są wyłączone i mają
-  właściciela;
+  bezpośrednio, a zbiór nie jest pusty; capability oznaczone `not_implemented`
+  są wyłączone i mają właściciela;
 - `REGRESSION_BASELINE_ACCEPTED` — kompletna macierz z zweryfikowanym provenance;
 - `RELIABILITY_EVALUATED` — właściciel #18; w tym raporcie `PENDING_APPROVAL`.
 

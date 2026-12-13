@@ -64,6 +64,29 @@ def normalize_test_id(classname: str, name: str) -> str:
     return f"{module_path}::{name}"
 
 
+def _validate_counts(suite: ElementTree.Element, path: Path) -> None:
+    """Reject a report whose declared counts disagree with its testcase elements."""
+    cases = suite.findall("testcase")
+    if not cases and suite.findall("testsuite"):
+        return
+    declared_tests = suite.get("tests")
+    if declared_tests is not None and (
+        not declared_tests.isdigit() or int(declared_tests) != len(cases)
+    ):
+        raise JUnitError(f"{path}: testsuite tests count disagrees with testcases")
+    actual = {
+        "failures": sum(1 for case in cases if case.find("failure") is not None),
+        "errors": sum(1 for case in cases if case.find("error") is not None),
+        "skipped": sum(1 for case in cases if case.find("skipped") is not None),
+    }
+    for attribute, count in actual.items():
+        declared = suite.get(attribute)
+        if declared is None:
+            continue
+        if not declared.isdigit() or int(declared) != count:
+            raise JUnitError(f"{path}: testsuite {attribute} count disagrees with testcases")
+
+
 def _outcome_of(testcase: ElementTree.Element) -> str:
     child_tags = {child.tag for child in testcase}
     # JUnit child tags are ``failure``/``error``/``skipped``; the outcome labels
@@ -88,6 +111,8 @@ def parse_junit(path: Path) -> JUnitReport:
         raise JUnitError(f"malformed producer report {path}: {exc}") from exc
     if root.tag not in {"testsuites", "testsuite"}:
         raise JUnitError(f"unexpected report root {root.tag!r} in {path}")
+    for suite in root.iter("testsuite"):
+        _validate_counts(suite, path)
 
     outcomes: list[TestOutcome] = []
     collection_errors: list[str] = []
