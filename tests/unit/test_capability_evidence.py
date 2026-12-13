@@ -293,6 +293,13 @@ def _refresh_playback_manifest(run_dir: Path) -> None:
         entry["sha256"] = hashlib.sha256(junit.read_bytes()).hexdigest()
         entry["bytes"] = junit.stat().st_size
     _write_json(path, manifest)
+    if (run_dir / "receipts" / "playback-all.json").is_file():
+        _receipt(
+            run_dir,
+            "playback-all",
+            ("playback-manifest.json",),
+            identity=_identity(run_dir),
+        )
 
 
 def _set_identity_dirty(run_dir: Path, dirty: bool) -> None:
@@ -1382,8 +1389,10 @@ def test_generate_writes_an_authoritative_report_inside_the_run(
     authoritative = run_dir / "evidence-report.json"
     assert authoritative.is_file()
     payload = json.loads(authoritative.read_text(encoding="utf-8"))
+    convenience = json.loads((tmp_path / "convenience.json").read_text(encoding="utf-8"))
     assert payload["run"]["run_id"] == RUN_ID
-    assert payload["run"]["convenience_copy"] is True
+    assert payload["run"]["convenience_copy"] is False
+    assert convenience["run"]["convenience_copy"] is True
 
 
 def test_failed_run_leaves_no_authoritative_report(tmp_path: Path) -> None:
@@ -1456,3 +1465,227 @@ def test_duplicate_json_keys_are_rejected(tmp_path: Path, monkeypatch: pytest.Mo
     )
     with pytest.raises(EvidenceError, match="duplicate JSON key"):
         build_report(run_dir, root)
+
+
+# ---------------------------------------------------------------------------
+# Second review batch
+# ---------------------------------------------------------------------------
+
+
+def test_reset_clears_convenience_and_quality_depends_on_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    convenience = tmp_path / "reports" / "evidence-report.json"
+    summary = tmp_path / "reports" / "evidence-report.md"
+    _write(convenience, "stale")
+    _write(summary, "stale")
+    monkeypatch.setattr(cli, "CONVENIENCE_REPORT", convenience)
+    monkeypatch.setattr(cli, "CONVENIENCE_SUMMARY", summary)
+    assert cli.main(["reset"]) == 0
+    assert not convenience.exists() and not summary.exists()
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "quality: evidence-reset" in makefile
+
+
+def test_pytest_addopts_cannot_narrow_the_expected_inventory(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _write(repo / "test_a.py", "def test_a():\n    assert True\n")
+    _write(repo / "test_b.py", "def test_b():\n    assert True\n")
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    baseline = aggregate.collect_expected_ids(repo, ".")
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k definitely_not_matching")
+    narrowed = aggregate.collect_expected_ids(repo, ".")
+    monkeypatch.undo()
+    assert baseline == narrowed
+    assert len(baseline) == 2
+
+
+def test_raw_worktree_bytes_are_compared_not_filtered(tmp_path: Path) -> None:
+    root = _repository(tmp_path)
+    (root / "a.txt").write_bytes(b"original\r\n")
+    identity = capture_identity(root)
+    assert identity.worktree_matches_commit is False
+
+
+def test_newline_in_filename_is_compared_correctly(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / "line\nbreak.txt", "content\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    assert capture_identity(root).worktree_matches_commit is True
+
+
+def test_free_suite_failure_blocks_the_unit_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    cases = [*_required_cases(), ("tests.unit.test_other", "test_unmapped", "failure")]
+    _write(run_dir / "free-suite.junit.xml", _junit(cases))
+    _receipt(run_dir, "free-suite", ("free-suite.junit.xml",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert _suite(report, "deterministic.unit")["complete"] is False
+
+
+def test_invalid_cost_does_not_crash_aggregation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _rewrite_benchmark(run_dir, lambda data: data["models"][0].__setitem__("actual_cost_usd", None))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_nested_junit_totals_are_validated(tmp_path: Path) -> None:
+    path = tmp_path / "nested.xml"
+    _write(
+        path,
+        "<testsuite tests='2' failures='0' errors='0' skipped='0'>"
+        "<testsuite tests='1' failures='0' errors='0' skipped='0'>"
+        "<testcase classname='tests.unit.test_x' name='test_a'/>"
+        "</testsuite></testsuite>",
+    )
+    with pytest.raises(JUnitError, match="nested testsuite"):
+        parse_junit(path)
+
+
+def test_non_ascii_junit_count_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "unicode.xml"
+    _write(
+        path,
+        "<testsuite tests='\u00b2' failures='0' errors='0' skipped='0'>"
+        "<testcase classname='tests.unit.test_x' name='test_a'/></testsuite>",
+    )
+    with pytest.raises(JUnitError, match="ASCII integer"):
+        parse_junit(path)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "--deselect=tests/unit/test_capability_evidence.py::test_registry",
+        ["--deselect", "tests/unit/test_capability_evidence.py::test_registry"],
+    ],
+)
+def test_attached_or_split_deselect_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    argv = [
+        "python",
+        "-m",
+        "pytest",
+        "tests/unit",
+        "--junitxml=unit.junit.xml",
+        *([extra] if isinstance(extra, str) else extra),
+    ]
+    _receipt(run_dir, "unit-tests", ("unit.junit.xml",), identity=_identity(run_dir), argv=argv)
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_cassette_root_override_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "cassette-policy",
+        (),
+        identity=_identity(run_dir),
+        argv=[
+            "python",
+            "scripts/check_cassette_policy.py",
+            "--cassette-root",
+            str(tmp_path),
+        ],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("forbidden argument" in p for p in report["blocking_problems"])
+
+
+def test_benchmark_report_requires_an_output_argument(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "benchmark-report",
+        ("benchmark-summary.json",),
+        identity=_identity(run_dir),
+        argv=["python", "scripts/benchmark_report.py"],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any("--output" in p for p in report["blocking_problems"])
+
+
+def test_producer_missing_required_artifact_returns_failure(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    _write(root / "a.txt", "a\n")
+    _write(root / "scripts" / "benchmark_report.py", "raise SystemExit(0)\n")
+    run_dir = tmp_path / "run"
+    begin_run(run_dir, root, run_id=RUN_ID)
+    code = run_producer(
+        run_dir,
+        root,
+        "benchmark-report",
+        [sys.executable, "scripts/benchmark_report.py", "--output=/dev/null"],
+    )
+    assert code == 1
+    receipt = load_receipts(run_dir)["benchmark-report"]
+    assert receipt.artifacts[0]["present"] is False
+
+
+def test_python_executable_mismatch_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    _receipt(
+        run_dir,
+        "cassette-policy",
+        (),
+        identity=_identity(run_dir),
+        argv=["python3.99", "scripts/check_cassette_policy.py"],
+    )
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_scenario_inventory_uses_the_selected_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    _write(
+        root / "tests/llm/scenarios/only_one.yaml",
+        "meta:\n  id: only_one\n",
+    )
+    inventory = aggregate.scenario_inventory(root)
+    assert inventory.scenario_ids == ("only_one",)
+
+
+def test_null_manifest_entries_do_not_crash_aggregation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    manifest = json.loads((run_dir / "playback-manifest.json").read_text(encoding="utf-8"))
+    manifest["entries"] = None
+    _write_json(run_dir / "playback-manifest.json", manifest)
+    _receipt(run_dir, "playback-all", ("playback-manifest.json",), identity=_identity(run_dir))
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+
+
+def test_local_provenance_maps_parsed_response_tampering() -> None:
+    local = next(
+        capability
+        for capability in CAPABILITIES
+        if capability.capability_id == "llm.recording.provenance"
+    )
+    assert (
+        "tests/unit/test_vcr_and_client.py::test_playback_rejects_tampered_parsed_response"
+        in local.unit_tests
+    )

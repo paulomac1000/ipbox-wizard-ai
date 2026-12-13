@@ -1,4 +1,4 @@
-.PHONY: quality evidence-init test record verify evidence full
+.PHONY: quality evidence-reset evidence-init test record verify evidence full
 
 # One isolated evidence run per make invocation. The random suffix keeps separate
 # invocations from reusing (and mistaking) each other's producer artifacts.
@@ -6,7 +6,10 @@ EVIDENCE_RUN_ID := $(shell date -u +%Y%m%dT%H%M%SZ)-$(shell od -An -N4 -tx1 /dev
 EVIDENCE_RUN_DIR := reports/evidence/$(EVIDENCE_RUN_ID)
 export EVIDENCE_RUN_ID EVIDENCE_RUN_DIR
 
-quality:
+evidence-reset:
+	python -m scripts.evidence reset
+
+quality: evidence-reset
 	ruff format --check .
 	ruff check .
 	python -m compileall -q python_helper tests scripts

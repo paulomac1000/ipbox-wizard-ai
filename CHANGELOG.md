@@ -27,6 +27,12 @@ Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwo
 - Milestone'y uczestniczą w decyzji o wydaniu, a aktywna suite bez adaptera ewaluacji jest niekompletna.
 - Raport autorytatywny jest zapisywany w katalogu runu; kopia wygody jest kasowana na starcie i nigdy nie jest dowodem nieudanego przebiegu.
 - Walidacja podsumowania benchmarku wykrywa duplikaty modeli, błędne liczniki, osierocone wpisy, niepoprawny koszt i duplikaty kluczy JSON.
+- `make quality` zaczyna od `evidence-reset`, więc awaria statycznych bramek nie pozostawia starej kopii raportu.
+- Tożsamość źródła porównuje surowe bajty worktree z blobami `HEAD`, bez filtrów Git i z obsługą nazw plików zawierających newline.
+- Niezależna kolekcja testów nie dziedziczy `PYTEST_ADDOPTS`; baseline unit wymaga także kompletnego free-suite.
+- Kontrakty producentów wymagają `--output` dla raportu benchmarku, zakazują `--cassette-root` i dołączonych flag selekcji pytest oraz wymagają tego samego interpretera Pythona.
+- Walidacja JUnit wykrywa niezgodne liczniki zagnieżdżonych suite i nie-ASCII liczby; brak wymaganego artefaktu producenta kończy się kodem błędu.
+- Raport autorytatywny ma `convenience_copy=false`, a kopia wygody `true`; ścieżki są liczone względem wybranego rootu.
 - Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
 
 ## 0.3 — 4 sierpnia 2026

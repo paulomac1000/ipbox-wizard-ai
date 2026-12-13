@@ -22,6 +22,7 @@ class ProducerContract:
     command: tuple[str, ...]
     required_tokens: tuple[str, ...]
     artifacts: tuple[str, ...]
+    forbidden_tokens: tuple[str, ...] = ()
     forbid_pytest_selectors: bool = False
 
     def __post_init__(self) -> None:
@@ -51,6 +52,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
         command=(PREFIX, "scripts/check_cassette_policy.py"),
         required_tokens=(),
         artifacts=(),
+        forbidden_tokens=("--cassette-root",),
         # Cassette policy writes no artifact; the exit code is the observed result.
     ),
     ProducerContract(
@@ -62,7 +64,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
     ProducerContract(
         name="benchmark-report",
         command=(PREFIX, "scripts/benchmark_report.py"),
-        required_tokens=(),
+        required_tokens=("--output",),
         artifacts=("benchmark-summary.json",),
     ),
     ProducerContract(
@@ -110,8 +112,18 @@ def contract_problems(name: str, argv: tuple[str, ...] | list[str]) -> list[str]
     for token in contract.required_tokens:
         if not any(item == token or item.startswith(f"{token}=") for item in normalized):
             problems.append(f"{name}: required argument {token} is missing")
+    for token in contract.forbidden_tokens:
+        if any(item == token or item.startswith(f"{token}=") for item in normalized):
+            problems.append(f"{name}: forbidden argument {token} is present")
     if contract.forbid_pytest_selectors:
-        used = set(FORBIDDEN_PYTEST_SELECTORS.intersection(normalized))
+        used: set[str] = set()
+        for item in normalized:
+            if item in FORBIDDEN_PYTEST_SELECTORS:
+                used.add(item)
+            elif item.startswith(("--deselect=", "--maxfail=", "--lf=", "--last-failed=")):
+                used.add(item.split("=", 1)[0])
+            elif item.startswith("-k") and item != "-k" and not item.startswith("--"):
+                used.add("-k")
         pytest_index = normalized.index("pytest") if "pytest" in normalized else -1
         if pytest_index >= 0 and "-m" in normalized[pytest_index + 1 :]:
             used.add("-m")

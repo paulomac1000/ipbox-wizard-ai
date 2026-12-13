@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -142,9 +143,10 @@ class SuiteEvaluation:
     reason: str | None = None
 
 
-def scenario_inventory(*_args: Any, **_kwargs: Any) -> ScenarioInventory:
-    """Load the canonical scenario inventory from its single owner."""
-    directory = Path(__file__).resolve().parents[2] / "tests/llm/scenarios"
+def scenario_inventory(root: Path | None = None, *_args: Any, **_kwargs: Any) -> ScenarioInventory:
+    """Load the canonical scenario inventory from the selected source root."""
+    base = (root or Path(__file__).resolve().parents[2]).resolve()
+    directory = base / "tests/llm/scenarios"
     ids: list[str] = []
     for path in sorted(directory.glob("*.yaml")):
         payload = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -173,7 +175,7 @@ def _clean_env() -> dict[str, str]:
     return {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE_", "COVERAGE_"))
+        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
     }
 
 
@@ -202,7 +204,7 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
     seen: set[str] = set()
     for raw in completed.stdout.splitlines():
         line = raw.strip()
-        if "::" not in line or not line.startswith("tests/"):
+        if "::" not in line or line.startswith("="):
             continue
         if line in seen:
             continue
@@ -548,6 +550,7 @@ def _suite_evaluation(
     *,
     matrix: MatrixVerdict,
     unit: JUnitReport,
+    free: JUnitReport,
     expected: ExpectedInventory,
 ) -> SuiteEvaluation:
     if policy.activation is not Activation.ACTIVE:
@@ -570,17 +573,40 @@ def _suite_evaluation(
         skipped = tuple(
             test_id for test_id, outcome in unit.by_id.items() if outcome.outcome == SKIPPED
         )
-        complete = not missing and not extra and unit.failed == 0 and not skipped
+        free_expected = set(expected.free)
+        free_observed = set(free.by_id)
+        free_missing = tuple(sorted(free_expected - free_observed))
+        free_extra = tuple(sorted(free_observed - free_expected))
+        allowed_free_skips = {
+            test_id for test_id in expected.free if test_id.startswith(LLM_SCENARIO_PREFIX)
+        }
+        free_disallowed = tuple(
+            test_id
+            for test_id, outcome in free.by_id.items()
+            if outcome.outcome == SKIPPED and test_id not in allowed_free_skips
+        )
+        complete = (
+            not missing
+            and not extra
+            and unit.failed == 0
+            and not skipped
+            and not free_missing
+            and not free_extra
+            and free.failed == 0
+            and not free_disallowed
+        )
         return SuiteEvaluation(
             suite_id=policy.suite_id,
-            expected=len(expected_ids),
-            observed=unit.total,
-            missing=missing,
-            extra=extra,
-            failed=unit.failed,
-            skipped=skipped,
+            expected=len(expected_ids) + len(free_expected),
+            observed=unit.total + free.total,
+            missing=(*missing, *free_missing),
+            extra=(*extra, *free_extra),
+            failed=unit.failed + free.failed,
+            skipped=(*skipped, *free_disallowed),
             complete=complete,
-            reason=None if complete else "unit execution differs from the collected inventory",
+            reason=None
+            if complete
+            else "unit or free-suite execution differs from the collected inventory",
         )
     if policy.suite_id == "llm.replay.decision_protocol":
         return SuiteEvaluation(
@@ -883,7 +909,8 @@ def _artifact_rows(
                 manifest = _read_json(artifact_path(run_dir, manifest_relative))
             except EvidenceError:
                 manifest = {}
-            for entry in manifest.get("entries", []):
+            entries = manifest.get("entries")
+            for entry in entries if isinstance(entries, list) else []:
                 if not isinstance(entry, dict):
                     continue
                 name = entry.get("junit")
@@ -1060,7 +1087,13 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
 
     suite_rows: list[dict[str, Any]] = []
     for policy in SUITE_POLICIES:
-        evaluation = _suite_evaluation(policy, matrix=matrix, unit=unit_report, expected=expected)
+        evaluation = _suite_evaluation(
+            policy,
+            matrix=matrix,
+            unit=unit_report,
+            free=free_report,
+            expected=expected,
+        )
         milestones = _milestones(
             policy,
             capabilities=capabilities,
@@ -1111,11 +1144,16 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         )
     )
 
-    cost_rows = [row for row in benchmark.get("models", []) if row.get("complete_and_valid")]
-    accepted_cost = round(
-        sum(float(row.get("actual_cost_usd", 0.0)) for row in cost_rows),
-        6,
-    )
+    accepted_cost = 0.0
+    for row in benchmark.get("models", []):
+        if not isinstance(row, dict) or row.get("complete_and_valid") is not True:
+            continue
+        cost = row.get("actual_cost_usd")
+        if isinstance(cost, bool) or not isinstance(cost, int | float):
+            continue
+        if math.isfinite(float(cost)) and cost >= 0:
+            accepted_cost += float(cost)
+    accepted_cost = round(accepted_cost, 6)
 
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

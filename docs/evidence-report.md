@@ -46,8 +46,9 @@ Wynik:
   `run.convenience_copy=true`, nigdy nie są dowodem, jeżeli nie wskazują
   bieżącego runu.
 
-`begin` usuwa poprzednie kopie wygody, więc nieudany run nie może pozostawić
-starego raportu udającego bieżący wynik.
+`make quality` zaczyna od `evidence-reset`, a `begin` ponownie usuwa kopie
+wygody. Nieudany przebieg — także taki, który zatrzyma się na statycznych
+bramkach przed `begin` — nie pozostawia starego raportu udającego bieżący wynik.
 
 Samodzielne komendy diagnostyczne:
 
@@ -147,7 +148,10 @@ Kompletność wynika z kanonicznych oczekiwań, nie z plików obecnych w katalog
 - modele: `BENCHMARK_MODELS` z `tests/llm/models.py`;
 - scenariusze: `meta.id` z `tests/llm/scenarios/*.yaml`;
 - testy unit i free: niezależna kolekcja `pytest --collect-only` (wszystkie
-  warianty parametryzacji), nie liczniki z dostarczonego artefaktu;
+  warianty parametryzacji), uruchamiana bez dziedziczenia `PYTEST_ADDOPTS` i bez
+  flag selekcji; nie liczniki z dostarczonego artefaktu;
+- baseline `deterministic.unit` wymaga również kompletnego i przechodzącego
+  free-suite, nie tylko unit;
 - oczekiwana macierz: `modele × scenariusze`;
 - pojedynczy brakujący wariant parametryzacji oznacza niekompletność;
 - w free-suite dozwolone są wyłącznie 46 skipów testów LLM; każdy inny skip
@@ -168,10 +172,11 @@ wyniku oraz brakującą macierz.
 
 ## Tożsamość źródła
 
-`run.identity.worktree_matches_commit` jest liczone przez porównanie bajtów
-worktree z drzewem `HEAD` (`git ls-tree` + `git hash-object`), a nie przez
-`git status`. Dzięki temu `assume-unchanged`, `skip-worktree` i brak tracked
-pliku nie mogą ukryć zmiany źródła. Wydanie wymaga `worktree_matches_commit=true`
+`run.identity.worktree_matches_commit` jest liczone przez ponowne wyliczenie
+identyfikatorów blobów z **surowych bajtów** worktree i porównanie z drzewem
+`HEAD`, a nie przez `git status`. Dzięki temu `assume-unchanged`,
+`skip-worktree`, filtry clean/smudge, nazwy plików z newline i brak tracked pliku
+nie mogą ukryć zmiany źródła. Wydanie wymaga `worktree_matches_commit=true`
 zarówno dla runu, jak i dla bieżącego checkoutu.
 
 ## Suite activation policy

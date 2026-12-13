@@ -64,15 +64,27 @@ def normalize_test_id(classname: str, name: str) -> str:
     return f"{module_path}::{name}"
 
 
+def _count(value: str, path: Path, attribute: str) -> int:
+    if not value.isascii() or not value.isdigit():
+        raise JUnitError(f"{path}: testsuite {attribute} is not an ASCII integer")
+    return int(value)
+
+
 def _validate_counts(suite: ElementTree.Element, path: Path) -> None:
-    """Reject a report whose declared counts disagree with its testcase elements."""
+    """Reject a report whose declared counts disagree with its elements."""
     cases = suite.findall("testcase")
-    if not cases and suite.findall("testsuite"):
+    children = suite.findall("testsuite")
+    if not cases and children:
+        for attribute in ("tests", "failures", "errors", "skipped"):
+            declared = suite.get(attribute)
+            if declared is None:
+                continue
+            total = sum(_count(child.get(attribute) or "0", path, attribute) for child in children)
+            if _count(declared, path, attribute) != total:
+                raise JUnitError(f"{path}: nested testsuite {attribute} disagrees with children")
         return
     declared_tests = suite.get("tests")
-    if declared_tests is not None and (
-        not declared_tests.isdigit() or int(declared_tests) != len(cases)
-    ):
+    if declared_tests is not None and _count(declared_tests, path, "tests") != len(cases):
         raise JUnitError(f"{path}: testsuite tests count disagrees with testcases")
     actual = {
         "failures": sum(1 for case in cases if case.find("failure") is not None),
@@ -83,7 +95,7 @@ def _validate_counts(suite: ElementTree.Element, path: Path) -> None:
         declared = suite.get(attribute)
         if declared is None:
             continue
-        if not declared.isdigit() or int(declared) != count:
+        if _count(declared, path, attribute) != count:
             raise JUnitError(f"{path}: testsuite {attribute} count disagrees with testcases")
 
 

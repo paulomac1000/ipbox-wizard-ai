@@ -13,6 +13,7 @@ import os
 import platform
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -181,7 +182,7 @@ def run_producer(
     child_env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE_", "COVERAGE_"))
+        if not key.startswith(("COV_CORE_", "COVERAGE_", "PYTEST_"))
     }
     completed = subprocess.run(
         argv,
@@ -209,12 +210,24 @@ def run_producer(
         digest, size = _sha256_file(path)
         artifact_rows.append({"path": relative, "present": True, "sha256": digest, "bytes": size})
 
+    missing_required = [
+        row["path"]
+        for row in artifact_rows
+        if row.get("present") is not True and row.get("path") in set(required_artifacts(name))
+    ]
+    effective_code = completed.returncode
+    if missing_required and effective_code == 0:
+        print(
+            f"evidence: {name} did not produce required artifact(s): {missing_required}",
+            file=sys.stderr,
+        )
+        effective_code = 1
     receipt = {
         "schema_version": PRODUCER_RECEIPT_VERSION,
         "run_id": context.run_id,
         "name": name,
         "argv": list(argv),
-        "exit_code": completed.returncode,
+        "exit_code": effective_code,
         "started_at": started_at,
         "finished_at": finished_at,
         "identity_before": identity_before.to_dict(),
@@ -231,7 +244,7 @@ def run_producer(
     receipts = resolved_run / RECEIPTS_DIRECTORY
     receipts.mkdir(parents=True, exist_ok=True)
     _write_json(receipts / f"{name}.json", receipt)
-    return completed.returncode
+    return effective_code
 
 
 def python_identity() -> dict[str, str]:
@@ -239,6 +252,24 @@ def python_identity() -> dict[str, str]:
         "implementation": platform.python_implementation(),
         "version": platform.python_version(),
     }
+
+
+def python_executable_problem(argv: tuple[str, ...] | list[str]) -> str | None:
+    """Require a python producer to run under the same interpreter as the wrapper."""
+    if not argv:
+        return "empty argv"
+    first = argv[0]
+    if first not in {"python", "python3"} and not first.startswith("python3."):
+        return None
+    resolved = shutil.which(first)
+    if resolved is None:
+        return f"producer executable {first!r} is not on PATH"
+    if os.path.realpath(resolved) != os.path.realpath(sys.executable):
+        return (
+            f"producer interpreter {resolved} differs from the recording interpreter "
+            f"{sys.executable}"
+        )
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,6 +379,9 @@ def verify_receipt_artifacts(
         problems.append(f"{receipt.name}: producer did not start from the run source revision")
     if receipt.python != run_python:
         problems.append(f"{receipt.name}: producer used a different Python interpreter")
+    interpreter_problem = python_executable_problem(receipt.argv)
+    if interpreter_problem:
+        problems.append(f"{receipt.name}: {interpreter_problem}")
     try:
         started = parse_timestamp(receipt.started_at)
         finished = parse_timestamp(receipt.finished_at)

@@ -9,6 +9,7 @@ behind a clean commit SHA.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -129,11 +130,24 @@ def _filesystem_relative_paths(root: Path) -> list[str]:
     return paths
 
 
-def _git_worktree_matches_commit(root: Path) -> bool:
-    """Prove the worktree bytes equal HEAD's tree, ignoring assume/skip-worktree.
+def _object_format(root: Path) -> str:
+    value = (_run_git(root, "rev-parse", "--show-object-format") or "sha1").strip()
+    return value if value in {"sha1", "sha256"} else "sha1"
 
-    ``git status`` can be configured or index-flagged to hide modifications, so the
-    only trustworthy check is to compare worktree blob hashes with ``ls-tree HEAD``.
+
+def _blob_oid(data: bytes, object_format: str) -> str:
+    digest = hashlib.sha1(usedforsecurity=False) if object_format == "sha1" else hashlib.sha256()
+    digest.update(b"blob " + str(len(data)).encode("ascii") + b"\0")
+    digest.update(data)
+    return digest.hexdigest()
+
+
+def _git_worktree_matches_commit(root: Path) -> bool:
+    """Prove worktree bytes equal HEAD's tree without trusting status or filters.
+
+    Blob object ids are recomputed from raw bytes, so ``assume-unchanged``,
+    ``skip-worktree``, clean/smudge filters and filenames with newlines cannot make
+    a modified source look clean.
     """
     tree = _run_git(root, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
     if tree is None:
@@ -154,31 +168,21 @@ def _git_worktree_matches_commit(root: Path) -> bool:
         expected[path] = oid
     if not expected:
         return False
-    for path in expected:
+    object_format = _object_format(root)
+    for path, expected_oid in expected.items():
         candidate = root / path
-        if not candidate.exists() and not candidate.is_symlink():
+        if candidate.is_symlink():
+            data = os.readlink(candidate).encode("utf-8")
+        elif candidate.is_file():
+            try:
+                data = candidate.read_bytes()
+            except OSError:
+                return False
+        else:
             return False
-    try:
-        completed = subprocess.run(
-            ["git", "hash-object", "--stdin-paths"],
-            cwd=root,
-            input="\n".join(expected) + "\n",
-            text=True,
-            check=False,
-            capture_output=True,
-            timeout=300,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    if completed.returncode != 0:
-        return False
-    observed = completed.stdout.splitlines()
-    if len(observed) != len(expected):
-        return False
-    return all(
-        observed_oid == expected_oid
-        for observed_oid, expected_oid in zip(observed, expected.values(), strict=True)
-    )
+        if _blob_oid(data, object_format) != expected_oid:
+            return False
+    return True
 
 
 def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:

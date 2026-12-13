@@ -252,6 +252,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         unit_tests=(
             "tests/unit/test_vcr_and_client.py::test_playback_rejects_manifest_identity_tampering",
             "tests/unit/test_vcr_and_client.py::test_playback_detects_stale_request",
+            "tests/unit/test_vcr_and_client.py::test_playback_rejects_tampered_parsed_response",
         ),
         evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
         limitations=(

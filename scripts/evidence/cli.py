@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import sys
@@ -62,6 +63,9 @@ def _build_parser() -> argparse.ArgumentParser:
     inventory = subparsers.add_parser("inventory", help="print the canonical capability registry")
     inventory.add_argument("--json", action="store_true")
 
+    reset = subparsers.add_parser("reset", help="remove non-authoritative convenience copies")
+    reset.add_argument("--root", type=Path, default=ROOT)
+
     return parser
 
 
@@ -71,9 +75,9 @@ def _split_argv(values: list[str]) -> list[str]:
     return values
 
 
-def _relative(path: Path) -> str:
+def _relative(path: Path, root: Path) -> str:
     try:
-        return path.resolve().relative_to(ROOT).as_posix()
+        return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return str(path.resolve())
 
@@ -92,6 +96,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_reset(args: argparse.Namespace) -> int:
+    clear_convenience_reports()
+    return 0
+
+
 def _cmd_finish(args: argparse.Namespace) -> int:
     identity = finish_run(args.run_dir, args.root)
     print(f"captured post-run source digest {identity.source_digest}")
@@ -108,20 +117,23 @@ def _write_text(path: Path, text: str) -> None:
 def _cmd_generate(args: argparse.Namespace) -> int:
     run_dir = args.run_dir.resolve()
     report = build_report(run_dir, args.root)
+    output = args.output if args.output.is_absolute() else args.root / args.output
+    summary_path = args.summary if args.summary.is_absolute() else args.root / args.summary
     authoritative = run_dir / "evidence-report.json"
     authoritative_summary = run_dir / "evidence-report.md"
-    report["run"]["authoritative_report_path"] = _relative(authoritative)
-    report["run"]["convenience_report_path"] = _relative(args.output)
-    report["run"]["convenience_copy"] = True
+    report["run"]["authoritative_report_path"] = _relative(authoritative, args.root)
+    report["run"]["convenience_report_path"] = _relative(output, args.root)
+    report["run"]["convenience_copy"] = False
     validate_report(report)
 
-    payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    authoritative_payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    convenience = copy.deepcopy(report)
+    convenience["run"]["convenience_copy"] = True
+    convenience_payload = json.dumps(convenience, ensure_ascii=False, indent=2) + "\n"
     summary = render_summary(report)
-    _write_text(authoritative, payload)
+    _write_text(authoritative, authoritative_payload)
     _write_text(authoritative_summary, summary)
-    output = args.output if args.output.is_absolute() else args.root / args.output
-    _write_text(output, payload)
-    summary_path = args.summary if args.summary.is_absolute() else args.root / args.summary
+    _write_text(output, convenience_payload)
     _write_text(summary_path, summary)
 
     print(summary)
@@ -210,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         "finish": _cmd_finish,
         "generate": _cmd_generate,
         "inventory": _cmd_inventory,
+        "reset": _cmd_reset,
     }
     try:
         return handlers[args.command](args)
