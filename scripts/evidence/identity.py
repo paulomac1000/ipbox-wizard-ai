@@ -135,6 +135,12 @@ def _filesystem_relative_paths(root: Path) -> list[str]:
             continue
         if path.name.endswith(FILESYSTEM_EXCLUDED_SUFFIXES):
             continue
+        if (
+            path.name == ".coverage"
+            or path.name.startswith(".coverage.")
+            or path.name == "coverage.xml"
+        ):
+            continue
         paths.append(relative.as_posix())
     return paths
 
