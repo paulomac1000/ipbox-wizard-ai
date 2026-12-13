@@ -2081,3 +2081,16 @@ def test_playback_receives_the_selected_run_directory(tmp_path: Path) -> None:
     )
     assert code == 0
     assert (run_dir / "env.txt").read_text(encoding="utf-8") == RUN_ID
+
+
+def test_raw_bytes_are_compared_even_with_git_normalization(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write(root / ".gitattributes", "* text eol=lf\n")
+    _write(root / "a.txt", "original\n")
+    _git(root, "init", "-q")
+    _git(root, "config", "core.autocrlf", "true")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "init")
+    (root / "a.txt").write_bytes(b"original\r\n")
+    assert capture_identity(root).worktree_matches_commit is False
