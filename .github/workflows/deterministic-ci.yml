@@ -135,7 +135,10 @@ jobs:
             --junitxml=reports/unit-py${{ matrix.python-version }}.xml
 
       - name: Full free suite (skip paid LLM)
-        run: pytest -q
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          pytest -q --junitxml=reports/free-suite-py${{ matrix.python-version }}.xml
 
       - name: Shell syntax check
         run: |
@@ -154,11 +157,25 @@ jobs:
         if: matrix.python-version == '3.13'
         env:
           VCR_MODE: playback
+          EVIDENCE_RUN_DIR: reports/evidence/ci-${{ github.run_id }}-${{ github.run_attempt }}
+          EVIDENCE_RUN_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           unset OPENROUTER_API_KEY
           python scripts/benchmark_report.py --output reports/benchmark-summary.json
           ./scripts/verify_all_models.sh
+
+      - name: Evidence lifecycle and release admission
+        if: matrix.python-version == '3.13'
+        env:
+          VCR_MODE: playback
+        run: |
+          set -euo pipefail
+          unset OPENROUTER_API_KEY
+          rm -f .coverage .coverage.*
+          make full
+          evidence_python="$(command -v python)"
+          env -i             PATH="$(dirname "$evidence_python"):/usr/bin:/bin"             HOME="$HOME" LANG=C.UTF-8 PYTHONNOUSERSITE=1             "$evidence_python" scripts/check_evidence_release.py
 
       - name: Upload reports
         if: always()

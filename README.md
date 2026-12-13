@@ -267,6 +267,21 @@ Daje to **368 nagranych kaset VCR** oraz osiem manifestów. Kasety pozwalają ur
 
 Macierz nie służy do rankingu modeli. Jej zadaniem jest sprawdzenie, czy instrukcja i kontrakt są wystarczająco jednoznaczne, aby różne rodziny modeli dochodziły do zgodnego, walidowalnego wyniku.
 
+### Raport pokrycia możliwości i dowodów
+
+`make full` zapisuje `reports/evidence-report.json` oraz `reports/evidence-report.md`. Raport wiąże każde zadeklarowane pokrycie z konkretnym testem lub scenariuszem, rzeczywistym wykonaniem, tożsamością rewizji i typem dowodu.
+
+Raport rozdziela cztery pytania, których nie wolno mieszać:
+
+- **co** jest zadeklarowane jako pokryte (capability registry);
+- **czy** producer naprawdę wykonał testy (JUnit i exit code);
+- **jak wiarygodny** jest artefakt i czy wiąże się z tą rewizją;
+- **czy** dana suite jest aktywną bramką i który milestone osiągnięto.
+
+Czego raport nie potwierdza: historyczny playback nie jest aktualną jakością modelu na żywo, test jednostkowy nie jest agentowym E2E, mock nie jest wywołaniem modelu, wewnętrzny oracle Pythona nie jest niezależnym oraklem podatkowym, a suma kosztów zaakceptowanych kaset nie jest pełnym kosztem wszystkich prób. Brakujące integracje (#11–#18) są jawnie oznaczone jako niewdrożone, z właścicielem.
+
+Kontrakt, wymiary i zasady aktywacji opisuje [`docs/evidence-report.md`](docs/evidence-report.md).
+
 ## Granice odpowiedzialności
 
 Projekt:
@@ -285,6 +300,7 @@ Projekt:
 | [`AGENTS.md`](AGENTS.md) | Punkt wejścia dla agentów i zasady pracy w repozytorium. |
 | [`ipbox_algorytm.md`](ipbox_algorytm.md) | Kanoniczny opis algorytmu i bramek decyzyjnych. |
 | [`docs/testing.md`](docs/testing.md) | Testy deterministyczne, VCR, nagrywanie i playback. |
+| [`docs/evidence-report.md`](docs/evidence-report.md) | Capability registry, wymiary dowodów, activation policy i granice zaufania raportu. |
 | [`docs/model-diversity-benchmark.md`](docs/model-diversity-benchmark.md) | Cel i kryteria ośmiorodzinnej macierzy modeli. |
 | [`CHANGELOG.md`](CHANGELOG.md) | Najważniejsze zmiany projektu. |
 

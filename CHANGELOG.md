@@ -2,6 +2,83 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.4 — 12 grudnia 2026
+
+### Raport pokrycia możliwości i dowodów ewaluacji
+
+- Dodano kanoniczny capability registry (`scripts/evidence/registry.py`) wiążący identyfikatory funkcjonalności z konkretnymi testami, scenariuszami, typem dowodu, ograniczeniami i właścicielem przyszłej integracji.
+- Dodano raport `reports/evidence-report.json` (`capability-evidence/1`) oraz podsumowanie `reports/evidence-report.md`, generowane przez `make full`.
+- Rozdzielono wymiary: applicability, coverage, execution, evidence kind, provenance, activation i compatibility. Stany niepotwierdzone wymagają jawnego uzasadnienia.
+- Raport wiąże dowody z run id, commit SHA, tree SHA, stanem dirty i digestem źródeł obejmującym także istotne pliki nieśledzone; zmiana źródeł w trakcie unieważnia dowód.
+- Kompletność jest wyliczana z kanonicznych oczekiwań (`BENCHMARK_MODELS` × scenariusze), a nie z obecnych plików. Duplikaty, skipy, błędy kolekcji, puste raporty i niezerowe exit code są odrzucane.
+- `verify_all_models.sh` zapisuje osobny JUnit per model oraz manifest playbacku; Deterministic CI publikuje te artefakty bez nowych uprawnień i bez sekretów.
+- Dodano politykę aktywacji suite z osobnymi milestone'ami `INFRASTRUCTURE_READY`, `CAPABILITY_EVALUATED`, `REGRESSION_BASELINE_ACCEPTED` i `RELIABILITY_EVALUATED`.
+- Przyszłe integracje (#11–#18) są jawnie oznaczone jako niewdrożone z właścicielem; raport nie tworzy pozornych producentów.
+- Historyczny replay pozostaje odróżniony od live evaluation, mock od wywołania modelu, a test jednostkowy od agentowego E2E.
+- Każdy JUnit playbacku jest związany z manifestem przez SHA-256 i rozmiar; drzewo kaset ma własny `cassette_set_digest`, więc podmiana kasety, JUnit albo ponowne użycie jednego wyniku dla dwóch modeli unieważnia dowód.
+- Zadeklarowane wyjścia producenta są usuwane przed uruchomieniem, więc exit code 0 bez zapisania świeżego artefaktu nie może zaliczyć starego pliku.
+- Wydanie wymaga pozytywnie potwierdzonego czystego drzewa Git (`dirty=false`) i domyślnego drzewa kaset w checkoutcie; uruchomienie bez Git nigdy nie jest dopuszczone do wydania.
+- Agregacja jest uporządkowana po obu producentach (`evidence: test verify`), więc `make -j full` nie może uruchomić raportu przed ich zakończeniem.
+- Wprowadzono kanoniczne kontrakty producentów: receipt wymaganej bramki musi pochodzić z właściwej komendy, z właściwym zakresem i wymaganymi artefaktami; `true`, zły zakres lub flaga selekcji pytest są odrzucane.
+- Tożsamość źródła porównuje bajty worktree z drzewem `HEAD`, więc `assume-unchanged`, `skip-worktree` i brak tracked pliku nie ukrywają zmiany; wydanie wymaga dodatniego potwierdzenia zgodności.
+- Oczekiwana liczba wykonanych testów pochodzi z niezależnej kolekcji pytest, a nie z dostarczonego raportu; brak pojedynczego wariantu parametryzacji lub niedozwolony skip blokuje kompletność.
+- Wszystkie odczyty artefaktów przechodzą przez jedną kontrolę ścieżek; symlinki i twarde aliasy są odrzucane, a manifest playbacku musi być zadeklarowany przez receipt.
+- Rozdzielono dowody deklarowane od zaobserwowanych oraz lokalną integralność kaset od trwałego provenance/attempt ledger; te ostatnie pozostają jawnie niewdrożone (#12/#13).
+- Milestone'y uczestniczą w decyzji o wydaniu, a aktywna suite bez adaptera ewaluacji jest niekompletna.
+- Raport autorytatywny jest zapisywany w katalogu runu; kopia wygody jest kasowana na starcie i nigdy nie jest dowodem nieudanego przebiegu.
+- Walidacja podsumowania benchmarku wykrywa duplikaty modeli, błędne liczniki, osierocone wpisy, niepoprawny koszt i duplikaty kluczy JSON.
+- `make quality` zaczyna od `evidence-reset`, więc awaria statycznych bramek nie pozostawia starej kopii raportu.
+- Tożsamość źródła porównuje surowe bajty worktree z blobami `HEAD`, bez filtrów Git i z obsługą nazw plików zawierających newline.
+- Niezależna kolekcja testów nie dziedziczy `PYTEST_ADDOPTS`; baseline unit wymaga także kompletnego free-suite.
+- Kontrakty producentów wymagają `--output` dla raportu benchmarku, zakazują `--cassette-root` i dołączonych flag selekcji pytest oraz wymagają tego samego interpretera Pythona.
+- Walidacja JUnit wykrywa niezgodne liczniki zagnieżdżonych suite i nie-ASCII liczby; brak wymaganego artefaktu producenta kończy się kodem błędu.
+- Raport autorytatywny ma `convenience_copy=false`, a kopia wygody `true`; ścieżki są liczone względem wybranego rootu.
+- Kontrakt unit wymaga progu coverage, a producenci odrzucają `--no-cov`, `--run-llm`, `--vcr-mode` i nieznane opcje; `--junitxml`/`--output` muszą wskazywać zadeklarowany artefakt.
+- Producent Python działa wyłącznie pod interpreterem wrappera; `PATH` jest przygotowany tak, by `python` w skryptach wskazywał ten sam interpreter.
+- Metadane runu, receipts i artefakty są odczytywane przez jedną kontrolę ścieżek; symlinki, twarde linki i aliasy między producentami są odrzucane.
+- Tożsamość źródła porównuje także typ obiektu Git i bit wykonywalny, więc zmiana trybu pliku nie jest „czysta”.
+- Wydanie wymaga milestone'ów zadeklarowanych przez politykę suite, a nie listy zaszytej w agregatorze.
+- Zakończony run jest terminalny: nie można go ponownie otworzyć, dopisać receiptu ani wydłużyć okna.
+- Niepoprawne wiersze benchmarku nie są sumowane do kosztu; raport oznacza koszt jako niedostępny.
+- Deterministic CI na Pythonie 3.13 uruchamia pełny cykl evidence i wymaga `release_admissible=true` dla dokładnego HEAD.
+- Kontrakt unit wymaga dokładnie jednego efektywnego progu `--cov-fail-under=90`; duplikaty i alternatywne progi są odrzucane.
+- Absolutna ścieżka interpretera (`…/python3.x`) jest normalizowana spójnie z `python`, a realpath nadal musi wskazywać interpreter wrappera.
+- Ścieżki wyjściowe producenta są liczone od wybranego rootu, a `EVIDENCE_RUN_DIR`/`EVIDENCE_RUN_ID` są przekazywane do skryptów playbacku.
+- Run ma leasing aktywnych producentów; `finish` czeka na ich brak i odmawia finalizacji z otwartym lease.
+- `reset --root` działa na wybranym checkoutcie, a `--output` nie może nadpisać raportu autorytatywnego.
+- Kolekcja testów ignoruje ostrzeżenia pytest i wymaga istniejącego pliku modułu; przepełnienie kosztu oznacza koszt niedostępny i blokuje wydanie.
+- Kontrakt unit wymaga dokładnie jednego celu coverage (`--cov=python_helper`); dodatkowe cele coverage są odrzucane.
+- Nakładki `bash`/`sh` nie mogą udawać producenta Python; skrypt playbacku jest wykonywany bezpośrednio, a walidacja i wykonanie używają tej samej reprezentacji komendy.
+- Wydanie wymaga potwierdzenia zgodności worktree z commitem na granicy każdego producenta.
+- Cykl życia runu jest serializowany blokadą POSIX, lease jest tworzony atomowo, a duplikat producenta jest odrzucany.
+- Ten sam artefakt nie może należeć do dwóch producentów; metadane runu muszą mieć jeden link.
+- Checker wydania ponownie agreguje wskazany run i weryfikuje artefakty, czystość drzewa oraz HEAD zamiast ufać samym polom JSON.
+- Opcja `--cov` bez wartości, pusta albo dodatkowy cel coverage jest odrzucana; wymagany jest dokładnie jeden `--cov=python_helper`.
+- Skrypt playbacku musi być dokładnie kanonicznym plikiem w wybranym rootcie; ścieżka spoza rootu jest odrzucana także przy walidacji receiptu.
+- Receipt jest odczytywany przez tę samą kontrolę metadanych co run (symlink i twardy link odrzucone), a ponowne użycie istniejącego receiptu jest zabronione.
+- Finalizacja publikuje marker wewnątrz blokady cyklu życia; kolizja ścieżek między receipts a manifestem playbacku jest odrzucana.
+- Koszt przekraczający zakres `float` jest oznaczany jako niedostępny zamiast powodować wyjątek; checker odrzuca niepoprawne kształty JSON.
+- Skrypt playbacku musi być dokładnie kanonicznym `scripts/verify_all_models.sh`; zagnieżdżone katalogi i symlinki są odrzucane.
+- Wszystkie wejścia dowodowe korzystają z jednej rejestracji ścieżek i inodów, co wykrywa aliasy leksykalne i kolizje z metadanymi runu.
+- Porzucony lease producenta blokuje finalizację (fail-closed) zamiast być automatycznie zwalniany po martwym PID.
+- Inventory modeli jest ładowany z wybranego rootu, więc `--root` wskazujący inny checkout nie jest oceniany względem modeli bieżącego checkoutu.
+- Skrypt playbacku odrzuca także symlink katalogu nadrzędnego, a producent nie może zadeklarować jako artefaktu stanu runu (`run.json`, receipts, leases, lock).
+- Środowisko producenta usuwa `BASH_ENV`, `PYTHONPATH`, `LD_PRELOAD` i pokrewne zmienne; dowód z innego checkoutu nie jest dopuszczany do wydania.
+- Opcja `--output` musi wystąpić dokładnie raz z dołączoną, niepustą wartością; zduplikowane lub puste wystąpienia są odrzucane.
+- Ochrona stanu runu działa na znormalizowanej ścieżce, więc `./run.json` również jest odrzucany przed usunięciem.
+- Środowisko usuwa eksportowane funkcje `BASH_FUNC_*` i `GIT_*`; playback używa jawnego `$PYTHON` wskazującego interpreter wrappera.
+- Kolekcja testów i tożsamość Git korzystają z tej samej polityki oczyszczonego środowiska co producenci.
+- Cross-checkout authority jest bezwarunkowe poza testami: dowód z innego checkoutu nigdy nie jest release-admissible.
+- Playback używa zaufanego absolutnego bash, a tożsamość Git zaufanego absolutnego git; raport zapisuje `executed_argv` i weryfikuje je.
+- PATH producenta ogranicza się do katalogu interpretera i `/usr/bin:/bin`; `PYTHONNOUSERSITE=1` blokuje user-site.
+- Run zapisuje `run.root`, a produkcja, finalizacja i agregacja wymagają tego samego rozwiązanego rootu; dowód z innego checkoutu tego samego commita jest odrzucany.
+- `executed_argv` musi dokładnie odpowiadać rekonstruowalnemu kanonicznemu poleceniu (interpreter, moduł, argumenty, zaufany bash).
+- Kanoniczny CLI evidence i checker startują zewnętrznym `env -i` z minimalnym PATH/HOME/LANG i `PYTHONNOUSERSITE=1`; interpreter wybiera jawny `EVIDENCE_PYTHON` lub runner CI.
+- Usunięto możliwy do podrobienia znacznik `EVIDENCE_SANITIZED`; sanityzacja jest egzekwowana przez zewnętrzny launcher, a test behawioralny potwierdza blokadę `sitecustomize` z wrogiego `PYTHONPATH`.
+- Zaufany OS, interpreter i zależności pozostają jawnym warunkiem wdrożeniowym, nie dowodem w repozytorium.
+- Wszystkie autorytatywne operacje Git używają `--no-replace-objects`; `git replace` nie może podstawić innego drzewa pod recenzowany SHA.
+- Zachowano obowiązującą macierz 8 × 46, bramkę offline i dotychczasowe statusy `COVERED_DIRECTLY`/`COVERED_PARTIALLY`/`NOT_COVERED`.
+
 ## 0.3 — 4 sierpnia 2026
 
 ### Instrukcje agentów, dokumentacja i bezpieczeństwo CI
