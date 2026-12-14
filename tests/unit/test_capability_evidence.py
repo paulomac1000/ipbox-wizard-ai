@@ -399,8 +399,11 @@ def test_registry_binds_capabilities_to_real_test_functions() -> None:
     for capability in CAPABILITIES:
         for test_id in capability.unit_tests:
             module, name = test_id.split("::")
+            # Parametrized node ids keep the parametrization suffix in the JUnit;
+            # the bound function is the base name.
+            base_name = name.split("[", 1)[0]
             source = (ROOT / module).read_text(encoding="utf-8")
-            assert f"def {name}(" in source, test_id
+            assert f"def {base_name}(" in source, test_id
 
 
 def test_registry_never_lets_an_unimplemented_capability_declare_evidence() -> None:
@@ -755,16 +758,23 @@ def test_replay_is_never_promoted_to_live_and_unit_is_never_end_to_end(
     assert extraction["future_owner_issue"] == 16
 
 
-def test_independent_oracle_is_explicitly_unproven(
+def test_independent_oracle_and_mutation_testing_are_implemented(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     report = build_report(run_dir, root)
     oracle = _capability(report, "tax.reference.independent_oracle")
-    assert oracle["coverage"] == Coverage.NONE.value
-    assert oracle["provenance"] == Provenance.UNKNOWN.value
-    assert oracle["future_owner_issue"] == 15
-    assert any("not implemented" in gate for gate in report["unresolved_gates"])
+    assert oracle["coverage"] == Coverage.DIRECT.value
+    assert oracle["execution"] == Execution.PASS.value
+    assert oracle["provenance"] == Provenance.VERIFIED.value
+    assert oracle["observed_evidence"]
+    mutation = _capability(report, "tax.reference.mutation_testing")
+    assert mutation["coverage"] == Coverage.DIRECT.value
+    assert mutation["execution"] == Execution.PASS.value
+    assert mutation["provenance"] == Provenance.VERIFIED.value
+    gate_text = " ".join(report["unresolved_gates"])
+    assert "independent_oracle" not in gate_text
+    assert "mutation_testing" not in gate_text
 
 
 def test_inactive_suite_is_never_reported_as_complete(
