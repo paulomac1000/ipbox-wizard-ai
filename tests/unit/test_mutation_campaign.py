@@ -409,13 +409,13 @@ def _stale_view_sandbox(tmp_path: Path, second_visibility: str) -> dict[str, Any
 def test_stale_view_retry_after_restore_succeeds(tmp_path: Path) -> None:
     """R2-F01 control: restore + re-verify precede the retry (success second)."""
     pristine_root = tmp_path / "pristine"
-    _toy_workspace(pristine_root)
+    _toy_workspace(pristine_root / "ws")
     state = _stale_view_sandbox(tmp_path, "OK")
     spec = state["spec"]
     workspace = state["workspace"]
     # The runner's restore returns the workspace to baseline before the retry;
     # re-running the baseline proves the pristine source is in effect.
-    _restore_target(pristine_root, workspace, spec)
+    _restore_target(pristine_root / "ws", workspace, spec)
     _sandbox_baseline(workspace)
     second = runner_module._mutant_record(
         spec,
