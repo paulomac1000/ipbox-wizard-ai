@@ -137,8 +137,9 @@ def test_mix_allocation_is_disjoint_and_conserves_amount() -> None:
     )
     result = allocate_costs_monthly([item], allocation_policy=policy, w_coefficient=80.0)
     trace = result["allocation_trace"][0]
-    assert money(trace["ip_amount"]) + money(trace["non_ip_amount"]) == money(333.33)
-    assert money(result["costs_ip"]) + money(result["costs_non"]) == money(333.33)
+    # Independent cent arithmetic; no production rounding helper in assertions.
+    assert round(trace["ip_amount"] + trace["non_ip_amount"], 2) == 333.33
+    assert round(result["costs_ip"] + result["costs_non"], 2) == 333.33
 
 
 def test_the_same_cost_item_instance_cannot_sit_in_two_places() -> None:
@@ -184,7 +185,10 @@ def test_nexus_ordinary_remainder_is_never_lost() -> None:
         2025, non_ip_income=0, ip_income=9000, nexus=0.5, tax_form="liniowy_19%"
     )
     assert result["qualified_ip_income"] + result["ordinary_ip_income"] == 9000.0
-    assert result["total_tax"] == tax_round(4500 * 0.05) + tax_round(4500 * 0.19)
+    # Literal independent derivation: 4500 * 5% = 225; 4500 * 19% = 855.
+    assert result["ip_tax"] == 225
+    assert result["non_ip_tax_final"] == 855
+    assert result["total_tax"] == 1080
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +246,35 @@ def test_unknown_year_is_rejected_not_mapped() -> None:
 def test_missing_coverage_is_unknown_and_never_complete() -> None:
     assert source_coverage_complete({}) is False
     assert source_coverage_complete({"coverage": None}) is False
+
+
+def test_known_zero_is_accepted_while_unknown_is_rejected() -> None:
+    """The two cases cannot be silently interchanged: a documented zero is a
+    valid number, a missing/typed-unknown value never becomes one."""
+    assert strict_number(0, "field") == 0.0
+    assert strict_number(0.0, "field") == 0.0
+    assert strict_number(Decimal("0.00"), "field") == 0.0
+    for unknown in (True, False, "0", "", None):
+        with pytest.raises(ValueError):
+            strict_number(unknown, "field")
+
+
+def test_closed_zero_period_is_complete_while_missing_period_is_not() -> None:
+    """A closed period with zero months is genuinely complete; a missing
+    declaration is UNKNOWN even when nothing is owed."""
+    zero_period = {
+        "coverage": {
+            "expected_months": 0,
+            "imported_months": 0,
+            "invoices_complete": True,
+            "kpir_complete": True,
+            "work_records_complete": True,
+            "period_closed": True,
+            "confirmed_by": "synthetic-invariants",
+        }
+    }
+    assert source_coverage_complete(zero_period) is True
+    assert source_coverage_complete({}) is False
 
 
 def test_boolean_flags_reject_truthy_strings() -> None:

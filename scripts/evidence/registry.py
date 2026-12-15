@@ -332,6 +332,8 @@ CAPABILITIES: tuple[Capability, ...] = (
             "test_report_matches_frozen_reference_case[REF10_INCOMPLETE_COVERAGE_IS_NOT_COMPLETE]",
             "tests/unit/test_independent_reference_corpus.py::"
             "test_corpus_module_never_imports_the_engine",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_stop_zeroes_financial_outputs_contract",
         ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(

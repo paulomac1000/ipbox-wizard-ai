@@ -2,18 +2,27 @@
 
 Protocol per mutant (see AGENTS.md and issue #15):
 
-1. freeze the baseline source identity (commit, tree, per-file SHA-256);
+1. freeze the baseline identity with the #19 source-identity mechanism
+   (``capture_identity``): git identity requires a clean, verified worktree;
+   a git-free source archive falls back to the filesystem digest;
 2. copy the tree into a disposable workspace (never mutate the shared tree);
 3. run the detecting test on the unmutated workspace (baseline must pass);
-4. apply exactly one catalog mutation;
-5. prove the exercise: mutated bytes present, baseline snippet absent, and the
-   workspace module path is the one actually imported;
-6. run the detecting test against the mutant and classify the result;
-7. verify the shared tree was never touched and remove the workspace.
+4. verify the workspace matches the baseline, then apply exactly ONE catalog
+   mutation and immediately restore afterwards — no cross-mutant contamination;
+5. prove the exercise twice: byte-level (mutated bytes present, baseline
+   absent) and IN-PROCESS — a visibility plugin loaded by the detecting
+   subprocess records what importlib actually served for the target module;
+   a stale view is retried once on a fresh workspace and otherwise reported
+   as INFRASTRUCTURE_ERROR, never as a kill;
+6. run the detecting test against the mutant; a substantive kill requires the
+   exact detecting test to fail during its call phase with an assertion or an
+   explicit pytest failure — never a runtime crash of the mutant;
+7. verify the shared tree was never touched, verify workspace removal, and
+   account for every catalog mutant (KILLED / SURVIVED / INVALID /
+   INFRASTRUCTURE_ERROR / NOT_RUN).
 
-Classification: KILLED / SURVIVED / INVALID / INFRASTRUCTURE_ERROR. Syntax and
-import errors of the mutant are INVALID, never KILLED; machinery failures are
-INFRASTRUCTURE_ERROR, never KILLED.
+Classification is fail-closed: syntax/import/config errors, runtime crashes,
+timeouts and machinery failures are never KILLED.
 """
 
 from __future__ import annotations
@@ -21,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +38,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+from scripts.evidence.identity import capture_identity
 
 from .catalog import MUTANT_CATALOG, MutantSpec, catalog_digest, validate_catalog
 
@@ -38,6 +50,18 @@ OUTCOME_KILLED = "KILLED"
 OUTCOME_SURVIVED = "SURVIVED"
 OUTCOME_INVALID = "INVALID"
 OUTCOME_INFRASTRUCTURE = "INFRASTRUCTURE_ERROR"
+OUTCOME_NOT_RUN = "NOT_RUN"
+
+FAILED_SUMMARY_PATTERN = re.compile(r"^FAILED (\S+)", re.MULTILINE)
+# Pytest indents traceback lines to the source level, so "E<spaces>assert".
+# "Failed:" covers pytest.raises(...) detections (DID NOT RAISE).
+ASSERT_LINE_PATTERN = re.compile(r"^\s*E\s+(assert\b|AssertionError|Failed:)", re.MULTILINE)
+EXCEPTION_LINE_PATTERN = re.compile(
+    r"^\s*E\s+(NameError|TypeError|KeyError|AttributeError|ValueError|"
+    r"ZeroDivisionError|IndexError|ImportError|ModuleNotFoundError|"
+    r"RuntimeError|RecursionError|OSError)\b",
+    re.MULTILINE,
+)
 
 
 class CampaignError(RuntimeError):
@@ -59,7 +83,7 @@ def _clean_env() -> dict[str, str]:
         if not key.startswith(("COV_CORE", "BASH_FUNC_"))
         and key not in {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"}
     }
-    env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
 
@@ -79,56 +103,87 @@ def _run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         ) from exc
 
 
-def _git(root: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["/usr/bin/git", *args] if Path("/usr/bin/git").exists() else ["git", *args],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise CampaignError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-    return proc.stdout.strip()
-
-
 def _baseline_identity(root: Path) -> dict[str, Any]:
-    commit = _git(root, "rev-parse", "HEAD")
-    tree = _git(root, "rev-parse", "HEAD^{tree}")
-    engine_files = {
-        spec.file: _sha256_file(root / spec.file)
-        for spec in MUTANT_CATALOG
-        if (root / spec.file).is_file()
-    }
-    missing = [spec.file for spec in MUTANT_CATALOG if spec.file not in engine_files]
-    if missing:
-        raise CampaignError(f"catalog target files missing from the baseline: {missing}")
+    """Bind the campaign to the #19 source identity (git or filesystem)."""
+    identity = capture_identity(root, verify_tree=True)
+    if identity.source == "git":
+        if identity.dirty or identity.worktree_matches_commit is not True:
+            raise CampaignError(
+                "campaign requires an exact, clean source tree: a dirty worktree or "
+                "uncommitted changes would be mislabeled with the HEAD identity"
+            )
+        return {
+            "source": "git",
+            "commit_sha": identity.commit_sha,
+            "tree_sha": identity.tree_sha,
+            "source_digest": identity.source_digest,
+            "source_file_count": identity.source_file_count,
+        }
     return {
-        "commit_sha": commit,
-        "tree_sha": tree,
-        "target_files": engine_files,
+        "source": "filesystem",
+        "commit_sha": None,
+        "tree_sha": None,
+        "source_digest": identity.source_digest,
+        "source_file_count": identity.source_file_count,
     }
 
 
 def _copy_workspace(root: Path, destination: Path) -> None:
+    # Fresh mtimes (shutil.copy, not copy2): stale-mtime imports are one
+    # classic way a mutated workspace silently imports baseline code.
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "cassettes")
-    shutil.copytree(root / "python_helper", destination / "python_helper", ignore=ignore)
-    shutil.copytree(root / "tests", destination / "tests", ignore=ignore)
-    shutil.copytree(root / "scripts", destination / "scripts", ignore=ignore)
-    shutil.copy2(root / "pyproject.toml", destination / "pyproject.toml")
+    shutil.copytree(
+        root / "python_helper",
+        destination / "python_helper",
+        ignore=ignore,
+        copy_function=shutil.copy,
+    )
+    shutil.copytree(
+        root / "tests",
+        destination / "tests",
+        ignore=ignore,
+        copy_function=shutil.copy,
+    )
+    shutil.copytree(
+        root / "scripts",
+        destination / "scripts",
+        ignore=ignore,
+        copy_function=shutil.copy,
+    )
+    shutil.copy(root / "pyproject.toml", destination / "pyproject.toml")
 
 
-def _pytest_command(node_id: str) -> list[str]:
-    return [sys.executable, "-m", "pytest", node_id, "-q", "-p", "no:cacheprovider", "--no-cov"]
+def _pytest_command(node_id: str, plugin_module: str | None = None) -> list[str]:
+    command = [sys.executable, "-m", "pytest", node_id, "-q", "-p", "no:cacheprovider", "--no-cov"]
+    if plugin_module:
+        command.extend(["-p", plugin_module])
+    return command
 
 
 def _run_detecting_test(
-    workspace: Path, node_id: str
+    workspace: Path, node_id: str, plugin_module: str | None = None
 ) -> tuple[subprocess.CompletedProcess[str], str]:
-    command = _pytest_command(node_id)
+    command = _pytest_command(node_id, plugin_module)
     proc = _run(command, workspace)
-    tail = "\n".join((proc.stdout or "").strip().splitlines()[-25:])
+    tail = "\n".join((proc.stdout or "").strip().splitlines()[-30:])
     return proc, tail
+
+
+class _MutationNotApplicableError(Exception):
+    """The baseline snippet is not uniquely present: the mutant cannot be applied."""
+
+
+def _workspace_target_digests(workspace: Path, baseline: dict[str, str]) -> dict[str, str]:
+    return {file: _sha256_file(workspace / file) for file in baseline}
+
+
+def _assert_workspace_matches_baseline(workspace: Path, baseline_targets: dict[str, str]) -> None:
+    observed = _workspace_target_digests(workspace, baseline_targets)
+    if observed != baseline_targets:
+        drifted = [file for file, sha in observed.items() if baseline_targets[file] != sha]
+        raise CampaignError(
+            f"workspace does not match the baseline before mutation; drifted files: {drifted}"
+        )
 
 
 def _apply_mutation(workspace: Path, spec: MutantSpec) -> dict[str, Any]:
@@ -141,6 +196,7 @@ def _apply_mutation(workspace: Path, spec: MutantSpec) -> dict[str, Any]:
         )
     mutated = content.replace(spec.find, spec.replace, 1)
     target.write_text(mutated, encoding="utf-8")
+    os.utime(target, None)
     return {
         "find_sha256": _sha256_bytes(spec.find.encode("utf-8")),
         "replace_sha256": _sha256_bytes(spec.replace.encode("utf-8")),
@@ -149,8 +205,9 @@ def _apply_mutation(workspace: Path, spec: MutantSpec) -> dict[str, Any]:
     }
 
 
-class _MutationNotApplicableError(Exception):
-    """The baseline snippet is not uniquely present: the mutant cannot be applied."""
+def _restore_target(root: Path, workspace: Path, spec: MutantSpec) -> None:
+    shutil.copy(root / spec.file, workspace / spec.file)
+    os.utime(workspace / spec.file, None)
 
 
 def _workspace_sanity(workspace: Path, package: str = "python_helper") -> dict[str, Any]:
@@ -179,19 +236,79 @@ def _exercise_probe(workspace: Path, spec: MutantSpec, baseline_file_sha: str) -
     }
 
 
+def _module_name(spec: MutantSpec) -> str:
+    return spec.file.replace("/", ".").removesuffix(".py")
+
+
+def _write_visibility_plugin(
+    workspace: Path,
+    spec: MutantSpec,
+    marker_path: Path,
+) -> str:
+    """Generate a pytest plugin that proves, INSIDE the detecting subprocess,
+    that importlib actually serves the mutated source for the target module.
+
+    The plugin records OK / STALE into ``marker_path`` at pytest_configure,
+    before any test module import, so a stale filesystem view can never be
+    counted as a substantive kill.
+    """
+    module_name = _module_name(spec)
+    plugin = workspace / "mutation_visibility_probe.py"
+    plugin.write_text(
+        "import importlib.util\n"
+        "import os\n"
+        "\n"
+        "def pytest_configure(config):\n"
+        f"    module_name = {module_name!r}\n"
+        f"    has_replace = {bool(spec.replace)!r}\n"
+        f"    find = {spec.find!r}\n"
+        f"    replace = {spec.replace!r}\n"
+        f"    workspace = {str(workspace)!r}\n"
+        f"    marker_path = {str(marker_path)!r}\n"
+        "    spec_obj = importlib.util.find_spec(module_name)\n"
+        "    origin = spec_obj.origin if spec_obj else ''\n"
+        "    source = ''\n"
+        "    if origin and os.path.exists(origin):\n"
+        "        with open(origin, 'rb') as handle:\n"
+        "            source = handle.read().decode('utf-8', errors='replace')\n"
+        "    mutated = replace in source if has_replace else (find not in source)\n"
+        "    baseline_absent = find not in source\n"
+        "    origin_ok = bool(origin) and origin.startswith(workspace)\n"
+        "    ok = mutated and baseline_absent and origin_ok\n"
+        "    with open(marker_path, 'w', encoding='utf-8') as handle:\n"
+        "        handle.write('OK' if ok else 'STALE')\n",
+        encoding="utf-8",
+    )
+    return "mutation_visibility_probe"
+
+
 def _classify_mutant_run(exit_code: int, tail: str, spec: MutantSpec) -> str:
+    """Fail-closed classification; only a call-phase failure of the exact
+    detecting test (assertion or explicit pytest failure) is a kill."""
     if exit_code == 0:
         return OUTCOME_SURVIVED
     if exit_code == 1:
-        return OUTCOME_KILLED
+        has_error_summary = bool(re.search(r"^\d+ error", tail, re.MULTILINE))
+        if has_error_summary or EXCEPTION_LINE_PATTERN.search(tail):
+            # Fixture/runtime crash of the mutant: observed, but not a
+            # business-assertion kill.
+            return OUTCOME_INVALID
+        base_name = spec.detecting_test.split("::", 1)[-1].split("[", 1)[0]
+        detected = any(
+            node.startswith(spec.detecting_test) or base_name in node
+            for node in FAILED_SUMMARY_PATTERN.findall(tail)
+        )
+        if detected and ASSERT_LINE_PATTERN.search(tail):
+            return OUTCOME_KILLED
+        return OUTCOME_INVALID
+    if exit_code == 5:
+        return OUTCOME_INVALID
     mutant_broken_markers = (
         "ERROR collecting",
         "ImportError",
         "ModuleNotFoundError",
         "SyntaxError",
     )
-    if exit_code == 5:
-        return OUTCOME_INVALID
     if any(marker in tail for marker in mutant_broken_markers):
         module_hint = spec.file.replace("/", ".").removesuffix(".py")
         if Path(spec.file).stem in tail or module_hint in tail:
@@ -199,25 +316,44 @@ def _classify_mutant_run(exit_code: int, tail: str, spec: MutantSpec) -> str:
     return OUTCOME_INFRASTRUCTURE
 
 
+def _failing_assertion_line(tail: str) -> str:
+    match = ASSERT_LINE_PATTERN.search(tail)
+    if match:
+        start = tail.index(match.group(0))
+        return tail[start : start + 300].splitlines()[0][:300]
+    return ""
+
+
+def _record_digest(record: dict[str, Any]) -> str:
+    payload = json.dumps(
+        {key: value for key, value in record.items() if key != "record_digest"},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return _sha256_bytes(payload.encode("utf-8"))
+
+
 def _mutant_record(
     spec: MutantSpec,
     applied: dict[str, Any],
     exercise: dict[str, Any],
     sanity: dict[str, Any],
-    baseline_proc: subprocess.CompletedProcess[str] | None,
-    baseline_tail: str,
-    mutant_proc: subprocess.CompletedProcess[str],
-    mutant_tail: str,
-    duration_ms: int,
+    baseline_result: dict[str, Any],
+    mutant_result: dict[str, Any],
 ) -> dict[str, Any]:
-    outcome = _classify_mutant_run(mutant_proc.returncode, mutant_tail, spec)
-    if exercise and not (
-        exercise.get("mutated_snippet_present", not spec.replace)
-        and exercise["baseline_snippet_absent"]
-        and exercise["file_changed_vs_baseline"]
-        and all(entry["module_resolves_inside_workspace"] for entry in sanity.values())
+    outcome = mutant_result.get("outcome", OUTCOME_INFRASTRUCTURE)
+    mutation_present = exercise.get("mutated_snippet_present", not spec.replace)
+    visibility_ok = mutant_result.get("visibility") == "OK"
+    if exercise and (
+        not mutation_present
+        or not exercise["baseline_snippet_absent"]
+        or not exercise["file_changed_vs_baseline"]
+        or not all(entry["module_resolves_inside_workspace"] for entry in sanity.values())
+        or not visibility_ok
     ):
         outcome = OUTCOME_INFRASTRUCTURE
+        mutant_result = {**mutant_result, "outcome": outcome}
     return {
         "id": spec.mutant_id,
         "title": spec.title,
@@ -229,38 +365,86 @@ def _mutant_record(
         "patch": applied,
         "exercise": exercise,
         "workspace_sanity": sanity,
-        "baseline_result": {
-            "exit_code": baseline_proc.returncode if baseline_proc else None,
-            "stdout_tail": baseline_tail,
-            "passed": bool(baseline_proc and baseline_proc.returncode == 0),
-        },
-        "mutant_result": {
-            "command": " ".join(_pytest_command(spec.detecting_test)),
-            "exit_code": mutant_proc.returncode,
-            "outcome": outcome,
-            "stdout_tail": mutant_tail,
-            "duration_ms": duration_ms,
-        },
+        "baseline_result": baseline_result,
+        "mutant_result": mutant_result,
+        "record_digest": "",
     }
 
 
-def run_campaign(
+def _not_run_record(spec: MutantSpec, note: str) -> dict[str, Any]:
+    return _mutant_record(
+        spec,
+        {"applied": False, "error": note},
+        {},
+        {},
+        {"passed": None, "note": "campaign aborted before execution"},
+        {"outcome": OUTCOME_NOT_RUN, "exit_code": None},
+    )
+
+
+def _run_single_mutant(
+    spec: MutantSpec,
+    workspace: Path,
+    sanity: dict[str, Any],
+    baseline_targets: dict[str, str],
+    baseline_cache: dict[str, tuple[subprocess.CompletedProcess[str], str]],
     root: Path,
-    artifact_path: Path | None = None,
-    *,
-    include_baseline_reports: bool = True,
 ) -> dict[str, Any]:
+    """Apply, exercise, run and classify one mutant in the prepared workspace."""
+    applied: dict[str, Any] = _apply_mutation(workspace, spec)
+    exercise = _exercise_probe(workspace, spec, baseline_targets[spec.file])
+    marker_path = workspace / "_mutation_visibility_marker"
+    plugin_module = _write_visibility_plugin(workspace, spec, marker_path)
+    if marker_path.exists():
+        marker_path.unlink()
+    mutant_proc, mutant_tail = _run_detecting_test(workspace, spec.detecting_test, plugin_module)
+    visibility = "MISSING"
+    if marker_path.is_file():
+        visibility = marker_path.read_text(encoding="utf-8").strip() or "MISSING"
+    duration_ms = 0
+    outcome = _classify_mutant_run(mutant_proc.returncode, mutant_tail, spec)
+    failed_nodes = sorted(set(FAILED_SUMMARY_PATTERN.findall(mutant_tail)))
+    baseline_proc, baseline_tail = baseline_cache[spec.detecting_test]
+    record = _mutant_record(
+        spec,
+        applied,
+        exercise,
+        sanity,
+        {
+            "exit_code": baseline_proc.returncode,
+            "passed": baseline_proc.returncode == 0,
+            "stdout_tail": baseline_tail,
+        },
+        {
+            "command": " ".join(_pytest_command(spec.detecting_test, plugin_module)),
+            "exit_code": mutant_proc.returncode,
+            "outcome": outcome,
+            "failing_assertion": _failing_assertion_line(mutant_tail),
+            "failed_nodes": failed_nodes,
+            "visibility": visibility,
+            "stdout_tail": mutant_tail,
+            "duration_ms": duration_ms,
+        },
+    )
+    return record
+
+
+def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any]:
     """Execute the full frozen catalog in isolation and return the campaign artifact."""
     validate_catalog()
     root = root.resolve()
     identity = _baseline_identity(root)
     started = time.time()
-    run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + identity["commit_sha"][:8]
+    sha_hint = (identity.get("commit_sha") or identity.get("source_digest") or "")[:8]
+    run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + sha_hint
 
     shared_before = {spec.file: _sha256_file(root / spec.file) for spec in MUTANT_CATALOG}
+    baseline_targets = dict(shared_before)
 
     workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
     records: list[dict[str, Any]] = []
+    workspace_removed = False
+    abort_note: str | None = None
     try:
         _copy_workspace(root, workspace_root)
 
@@ -274,60 +458,71 @@ def run_campaign(
                     f"{probe_result['imported_module_file']!r}"
                 )
             sanity[package] = probe_result
-        baseline_cache: dict[str, tuple[subprocess.CompletedProcess[str], str]] = {}
-        if include_baseline_reports:
-            for node_id in sorted({spec.detecting_test for spec in MUTANT_CATALOG}):
-                proc, tail = _run_detecting_test(workspace_root, node_id)
-                if proc.returncode != 0:
-                    raise CampaignError(
-                        f"baseline run of {node_id} failed (exit {proc.returncode}); "
-                        "campaign aborted"
-                    )
-                baseline_cache[node_id] = (proc, tail)
 
-        for spec in MUTANT_CATALOG:
-            # Re-copy the pristine target so every mutant starts from the baseline.
-            shutil.copy2(root / spec.file, workspace_root / spec.file)
-            try:
-                applied = _apply_mutation(workspace_root, spec)
-            except _MutationNotApplicableError as exc:
-                records.append(
-                    {
-                        "id": spec.mutant_id,
-                        "title": spec.title,
-                        "family": spec.family,
-                        "file": spec.file,
-                        "detecting_test": spec.detecting_test,
-                        "detecting_assertion": spec.detecting_assertion,
-                        "rationale": spec.rationale,
-                        "patch": {"applied": False, "error": str(exc)},
-                        "exercise": {},
-                        "workspace_sanity": sanity,
-                        "baseline_result": {"passed": True},
-                        "mutant_result": {"outcome": OUTCOME_INVALID, "exit_code": None},
-                    }
+        baseline_cache: dict[str, tuple[subprocess.CompletedProcess[str], str]] = {}
+        for node_id in sorted({spec.detecting_test for spec in MUTANT_CATALOG}):
+            proc, tail = _run_detecting_test(workspace_root, node_id)
+            if proc.returncode != 0:
+                raise CampaignError(
+                    f"baseline run of {node_id} failed (exit {proc.returncode}); campaign aborted"
                 )
-                continue
-            exercise = _exercise_probe(workspace_root, spec, shared_before[spec.file])
-            started_at = time.time()
-            mutant_proc, mutant_tail = _run_detecting_test(workspace_root, spec.detecting_test)
-            duration_ms = int((time.time() - started_at) * 1000)
-            baseline_proc, baseline_tail = baseline_cache.get(spec.detecting_test, (None, ""))
-            record = _mutant_record(
-                spec,
-                applied,
-                exercise,
-                sanity,
-                baseline_proc,
-                baseline_tail,
-                mutant_proc,
-                mutant_tail,
-                duration_ms,
-            )
-            record["record_digest"] = _record_digest(record)
-            records.append(record)
+            baseline_cache[node_id] = (proc, tail)
+
+        for index, spec in enumerate(MUTANT_CATALOG):
+            try:
+                _assert_workspace_matches_baseline(workspace_root, baseline_targets)
+                try:
+                    record = _run_single_mutant(
+                        spec,
+                        workspace_root,
+                        sanity,
+                        baseline_targets,
+                        baseline_cache,
+                        root,
+                    )
+                except _MutationNotApplicableError as exc:
+                    record = _mutant_record(
+                        spec,
+                        {"applied": False, "error": str(exc)},
+                        {},
+                        sanity,
+                        {"passed": True},
+                        {"outcome": OUTCOME_INVALID, "exit_code": None, "command": None},
+                    )
+                if record["mutant_result"].get("visibility") not in (None, "OK"):
+                    # A stale in-process view of the mutated source: retry once
+                    # from a freshly mutated workspace; a second stale view is
+                    # recorded as INFRASTRUCTURE_ERROR by _mutant_record.
+                    record = _run_single_mutant(
+                        spec,
+                        workspace_root,
+                        sanity,
+                        baseline_targets,
+                        baseline_cache,
+                        root,
+                    )
+                    record["mutant_result"]["retry_after_stale_view"] = True
+                record["record_digest"] = _record_digest(record)
+                records.append(record)
+            except CampaignError as exc:
+                # Account for the interrupted mutant and every remaining one.
+                abort_note = str(exc)
+                interrupted = _not_run_record(spec, f"campaign interrupted: {exc}")
+                interrupted["mutant_result"]["outcome"] = OUTCOME_INFRASTRUCTURE
+                interrupted["record_digest"] = _record_digest(interrupted)
+                records.append(interrupted)
+                for remaining in MUTANT_CATALOG[index + 1 :]:
+                    pending = _not_run_record(remaining, "campaign interrupted earlier")
+                    pending["record_digest"] = _record_digest(pending)
+                    records.append(pending)
+                break
+            finally:
+                # Single-mutation isolation: restore before the next mutant.
+                _restore_target(root, workspace_root, spec)
+                _assert_workspace_matches_baseline(workspace_root, baseline_targets)
     finally:
         shutil.rmtree(workspace_root, ignore_errors=True)
+        workspace_removed = not workspace_root.exists()
 
     shared_after = {spec.file: _sha256_file(root / spec.file) for spec in MUTANT_CATALOG}
     tree_unchanged = shared_before == shared_after
@@ -341,13 +536,16 @@ def run_campaign(
             OUTCOME_SURVIVED,
             OUTCOME_INVALID,
             OUTCOME_INFRASTRUCTURE,
+            OUTCOME_NOT_RUN,
         )
     }
     for record in records:
         counts[record["mutant_result"]["outcome"]] += 1
     mandatory = {spec.mutant_id for spec in MUTANT_CATALOG}
-    killed_ids = {r["id"] for r in records if r["mutant_result"]["outcome"] == OUTCOME_KILLED}
-    verdict = "COMPLETE" if mandatory <= killed_ids else "FAILED"
+    killed_ids = {
+        record["id"] for record in records if record["mutant_result"]["outcome"] == OUTCOME_KILLED
+    }
+    verdict = "COMPLETE" if mandatory <= killed_ids and not abort_note else "FAILED"
 
     artifact: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -363,15 +561,19 @@ def run_campaign(
             "mandatory_total": len(mandatory),
             "mandatory_killed": len(mandatory & killed_ids),
             "verdict": verdict,
+            "abort_note": abort_note,
             "main_tree_unchanged": tree_unchanged,
-            "workspace_disposition": "removed",
+            "workspace_disposition": "removed" if workspace_removed else "REMOVAL_FAILED",
+            "workspace_removed": workspace_removed,
             "duration_ms": int((time.time() - started) * 1000),
         },
         "limitations": [
-            "Bounded 12-mutant domain catalog; not a full mutation score of the engine.",
+            "Bounded domain catalog; not a full mutation score of the engine.",
             "Hashes seal local integrity; they are not a signed attestation.",
-            "Substantive kill = the detecting domain test passes on baseline and fails on "
-            "the mutant; infrastructure errors never count as kills.",
+            "Substantive kill = the exact detecting domain test passes on baseline and "
+            "fails on the mutant with an assertion or an explicit pytest failure; "
+            "crashes, fixture errors, stale views and infrastructure failures never "
+            "count as kills.",
         ],
     }
     if artifact_path is not None:
@@ -381,13 +583,3 @@ def run_campaign(
             encoding="utf-8",
         )
     return artifact
-
-
-def _record_digest(record: dict[str, Any]) -> str:
-    payload = json.dumps(
-        {key: value for key, value in record.items() if key != "record_digest"},
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return _sha256_bytes(payload.encode("utf-8"))

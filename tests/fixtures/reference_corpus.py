@@ -355,6 +355,94 @@ MULTI_IP_DERIVATION = (
 
 REPORT_CASES: tuple[ReferenceCase, ...] = (
     ReferenceCase(
+        case_id="REF11_RECONCILIATION_MISMATCH_STOP",
+        year=2025,
+        tax_form="liniowy_19%",
+        engine_call="tests.llm.oracle.compute_reference",
+        inputs={
+            "scenario": {
+                "meta": {"id": "reference-corpus-case", "name": "reference corpus"},
+                "assertions": {"rok": 2025},
+                "input": _report_input(
+                    polityka_alokacji={
+                        "policy_id": "reference-corpus-reconciliation",
+                        "przychody": {"metoda": "dokumentowa"},
+                        "koszty_MIX": {
+                            "metoda": "przychodowa_roczna",
+                            "źródło": "użytkownik",
+                            "uzasadnienie": "Dokumentowy podział przychodu (corpus syntetyczny).",
+                        },
+                    },
+                    uzgodnienie_zeznania={
+                        "przychod_IP": 75000,
+                        "przychod_NIE": 25000,
+                        "koszt_IP": 7500,
+                        "koszt_NIE": 2500,
+                    },
+                    miesiace=[
+                        {
+                            "miesiac": "2025-12",
+                            "faktury": [
+                                {
+                                    "kwota_PLN": 100000,
+                                    "kwota_IP": 80000,
+                                    "kontrahent": "ClientA",
+                                    "kwalifikuje_IP": True,
+                                }
+                            ],
+                            "ewidencja": {
+                                "godziny_pracy": 160,
+                                "godziny_nie_IP": 32,
+                                "procent_faktury_IP": 100,
+                            },
+                            "koszty": [
+                                {
+                                    "opis": "Bezpośredni koszt IP",
+                                    "kwota": 8000,
+                                    "kategoria": "IP",
+                                    "allocation_source": "syntetyczna-ewidencja-projektowa",
+                                    "nexus_source": "own_br",
+                                    "nexus_evidence": "synthetic-nexus-ref11",
+                                },
+                                {
+                                    "opis": "Koszt wyłącznie działalności NIE",
+                                    "kwota": 2000,
+                                    "kategoria": "NON",
+                                    "nexus_source": "outside_nexus",
+                                },
+                            ],
+                            "opis_projektu": (
+                                "Rozwój kwalifikowanego programu komputerowego (corpus)."
+                            ),
+                        }
+                    ],
+                ),
+            }
+        },
+        assumptions=(
+            "zeznanie i ewidencja mają równe sumy globalne, ale przesunięty podział IP/NIE",
+            "zgodność sum nie może ukrywać zmiany klasyfikacji — wymaga STOP_12",
+        ),
+        derivation=(
+            "ewidencja: przychód IP 80 000 / NIE 20 000; zeznanie: 75 000 / 25 000",
+            "sumy równe (100 000), klasyfikacja przesunięta o 5 000 → STOP_12",
+            "status STOPPED; finalne kwoty = 0",
+        ),
+        expected={
+            "status": "STOPPED",
+            "podatek_całościowy": 0,
+            "dochod_IP": 0.0,
+            "przychody_IP": 0.0,
+            "classifications_empty": True,
+        },
+        invariant="equal grand totals never hide a return/ledger classification shift",
+        expected_stops=("STOP_12",),
+        expected_reviews=("REVIEW_09",),
+        source_ids=(),
+        source_type=SOURCE_TYPE_INTERNAL,
+        claim=CLAIM_CONFORMANCE,
+    ),
+    ReferenceCase(
         case_id="REF08_STOP_ZEROES_FINALS",
         year=2025,
         tax_form="liniowy_19%",
@@ -378,11 +466,11 @@ REPORT_CASES: tuple[ReferenceCase, ...] = (
             },
         },
         assumptions=(
-            "IKZE 15 612,00 zł przekracza limit 2025 o 1 gr",
-            "STOP zeruje wszystkie finalne liczby i klasyfikacje",
+            "IKZE 15 611,41 zł przekracza limit 2025 (15 611,40) o dokładnie 1 gr",
+            "przekroczenie limitu aktywuje STOP_14 i zeruje finalne liczby (kontrakt wewnętrzny)",
         ),
         derivation=(
-            "15612,00 > 15611,40 → STOP_14",
+            "15611,41 > 15611,40 o 0,01 zł → IKZE_LIMIT_EXCEEDED → STOP_14",
             "W miesięczny = 100% → REVIEW_01; jeden klient, 100% faktury IP → REVIEW_09",
             "status STOPPED; finalne kwoty = 0; klasyfikacje wyczyszczone",
         ),
@@ -393,11 +481,11 @@ REPORT_CASES: tuple[ReferenceCase, ...] = (
             "przychody_IP": 0.0,
             "classifications_empty": True,
         },
-        invariant="STOP final-output contract: every financial output is zeroed",
+        invariant="year limit produces STOP_14 and the STOP contract zeroes final outputs",
         expected_stops=("STOP_14",),
         expected_reviews=("REVIEW_01", "REVIEW_09"),
         source_ids=("KNF_IKZE",),
-        source_type=SOURCE_TYPE_LAW,
+        source_type=SOURCE_TYPE_INTERNAL,
         claim=CLAIM_CONFORMANCE,
     ),
     ReferenceCase(
@@ -501,3 +589,59 @@ ALL_CASE_IDS: tuple[str, ...] = tuple(
     + [entry["case_id"] for entry in MULTI_IP_CONSERVATION_CASES]
     + [case.case_id for case in REPORT_CASES]
 )
+
+
+# Per-case provenance clarifications: which part of each case is supported by
+# the cited year-specific source and which part is the internal specification
+# under test. The citation supports the rule value, never the arithmetic or the
+# STOP/REVIEW application contract. Freeze chronology holds by construction:
+# this module is pure data (AST-checked to never import the engine), not by
+# commit history.
+PROVENANCE_NOTES: dict[str, str] = {
+    "REF01_LINEAR_NEXUS_REMAINDER": (
+        "MF_IPBOX_2019 supports the 5% qualified-IP rate and the ordinary-rate "
+        "treatment of the remainder; the 19% linear rate and the arithmetic "
+        "derivation are the internal specification under test."
+    ),
+    "REF02_NEXUS_ZERO": (
+        "MF_IPBOX_2019 supports zero qualified income without preferential tax; "
+        "the ordinary-taxation arithmetic is internal."
+    ),
+    "REF03_SCALE_COMBINED": (
+        "MF_SCALE_CURRENT supports the 2025 scale (12%/32%, 120k threshold, "
+        "3600 reduction); the combined split arithmetic is internal."
+    ),
+    "REF04_MIX_KEY_INDEPENDENCE": (
+        "SYNTHETIC_POLICY: the explicit 0.9 MIX key is a stated test policy; "
+        "no legal interpretation is claimed."
+    ),
+    "REF05_NEXUS_ARITHMETIC": (
+        "MF_IPBOX_2019 supports the A+B 1.3 bonus and the cap at 1; the exact "
+        "division arithmetic is internal."
+    ),
+    "REF06_IKZE_YEAR_BOUNDARY": (
+        "KNF_IKZE supports both year limits and the exact grosz boundary; "
+        "fail-closed rejection of over-limit amounts is the internal contract."
+    ),
+    "REF07B_MULTI_IP_ODD_GROSZ_LARGEST_REMAINDER": (
+        "The largest-remainder tie-break (descending (fraction, name)) is the "
+        "documented engine allocation policy, not tax law."
+    ),
+    "REF08_STOP_ZEROES_FINALS": (
+        "KNF_IKZE supports only the 2025 IKZE limit; the STOP_14 application, "
+        "REVIEW codes and zeroing are the internal report contract."
+    ),
+    "REF09_HEALTH_DOUBLE_DIP_STOP": (
+        "INTERNAL_SPECIFICATION: the no-double-deduction contract; podatki.gov.pl "
+        "(MF_HEALTH) separately supports single-deduction of health contributions."
+    ),
+    "REF10_INCOMPLETE_COVERAGE_IS_NOT_COMPLETE": (
+        "INTERNAL_SPECIFICATION: missing data stays UNKNOWN (REVIEW_19 / "
+        "PROVISIONAL), never silently completed."
+    ),
+    "REF11_RECONCILIATION_MISMATCH_STOP": (
+        "INTERNAL_SPECIFICATION: a return/ledger classification shift with equal "
+        "grand totals must produce STOP_12; Ordynacja-style reconciliation "
+        "expectation is modelled, not claimed as legal authority."
+    ),
+}

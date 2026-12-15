@@ -4,19 +4,20 @@
 bounded campaign (issue #15): every mandatory mutant is applied in an isolated
 workspace and must be substantively killed by its targeted domain test. This
 test is the campaign observation recorded by the
-``tax.reference.mutation_testing`` capability - it is not a check of runner
+``tax.reference.mutation_testing`` capability — it is not a check of runner
 implementation only.
 
 The remaining tests are negative controls: synthetic workspaces and doctored
-artifacts prove the machinery never counts infra errors as kills, never accepts
-tampered or foreign-revision evidence, and never lets ordinary unit-test
-results pose as a campaign.
+artifacts prove the machinery enforces single-mutation isolation, never counts
+crashes or infra errors as kills, never accepts tampered or foreign-revision
+evidence, and never lets ordinary unit-test results pose as a campaign.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -37,10 +38,13 @@ from scripts.mutation.runner import (
     OUTCOME_SURVIVED,
     CampaignError,
     _apply_mutation,
+    _assert_workspace_matches_baseline,
     _classify_mutant_run,
     _copy_workspace,
     _exercise_probe,
     _MutationNotApplicableError,
+    _record_digest,
+    _restore_target,
     _run_detecting_test,
     _sha256_bytes,
     _workspace_sanity,
@@ -49,8 +53,38 @@ from scripts.mutation.runner import (
 from scripts.mutation.validate import ArtifactValidationError, validate_artifact
 
 ROOT = Path(__file__).resolve().parents[2]
-ARTIFACT_PATH = ROOT / "reports" / "mutation" / "mutation-campaign.json"
 CAMPAIGN_BUDGET_SECONDS = 300
+
+
+def _artifact_target() -> Path:
+    """Persist the campaign artifact under its owning evidence producer."""
+    run_dir = os.environ.get("EVIDENCE_RUN_DIR")
+    producer = os.environ.get("EVIDENCE_PRODUCER")
+    if run_dir and producer == "unit-tests":
+        return Path(run_dir) / "mutation-campaign.json"
+    return ROOT / "reports" / "mutation" / "mutation-campaign.json"
+
+
+def _independent_commit_sha() -> str:
+    """Establish the expected revision independently of the campaign artifact."""
+    result = subprocess.run(
+        ["/usr/bin/git", "rev-parse", "HEAD"]
+        if Path("/usr/bin/git").exists()
+        else ["git", "rev-parse", "HEAD"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+@pytest.fixture(scope="module")
+def campaign_artifact() -> dict[str, Any]:
+    """Run the bounded campaign once per test module and persist the artifact."""
+    artifact = run_campaign(ROOT, _artifact_target())
+    assert _artifact_target().is_file()
+    return artifact
 
 
 # ---------------------------------------------------------------------------
@@ -58,17 +92,13 @@ CAMPAIGN_BUDGET_SECONDS = 300
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def campaign_artifact() -> dict[str, Any]:
-    """Run the bounded campaign once per test module and persist the artifact."""
-    artifact = run_campaign(ROOT, ARTIFACT_PATH)
-    assert ARTIFACT_PATH.is_file()
-    return artifact
-
-
 def test_catalog_is_complete_and_frozen() -> None:
     validate_catalog()
-    assert {spec.mutant_id for spec in MUTANT_CATALOG} == set(MANDATORY_MUTANT_IDS)
+    assert set(MANDATORY_MUTANT_IDS) <= {spec.mutant_id for spec in MUTANT_CATALOG}
+    # M10 must be the mandatory reconciliation-STOP mutation, not another target.
+    m10 = next(spec for spec in MUTANT_CATALOG if spec.mutant_id == "M10")
+    assert m10.file == "tests/llm/oracle_guards.py"
+    assert "return_ledger_reconciliation_failed" in m10.find
 
 
 def test_mandatory_mutation_catalog_is_substantively_killed(
@@ -78,29 +108,51 @@ def test_mandatory_mutation_catalog_is_substantively_killed(
     assert artifact["summary"]["duration_ms"] < CAMPAIGN_BUDGET_SECONDS * 1000, (
         "campaign exceeded the bounded runtime budget"
     )
-    verdict = validate_artifact(artifact, expected_commit_sha=artifact["baseline"]["commit_sha"])
+    independent_sha = _independent_commit_sha()
+    verdict = validate_artifact(artifact, expected_commit_sha=independent_sha)
     assert verdict["verdict"] == "COMPLETE", verdict["problems"]
     assert verdict["mandatory_killed"] == verdict["mandatory_total"] == len(MANDATORY_MUTANT_IDS)
     for record in artifact["mutants"]:
         assert record["mutant_result"]["outcome"] == OUTCOME_KILLED, record["id"]
         assert record["patch"]["applied"] is True
         assert record["exercise"]["baseline_snippet_absent"] is True
+        assert record["exercise"]["file_changed_vs_baseline"] is True
         assert all(
             entry["module_resolves_inside_workspace"]
             for entry in record["workspace_sanity"].values()
         ), record["id"]
-        assert record["mutant_result"]["exit_code"] == 1
+        # Substantive kill evidence: exit 1 + the exact detecting test failed
+        # with an assertion, on a baseline that passed.
         assert record["baseline_result"]["passed"] is True, record["id"]
+        assert record["mutant_result"]["exit_code"] == 1, record["id"]
+        assert record["mutant_result"]["failing_assertion"], record["id"]
+        assert record["mutant_result"]["visibility"] == "OK", record["id"]
+        assert record["mutant_result"]["failed_nodes"], record["id"]
     assert artifact["summary"]["main_tree_unchanged"] is True
-    assert artifact["summary"]["workspace_disposition"] == "removed"
-    # The persisted artifact must describe the same campaign as the evidence.
-    persisted = json.loads(ARTIFACT_PATH.read_text(encoding="utf-8"))
+    assert artifact["summary"]["workspace_removed"] is True
+    assert artifact["summary"]["abort_note"] is None
+    # The persisted artifact must fully validate on its own persisted bytes.
+    persisted = json.loads(_artifact_target().read_text(encoding="utf-8"))
+    assert (
+        validate_artifact(persisted, expected_commit_sha=independent_sha)["verdict"] == "COMPLETE"
+    )
     assert persisted["run_id"] == artifact["run_id"]
-    assert {m["id"] for m in persisted["mutants"]} == set(MANDATORY_MUTANT_IDS)
+
+
+def test_git_free_source_archive_executes_the_campaign(tmp_path: Path) -> None:
+    """F07 regression: the gate must work from an exported tree without .git."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root)
+    assert not (export_root / ".git").exists()
+    artifact = run_campaign(export_root, None)
+    assert artifact["baseline"]["source"] == "filesystem"
+    assert artifact["baseline"]["commit_sha"] is None
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "COMPLETE", verdict["problems"]
 
 
 # ---------------------------------------------------------------------------
-# Runner mechanics - live synthetic sandbox controls
+# Runner mechanics — live synthetic sandbox controls
 # ---------------------------------------------------------------------------
 
 
@@ -158,7 +210,18 @@ def test_sandbox_survivor_is_reported(tmp_path: Path) -> None:
     exercise = _exercise_probe(workspace, spec, baseline_sha)
     mutant_proc, tail = _run_detecting_test(workspace, spec.detecting_test)
     record = runner_module._mutant_record(
-        spec, applied, exercise, sanity, None, "", mutant_proc, tail, 0
+        spec,
+        applied,
+        exercise,
+        sanity,
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": mutant_proc.returncode,
+            "outcome": _classify_mutant_run(mutant_proc.returncode, tail, spec),
+            "failing_assertion": "",
+            "stdout_tail": tail,
+        },
     )
     assert record["mutant_result"]["outcome"] == OUTCOME_SURVIVED
 
@@ -167,7 +230,6 @@ def test_sandbox_syntax_error_mutant_is_invalid_not_killed(tmp_path: Path) -> No
     workspace = _toy_workspace(tmp_path)
     _sandbox_baseline(workspace)
     sanity = {"toy": _workspace_sanity(workspace, "toy")}
-    assert sanity["toy"]["module_resolves_inside_workspace"] is True
     # A genuinely unparsable mutant: unbalanced parenthesis.
     spec = _toy_spec(
         "T02", "return left + right", "return (left + right", "tests/test_toy.py::test_add"
@@ -177,16 +239,47 @@ def test_sandbox_syntax_error_mutant_is_invalid_not_killed(tmp_path: Path) -> No
     exercise = _exercise_probe(workspace, spec, baseline_sha)
     mutant_proc, tail = _run_detecting_test(workspace, spec.detecting_test)
     record = runner_module._mutant_record(
-        spec, applied, exercise, sanity, None, "", mutant_proc, tail, 0
+        spec,
+        applied,
+        exercise,
+        sanity,
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": mutant_proc.returncode,
+            "outcome": _classify_mutant_run(mutant_proc.returncode, tail, spec),
+            "failing_assertion": "",
+            "stdout_tail": tail,
+        },
     )
     outcome = record["mutant_result"]["outcome"]
     assert outcome in {OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE}
     assert outcome != OUTCOME_KILLED
 
 
+def test_sandbox_runtime_crash_mutant_is_never_a_kill(tmp_path: Path) -> None:
+    """F02 control: a runtime NameError must not count as a substantive kill."""
+    workspace = _toy_workspace(tmp_path)
+    _sandbox_baseline(workspace)
+    sanity = {"toy": _workspace_sanity(workspace, "toy")}
+    assert sanity["toy"]["module_resolves_inside_workspace"] is True
+    spec = _toy_spec(
+        "T03", "return left + right", "return left + missing_name", "tests/test_toy.py::test_add"
+    )
+    baseline_sha = _sha256_bytes((workspace / spec.file).read_bytes())
+    applied = _apply_mutation(workspace, spec)
+    assert applied["applied"] is True
+    exercise = _exercise_probe(workspace, spec, baseline_sha)
+    assert exercise["file_changed_vs_baseline"] is True
+    mutant_proc, tail = _run_detecting_test(workspace, spec.detecting_test)
+    outcome = _classify_mutant_run(mutant_proc.returncode, tail, spec)
+    assert outcome == OUTCOME_INVALID, tail
+    assert outcome != OUTCOME_KILLED
+
+
 def test_sandbox_mutation_not_applicable_is_invalid(tmp_path: Path) -> None:
     workspace = _toy_workspace(tmp_path)
-    spec = _toy_spec("T03", "def missing_symbol(): pass", "", "tests/test_toy.py::test_add")
+    spec = _toy_spec("T04", "def missing_symbol(): pass", "", "tests/test_toy.py::test_add")
     with pytest.raises(_MutationNotApplicableError):
         _apply_mutation(workspace, spec)
 
@@ -196,7 +289,7 @@ def test_imported_module_outside_workspace_is_infrastructure(tmp_path: Path) -> 
     workspace = _toy_workspace(tmp_path)
     _sandbox_baseline(workspace)
     spec = _toy_spec(
-        "T04", "return left + right", "return left - right", "tests/test_toy.py::test_add"
+        "T05", "return left + right", "return left - right", "tests/test_toy.py::test_add"
     )
     outside_sanity = {"toy": {"module_resolves_inside_workspace": False}}
     record = runner_module._mutant_record(
@@ -208,22 +301,36 @@ def test_imported_module_outside_workspace_is_infrastructure(tmp_path: Path) -> 
             "file_changed_vs_baseline": True,
         },
         outside_sanity,
-        None,
-        "",
-        subprocess.CompletedProcess(args=[], returncode=1),
-        "1 failed",
-        0,
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": 1,
+            "outcome": OUTCOME_KILLED,
+            "failing_assertion": "E   assert 2 == 2",
+            "stdout_tail": "1 failed",
+        },
     )
     assert record["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
 
 
-def test_infrastructure_failures_are_never_kills() -> None:
-    """Captured real exit codes: no-collector and internal errors never count."""
+def test_classification_rejects_non_assertion_failures() -> None:
+    """F02 control: exit 1 without an assertion failure is never a kill."""
     spec = MUTANT_CATALOG[0]
+    runtime_crash = (
+        "FAILED tests/unit/test_x.py::test_x\n"
+        "E   NameError: name 'missing_name' is not defined\n"
+        "1 failed"
+    )
+    assert _classify_mutant_run(1, runtime_crash, spec) == OUTCOME_INVALID
+    fixture_error = "ERROR at setup of tests/unit/test_x.py::test_x\n1 error"
+    assert _classify_mutant_run(1, fixture_error, spec) == OUTCOME_INVALID
+    unrelated_node = "FAILED tests/unit/test_other.py::test_other\n1 failed"
+    assert _classify_mutant_run(1, unrelated_node, spec) == OUTCOME_INVALID
+    substantive = f"FAILED {spec.detecting_test}\nE   assert 390 == 325\n1 failed"
+    assert _classify_mutant_run(1, substantive, spec) == OUTCOME_KILLED
     no_collector = "ERROR: found no collectors for tests/unit/test_missing.py::test_x"
     assert _classify_mutant_run(4, no_collector, spec) == OUTCOME_INFRASTRUCTURE
     assert _classify_mutant_run(3, "INTERNALERROR: pytest crashed", spec) == OUTCOME_INFRASTRUCTURE
-    # A collection import error attributable to the mutated module is INVALID.
     broken_module_tail = (
         "ERROR collecting tests/unit/test_x.py\n"
         'E     File "/tmp/ws/python_helper/input_validation.py", line 18\n'
@@ -233,12 +340,65 @@ def test_infrastructure_failures_are_never_kills() -> None:
     assert _classify_mutant_run(4, broken_module_tail, broken_spec) == OUTCOME_INVALID
 
 
+def test_single_mutation_isolation_is_enforced(tmp_path: Path) -> None:
+    """F01 control: after the runner's restore, the workspace matches the
+    baseline again — no cross-mutant contamination is possible."""
+    # A pristine source root (what the runner copies restored files from).
+    source_root = tmp_path / "source"
+    _toy_workspace(source_root / "ws")
+    workspace = _toy_workspace(tmp_path)
+    spec = _toy_spec(
+        "T06", "return left + right", "return left - right", "tests/test_toy.py::test_add"
+    )
+    baseline = {"toy/calc.py": _sha256_bytes((workspace / "toy/calc.py").read_bytes())}
+    _assert_workspace_matches_baseline(workspace, baseline)
+    _apply_mutation(workspace, spec)
+    drifted = {"toy/calc.py": _sha256_bytes((workspace / "toy/calc.py").read_bytes())}
+    assert drifted != baseline, "the mutation must actually change the workspace"
+    # The runner's finally-restore copies the pristine file from the root.
+    _restore_target(source_root, workspace, spec)
+    _assert_workspace_matches_baseline(workspace, baseline)
+
+
 def test_workspace_copy_excludes_cassettes(tmp_path: Path) -> None:
     workspace = tmp_path / "copy"
     _copy_workspace(ROOT, workspace)
     assert not (workspace / "tests" / "llm" / "vcr" / "cassettes").exists()
     assert (workspace / "python_helper" / "ipbox_calculator.py").is_file()
     assert (workspace / "scripts" / "mutation" / "runner.py").is_file()
+
+
+def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:
+    """F05 control: a dirty worktree is never mislabeled with the HEAD identity."""
+    repo = tmp_path / "repo"
+    _copy_workspace(ROOT, repo)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "add", "."],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    tracked = repo / "pyproject.toml"
+    tracked.write_text("# dirty\n", encoding="utf-8")
+    with pytest.raises(CampaignError, match="clean source tree"):
+        run_campaign(repo, None)
 
 
 def test_campaign_never_mutates_the_shared_tree(tmp_path: Path) -> None:
@@ -253,7 +413,7 @@ def test_campaign_never_mutates_the_shared_tree(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Validator - negative evidence controls
+# Validator — negative evidence controls
 # ---------------------------------------------------------------------------
 
 
@@ -299,7 +459,7 @@ def test_validator_rejects_survivor_claimed_complete(campaign_artifact: dict[str
     record = artifact["mutants"][0]
     record["mutant_result"]["outcome"] = OUTCOME_SURVIVED
     record["mutant_result"]["exit_code"] = 0
-    record["record_digest"] = runner_module._record_digest(record)
+    record["record_digest"] = _record_digest(record)
     with pytest.raises(ArtifactValidationError, match="disagrees"):
         validate_artifact(artifact)
 
@@ -307,24 +467,34 @@ def test_validator_rejects_survivor_claimed_complete(campaign_artifact: dict[str
 def test_validator_reports_failed_for_consistent_survivor(
     campaign_artifact: dict[str, Any],
 ) -> None:
-    """An honestly reported survivor yields a recomputed FAILED verdict."""
     artifact = copy.deepcopy(campaign_artifact)
     record = artifact["mutants"][0]
     record["mutant_result"]["outcome"] = OUTCOME_SURVIVED
     record["mutant_result"]["exit_code"] = 0
-    record["record_digest"] = runner_module._record_digest(record)
+    record["record_digest"] = _record_digest(record)
     artifact["summary"]["verdict"] = "FAILED"
     verdict = validate_artifact(artifact)
     assert verdict["verdict"] == "FAILED"
 
 
+def test_validator_rejects_kill_without_assertion_evidence(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F04 control: KILLED without a recorded failing assertion is contradictory."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    record["mutant_result"]["failing_assertion"] = ""
+    record["record_digest"] = _record_digest(record)
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("without a recorded failing assertion" in p for p in verdict["problems"])
+
+
 def test_validator_rejects_unapplied_mutation(campaign_artifact: dict[str, Any]) -> None:
-    """An unapplied mutation under a COMPLETE verdict is rejected; an honest
-    FAILED summary yields problems naming the unapplied mutant."""
     artifact = copy.deepcopy(campaign_artifact)
     record = artifact["mutants"][0]
     record["patch"]["applied"] = False
-    record["record_digest"] = runner_module._record_digest(record)
+    record["record_digest"] = _record_digest(record)
     with pytest.raises(ArtifactValidationError, match="disagrees"):
         validate_artifact(artifact)
     artifact["summary"]["verdict"] = "FAILED"
@@ -337,13 +507,41 @@ def test_validator_rejects_missing_proof_of_exercise(campaign_artifact: dict[str
     artifact = copy.deepcopy(campaign_artifact)
     record = artifact["mutants"][0]
     record["exercise"] = {}
-    record["record_digest"] = runner_module._record_digest(record)
+    record["record_digest"] = _record_digest(record)
     with pytest.raises(ArtifactValidationError, match="disagrees"):
         validate_artifact(artifact)
     artifact["summary"]["verdict"] = "FAILED"
     verdict = validate_artifact(artifact)
     assert verdict["verdict"] == "FAILED"
     assert any("proof-of-exercise" in problem for problem in verdict["problems"])
+
+
+def test_validator_rejects_failing_baseline_recorded_as_kill(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F04 control: a kill whose baseline did not pass is contradictory."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    record["baseline_result"]["passed"] = False
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("baseline run did not pass" in problem for problem in verdict["problems"])
+
+
+def test_validator_rejects_record_tampered_with_catalog_fields(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """A record must match its registered catalog entry."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    record["detecting_test"] = "tests/unit/test_something_else.py::test_x"
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("does not match the catalog entry" in problem for problem in verdict["problems"])
 
 
 def test_validator_rejects_foreign_catalog(campaign_artifact: dict[str, Any]) -> None:
@@ -353,10 +551,21 @@ def test_validator_rejects_foreign_catalog(campaign_artifact: dict[str, Any]) ->
         validate_artifact(artifact)
 
 
+def test_validator_rejects_git_identity_without_commit(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    artifact = copy.deepcopy(campaign_artifact)
+    artifact["baseline"]["source"] = "git"
+    artifact["baseline"]["commit_sha"] = None
+    artifact["baseline"]["tree_sha"] = None
+    with pytest.raises(ArtifactValidationError, match="commit_sha and tree_sha"):
+        validate_artifact(artifact)
+
+
 def test_validator_accepts_the_real_artifact(campaign_artifact: dict[str, Any]) -> None:
     verdict = validate_artifact(
         copy.deepcopy(campaign_artifact),
-        expected_commit_sha=campaign_artifact["baseline"]["commit_sha"],
+        expected_commit_sha=_independent_commit_sha(),
     )
     assert verdict["verdict"] == "COMPLETE"
 

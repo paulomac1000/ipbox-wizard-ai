@@ -88,8 +88,9 @@ MUTANT_CATALOG: tuple[MutantSpec, ...] = (
         replace='ordinary_business_before_deductions = values["non_ip_income"]',
         detecting_test=f"{CORPUS}::test_engine_matches_frozen_reference_case[REF01_LINEAR_NEXUS_REMAINDER]",
         detecting_assertion=(
-            "corpus REF01 expects ordinary_base 3500 and total 990; the mutant taxes only "
-            "non_ip_income and returns total 665"
+            "corpus REF01 expects ordinary_base 3500, non_ip_tax_final 665 and total 990; "
+            "the mutant keeps only the IP tax, so the total drops to 325 and the ordinary "
+            "base drops to 0"
         ),
         rationale=(
             "IP income outside NEXUS must remain ordinary business income (#1/#2 regression)."
@@ -182,19 +183,26 @@ MUTANT_CATALOG: tuple[MutantSpec, ...] = (
     ),
     MutantSpec(
         mutant_id="M10",
-        title="Reconciliation STOP zeroing omitted",
+        title="Reconciliation STOP omitted (return/ledger mismatch never stops)",
         family="stop_contract",
-        file="tests/llm/oracle.py",
-        find="zero_after_stop(base)",
-        replace="pass  # mutation: STOP zeroing omitted",
+        file="tests/llm/oracle_guards.py",
+        find=(
+            '        "return_ledger_reconciliation_failed": any('
+            'code.startswith("RETURN_") for code in codes),'
+        ),
+        replace='        "return_ledger_reconciliation_failed": False,',
         detecting_test=(
-            "tests/unit/test_scenarios_and_evaluator.py::"
-            "test_stopped_report_zeros_every_financial_output"
+            "tests/unit/test_real_world_regressions_synthetic.py::"
+            "test_equal_grand_totals_do_not_hide_return_ledger_shift"
         ),
         detecting_assertion=(
-            "a STOPPED report must carry zero final amounts and empty classifications"
+            "scenario 51: equal grand totals with a shifted IP/NIE split must still produce "
+            "STOP_12 and status STOPPED; the mutant lets the settlement pass as FINAL"
         ),
-        rationale="STOP zeroes every final figure and classification (canonical report contract).",
+        rationale=(
+            "Issue #15 mandatory target: omitting the reconciliation STOP must be detected; "
+            "the return-ledger classification shift is the canonical reconciliation case."
+        ),
     ),
     MutantSpec(
         mutant_id="M11",
@@ -221,6 +229,26 @@ MUTANT_CATALOG: tuple[MutantSpec, ...] = (
             "unknown scalars to 0"
         ),
         rationale="A missing value is never silently zero (fail-closed input boundary).",
+    ),
+    MutantSpec(
+        mutant_id="M13",
+        title="STOP final-output zeroing omitted (additional mutant)",
+        family="stop_contract",
+        file="tests/llm/oracle.py",
+        find="        zero_after_stop(base)",
+        replace="        pass  # mutation: STOP zeroing omitted",
+        detecting_test=(
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_stop_zeroes_financial_outputs_contract"
+        ),
+        detecting_assertion=(
+            "corpus REF08: a STOPPED report must carry zero final amounts and empty "
+            "classifications; without zeroing the podatek block is absent entirely"
+        ),
+        rationale=(
+            "Additional (non-mandatory) target protecting the STOP final-output contract "
+            "alongside the mandatory reconciliation STOP of M10."
+        ),
     ),
     MutantSpec(
         mutant_id="M12",

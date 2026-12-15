@@ -47,22 +47,24 @@ FIXTURES_PATH = Path(__file__).parents[1] / "fixtures" / "reference_corpus.py"
 # ---------------------------------------------------------------------------
 
 
-def assert_engine_matches(case: ReferenceCase) -> dict:
-    """Execute one engine case and assert the frozen expectations hold."""
-    assert case.engine_call == "python_helper.tax_cascade.calculate_tax_for_year"
-    result = calculate_tax_for_year(**case.inputs)
+def evaluate_engine_observation(case: ReferenceCase, result: dict) -> None:
+    """Compare one observed engine result against frozen expectations (pure)."""
     for key, expected in case.expected.items():
         assert result[key] == expected, (
             f"{case.case_id}: engine returned {key}={result[key]!r}, corpus expects {expected!r}"
         )
+
+
+def assert_engine_matches(case: ReferenceCase) -> dict:
+    """Execute one engine case and assert the frozen expectations hold."""
+    assert case.engine_call == "python_helper.tax_cascade.calculate_tax_for_year"
+    result = calculate_tax_for_year(**case.inputs)
+    evaluate_engine_observation(case, result)
     return result
 
 
-def assert_report_matches(case: ReferenceCase) -> dict:
-    """Execute one report-contract case and assert the frozen expectations hold."""
-    assert case.engine_call == "tests.llm.oracle.compute_reference"
-    scenario = case.inputs["scenario"]
-    reference = compute_reference(copy.deepcopy(scenario))
+def evaluate_report_observation(case: ReferenceCase, reference: dict) -> None:
+    """Compare one observed report against the frozen expectations (pure)."""
     stops = tuple(reference["stops_reviews"]["stops"])
     reviews = tuple(reference["stops_reviews"]["reviews"])
     assert stops == case.expected_stops, (
@@ -93,6 +95,14 @@ def assert_report_matches(case: ReferenceCase) -> dict:
         )
     if expected.get("reviews_contain"):
         assert expected["reviews_contain"] in reviews
+
+
+def assert_report_matches(case: ReferenceCase) -> dict:
+    """Execute one report-contract case and assert the frozen expectations hold."""
+    assert case.engine_call == "tests.llm.oracle.compute_reference"
+    scenario = case.inputs["scenario"]
+    reference = compute_reference(copy.deepcopy(scenario))
+    evaluate_report_observation(case, reference)
     return reference
 
 
@@ -240,3 +250,82 @@ def test_tampered_status_expectation_is_detected() -> None:
     case.expected["status"] = "FINAL"
     with pytest.raises(AssertionError, match="REF08"):
         assert_report_matches(case)
+
+
+# ---------------------------------------------------------------------------
+# Grader negative controls on OBSERVED results (issue #15, review round 2):
+# corrupt one dimension of an otherwise valid observation and require the
+# comparator to reject it.
+# ---------------------------------------------------------------------------
+
+
+def _valid_stop_observation() -> tuple[ReferenceCase, dict]:
+    case = next(c for c in REPORT_CASES if c.case_id == "REF08_STOP_ZEROES_FINALS")
+    reference = compute_reference(copy.deepcopy(case.inputs["scenario"]))
+    evaluate_report_observation(case, reference)
+    return case, reference
+
+
+def test_altered_financial_field_in_observation_is_detected() -> None:
+    case, reference = _valid_stop_observation()
+    corrupted = copy.deepcopy(reference)
+    corrupted["result"]["podatek"]["podatek_całościowy"] = 100
+    with pytest.raises(AssertionError, match="REF08"):
+        evaluate_report_observation(case, corrupted)
+
+
+def test_altered_stop_classification_in_observation_is_detected() -> None:
+    """A valid-but-wrong STOP code must be rejected like any other change."""
+    case, reference = _valid_stop_observation()
+    corrupted = copy.deepcopy(reference)
+    corrupted["stops_reviews"]["stops"] = ["STOP_15"]
+    with pytest.raises(AssertionError, match="REF08"):
+        evaluate_report_observation(case, corrupted)
+
+
+def test_removed_stop_in_observation_is_detected() -> None:
+    case, reference = _valid_stop_observation()
+    corrupted = copy.deepcopy(reference)
+    corrupted["stops_reviews"]["stops"] = []
+    with pytest.raises(AssertionError, match="REF08"):
+        evaluate_report_observation(case, corrupted)
+
+
+def test_altered_amount_in_engine_observation_is_detected() -> None:
+    """Corrupt one financial field of an otherwise valid observation."""
+    case = next(c for c in ENGINE_CASES if c.case_id == "REF01_LINEAR_NEXUS_REMAINDER")
+    observed = calculate_tax_for_year(**case.inputs)
+    evaluate_engine_observation(case, observed)
+    corrupted = dict(observed)
+    corrupted["ip_tax"] = 390  # what a 6% mutant would produce; rest stays valid
+    with pytest.raises(AssertionError, match="REF01"):
+        evaluate_engine_observation(case, corrupted)
+
+
+def test_altered_classification_in_engine_observation_is_detected() -> None:
+    """Corrupt the qualified/ordinary classification with a plausible value."""
+    case = next(c for c in ENGINE_CASES if c.case_id == "REF01_LINEAR_NEXUS_REMAINDER")
+    observed = calculate_tax_for_year(**case.inputs)
+    corrupted = dict(observed)
+    corrupted["qualified_ip_income"] = 6501.0  # classification shifted by 1 PLN
+    corrupted["ordinary_ip_income"] = 3499.0
+    with pytest.raises(AssertionError, match="REF01"):
+        evaluate_engine_observation(case, corrupted)
+
+
+def test_stop_zeroes_financial_outputs_contract() -> None:
+    """The STOP final-output contract at corpus level (additional mutant M13).
+
+    Uses explicit ``.get()`` so the absence of the whole ``podatek`` block is
+    still an assertion failure, never a crash of the detecting test itself.
+    """
+    case = next(c for c in REPORT_CASES if c.case_id == "REF08_STOP_ZEROES_FINALS")
+    reference = compute_reference(copy.deepcopy(case.inputs["scenario"]))
+    assert reference["status"] == "STOPPED"
+    assert reference["stops_reviews"]["stops"] == list(case.expected_stops)
+    podatek = reference["result"].get("podatek", {})
+    assert podatek.get("podatek_całościowy") == 0
+    for field in ("podstawa_IP", "podstawa_zwykła", "podatek_IP", "podatek_NIE_finalny"):
+        assert podatek.get(field) == 0
+    assert reference["result"].get("dochód_IP") == 0.0
+    assert reference["classifications"] == []
