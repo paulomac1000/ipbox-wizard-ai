@@ -36,6 +36,7 @@ from scripts.evidence.producers import (
     resolve_producer_argv,
     run_producer,
 )
+from scripts.mutation.runner import _record_digest as _mutation_record_digest
 from scripts.evidence.registry import CAPABILITIES, validate_registry
 from scripts.evidence.suite_policy import SUITE_POLICIES, SuitePolicy, validate_suite_policies
 
@@ -175,7 +176,12 @@ def _run_window(run_dir: Path) -> tuple[str, str]:
 def _synthetic_mutation_campaign(identity: dict) -> dict:
     """A minimal but fully valid campaign artifact for synthetic evidence runs."""
     from scripts.mutation.catalog import MUTANT_CATALOG
-    from scripts.mutation.runner import OUTCOME_KILLED, SCHEMA_VERSION, _record_digest
+    from scripts.mutation.runner import (
+        OUTCOME_KILLED,
+        SCHEMA_VERSION,
+        _classify_from_reports,
+        _record_digest,
+    )
 
     git = identity.get("source") == "git"
     baseline = {
@@ -187,6 +193,8 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
     }
     records = []
     for spec in MUTANT_CATALOG:
+        workspace_path = identity.get("workspace_path") or "/synthetic"
+        loaded_module_file = workspace_path.rstrip("/") + "/" + spec.file
         record = {
             "id": spec.mutant_id,
             "title": spec.title,
@@ -224,15 +232,30 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
                 "visibility_dump": {
                     "workspace_origin_ok": True,
                     "mutated_source_visible": True,
-                    "loaded_module_file": "/synthetic/python_helper/module.py",
-                    "workspace_path": "/synthetic",
+                    "loaded_module_file": loaded_module_file,
+                    "workspace_path": workspace_path,
                     "reports": [
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "setup",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
                         {
                             "nodeid": spec.detecting_test,
                             "when": "call",
                             "outcome": "failed",
+                            "exception_type": "AssertionError",
                             "longrepr_head": "E   assert 390 == 325",
-                        }
+                        },
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "teardown",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
                     ],
                 },
                 "stdout_tail": "1 failed",
@@ -288,7 +311,21 @@ def _receipt(
         artifacts = (*artifacts, "mutation-campaign.json")
         campaign_path = run_dir / "mutation-campaign.json"
         if not campaign_path.exists():
-            _write_json(campaign_path, _synthetic_mutation_campaign(identity))
+            # The run payload is written by begin_run before receipts; read the
+            # recorded root to compute the per-spec loaded module paths.
+            run_payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+            synthetic_workspace = str(Path(run_payload["root"]).resolve())
+            synthetic = _synthetic_mutation_campaign(identity)
+            synthetic["summary"]["synthetic_workspace"] = synthetic_workspace
+            for record in synthetic["mutants"]:
+                dump = record["mutant_result"].get("visibility_dump")
+                if isinstance(dump, dict):
+                    dump["workspace_path"] = synthetic_workspace
+                    dump["loaded_module_file"] = (
+                        synthetic_workspace.rstrip("/") + "/" + record["file"]
+                    )
+                record["record_digest"] = _mutation_record_digest(record)
+            _write_json(campaign_path, synthetic)
     rows = []
     for relative in artifacts:
         path = run_dir / relative
