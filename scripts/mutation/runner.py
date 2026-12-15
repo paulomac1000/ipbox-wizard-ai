@@ -108,11 +108,18 @@ def _baseline_identity(root: Path) -> dict[str, Any]:
     identity = capture_identity(root, verify_tree=True)
     if identity.source == "git":
         if identity.dirty or identity.worktree_matches_commit is not True:
+            status = subprocess.run(
+                ["git", "-C", str(root), "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            ).stdout
             raise CampaignError(
                 "campaign requires an exact, clean source tree: a dirty worktree or "
                 f"uncommitted changes would be mislabeled with the HEAD identity "
                 f"(dirty={identity.dirty}, "
-                f"worktree_matches_commit={identity.worktree_matches_commit})"
+                f"worktree_matches_commit={identity.worktree_matches_commit}) "
+                f"status={status[:500]!r}"
             )
         return {
             "source": "git",
