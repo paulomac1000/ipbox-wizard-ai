@@ -382,19 +382,21 @@ def validate_artifact(
                                     f"{mutant_id}: call-phase failures span multiple concrete "
                                     f"nodes: {report_call_failures_nodes!r}"
                                 )
-                            else:
-                                siblings = [
-                                    r
+                            # Single-concrete-node policy: EVERY structured report
+                            # must belong to the concrete failing nodeid — reports
+                            # from sibling parametrizations are foreign evidence.
+                            foreign = sorted(
+                                {
+                                    r.get("nodeid")
                                     for r in reports
                                     if r.get("nodeid") != concrete_node
-                                    and _node_matches(r.get("nodeid", ""), spec.detecting_test)
-                                ]
-                                if siblings:
-                                    problems.append(
-                                        f"{mutant_id}: structured reports contain sibling "
-                                        f"parametrized nodes: "
-                                        f"{sorted({r.get('nodeid') for r in siblings})!r}"
-                                    )
+                                }
+                            )
+                            if foreign:
+                                problems.append(
+                                    f"{mutant_id}: structured reports contain foreign node "
+                                    f"identities: {foreign!r}"
+                                )
             # Kill accounting: only records that introduced no semantic
             # problems of their own count as substantiated kills.
             if len(problems) == problems_before_record:

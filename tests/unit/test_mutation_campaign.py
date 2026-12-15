@@ -1073,31 +1073,40 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
         ),
         (
             "mixed_parametrized_nodes",
-            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
-                "reports",
-                [
-                    {
-                        "nodeid": record["detecting_test"] + "[A]",
-                        "when": "setup",
-                        "outcome": "passed",
-                        "exception_type": None,
-                        "longrepr_head": "",
-                    },
-                    {
-                        "nodeid": record["detecting_test"] + "[B]",
-                        "when": "call",
-                        "outcome": "failed",
-                        "exception_type": "AssertionError",
-                        "longrepr_head": "E   assert 390 == 325",
-                    },
-                    {
-                        "nodeid": record["detecting_test"] + "[A]",
-                        "when": "teardown",
-                        "outcome": "passed",
-                        "exception_type": None,
-                        "longrepr_head": "",
-                    },
-                ],
+            lambda record: (
+                # R9-F01 differential: synchronize failed_nodes with the
+                # concrete failing node [B] so the ONLY disqualifying problem
+                # is the cross-node phase assembly (round 8 would have passed
+                # this evidence; round 9 rejects the foreign nodeids).
+                record["mutant_result"].__setitem__(
+                    "failed_nodes", [record["detecting_test"] + "[B]"]
+                ),
+                record["mutant_result"]["visibility_dump"].__setitem__(
+                    "reports",
+                    [
+                        {
+                            "nodeid": record["detecting_test"] + "[A]",
+                            "when": "setup",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
+                        {
+                            "nodeid": record["detecting_test"] + "[B]",
+                            "when": "call",
+                            "outcome": "failed",
+                            "exception_type": "AssertionError",
+                            "longrepr_head": "E   assert 390 == 325",
+                        },
+                        {
+                            "nodeid": record["detecting_test"] + "[A]",
+                            "when": "teardown",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
+                    ],
+                ),
             ),
         ),
         (
@@ -1118,8 +1127,9 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
 def test_parametrized_semantic_negatives_are_rejected(
     campaign_artifact: dict[str, Any],
 ) -> None:
-    import dataclasses
-
+    expected_fragment = {
+        "mixed_parametrized_nodes": "not a consistent setup/call/teardown sequence",
+    }
     for name, mutate in _parametrized_validator_negatives(campaign_artifact):
         artifact = copy.deepcopy(campaign_artifact)
         record = artifact["mutants"][0]
@@ -1129,7 +1139,11 @@ def test_parametrized_semantic_negatives_are_rejected(
         verdict = validate_artifact(artifact)
         assert verdict["verdict"] == "FAILED", f"{name}: verdict {verdict['verdict']}"
         assert verdict["mandatory_killed"] < verdict["mandatory_total"], name
-    _ = dataclasses
+        fragment = expected_fragment.get(name)
+        if fragment:
+            assert any(fragment in problem for problem in verdict["problems"]), (
+                f"{name}: rejection is not the phase-telemetry problem: {verdict['problems']!r}"
+            )
 
 
 def test_parametrized_identity_negatives_at_aggregation(
