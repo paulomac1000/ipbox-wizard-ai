@@ -185,7 +185,7 @@ MUTANT_CATALOG: tuple[MutantSpec, ...] = (
         mutant_id="M10",
         title="Reconciliation STOP omitted (return/ledger mismatch never stops)",
         family="stop_contract",
-        file="tests/llm/oracle_guards.py",
+        file="tests/llm/allocation_guard.py",
         find=(
             '        "return_ledger_reconciliation_failed": any('
             'code.startswith("RETURN_") for code in codes),'

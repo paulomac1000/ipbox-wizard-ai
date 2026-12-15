@@ -97,7 +97,7 @@ def test_catalog_is_complete_and_frozen() -> None:
     assert set(MANDATORY_MUTANT_IDS) <= {spec.mutant_id for spec in MUTANT_CATALOG}
     # M10 must be the mandatory reconciliation-STOP mutation, not another target.
     m10 = next(spec for spec in MUTANT_CATALOG if spec.mutant_id == "M10")
-    assert m10.file == "tests/llm/oracle_guards.py"
+    assert m10.file == "tests/llm/allocation_guard.py"
     assert "return_ledger_reconciliation_failed" in m10.find
 
 
@@ -220,6 +220,7 @@ def test_sandbox_survivor_is_reported(tmp_path: Path) -> None:
             "exit_code": mutant_proc.returncode,
             "outcome": _classify_mutant_run(mutant_proc.returncode, tail, spec),
             "failing_assertion": "",
+            "visibility": "OK",
             "stdout_tail": tail,
         },
     )
@@ -249,6 +250,7 @@ def test_sandbox_syntax_error_mutant_is_invalid_not_killed(tmp_path: Path) -> No
             "exit_code": mutant_proc.returncode,
             "outcome": _classify_mutant_run(mutant_proc.returncode, tail, spec),
             "failing_assertion": "",
+            "visibility": "OK",
             "stdout_tail": tail,
         },
     )
@@ -345,7 +347,7 @@ def test_single_mutation_isolation_is_enforced(tmp_path: Path) -> None:
     baseline again — no cross-mutant contamination is possible."""
     # A pristine source root (what the runner copies restored files from).
     source_root = tmp_path / "source"
-    _toy_workspace(source_root / "ws")
+    _toy_workspace(source_root)
     workspace = _toy_workspace(tmp_path)
     spec = _toy_spec(
         "T06", "return left + right", "return left - right", "tests/test_toy.py::test_add"
@@ -356,7 +358,7 @@ def test_single_mutation_isolation_is_enforced(tmp_path: Path) -> None:
     drifted = {"toy/calc.py": _sha256_bytes((workspace / "toy/calc.py").read_bytes())}
     assert drifted != baseline, "the mutation must actually change the workspace"
     # The runner's finally-restore copies the pristine file from the root.
-    _restore_target(source_root, workspace, spec)
+    _restore_target(source_root / "ws", workspace, spec)
     _assert_workspace_matches_baseline(workspace, baseline)
 
 

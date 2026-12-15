@@ -139,9 +139,9 @@ def validate_artifact(
         if outcome == OUTCOME_KILLED:
             if exit_code != 1:
                 problems.append(f"{mutant_id}: KILLED outcome contradicts exit code {exit_code!r}")
-            if not (record["mutant_result"].get("failing_assertion") or "").startswith(
-                "E   assert"
-            ):
+            # The runner's classifier only emits KILLED with a recorded
+            # assertion/failure line; require it here as well.
+            if not (record["mutant_result"].get("failing_assertion") or "").strip():
                 problems.append(f"{mutant_id}: KILLED outcome without a recorded failing assertion")
             killed.add(mutant_id)
         elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:

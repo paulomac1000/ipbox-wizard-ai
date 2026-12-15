@@ -240,10 +240,18 @@ def _module_name(spec: MutantSpec) -> str:
     return spec.file.replace("/", ".").removesuffix(".py")
 
 
+def _read_json_if_exists(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def _write_visibility_plugin(
     workspace: Path,
     spec: MutantSpec,
     marker_path: Path,
+    dump_path: Path,
 ) -> str:
     """Generate a pytest plugin that proves, INSIDE the detecting subprocess,
     that importlib actually serves the mutated source for the target module.
@@ -265,6 +273,7 @@ def _write_visibility_plugin(
         f"    replace = {spec.replace!r}\n"
         f"    workspace = {str(workspace)!r}\n"
         f"    marker_path = {str(marker_path)!r}\n"
+        f"    dump_path = {str(dump_path)!r}\n"
         "    spec_obj = importlib.util.find_spec(module_name)\n"
         "    origin = spec_obj.origin if spec_obj else ''\n"
         "    source = ''\n"
@@ -275,6 +284,38 @@ def _write_visibility_plugin(
         "    baseline_absent = find not in source\n"
         "    origin_ok = bool(origin) and origin.startswith(workspace)\n"
         "    ok = mutated and baseline_absent and origin_ok\n"
+        "    import sys\n"
+        "    import inspect\n"
+        "    import json as _json\n"
+        "    import tests.llm.allocation_guard as _AG\n"
+        "    consts = ''.join(c for c in _AG.audit_facts.__code__.co_consts "
+        "if isinstance(c, str))\n"
+        "    dump = {\n"
+        "        'sys.path': sys.path,\n"
+        "        'oracle': __import__('tests.llm.oracle', fromlist=['x']).__file__,\n"
+        "        'safe': __import__('tests.llm.allocation_guard_safe', fromlist=['x']).__file__,\n"
+        "        'ag': _AG.__file__,\n"
+        "        'loaded_ag_consts_have_return': 'RETURN_' in consts,\n"
+        "    }\n"
+        "    try:\n"
+        "        from pathlib import Path as _P\n"
+        "        import yaml as _yaml\n"
+        "        _s = _yaml.safe_load((_P(workspace) / 'tests/llm/scenarios/"
+        "51_return_ledger_classification_shift_stop.yaml').read_text())\n"
+        "        from tests.llm.oracle import compute_reference as _cr\n"
+        "        _ref = _cr(_s)\n"
+        "        dump['scenario51'] = {\n"
+        "            'status': _ref['status'],\n"
+        "            'stops': _ref['stops_reviews']['stops'],\n"
+        "            'fact': _ref['decision_facts'].get("
+        "'return_ledger_reconciliation_failed'),\n"
+        "            'warnings': [w for w in _ref['stops_reviews']['warnings'] "
+        "if w.startswith('RETURN_')],\n"
+        "        }\n"
+        "    except Exception as exc:\n"
+        "        dump['scenario51'] = f'ERROR {exc}'\n"
+        "    with open(dump_path, 'w', encoding='utf-8') as handle:\n"
+        "        handle.write(_json.dumps(dump, default=str, indent=1))\n"
         "    with open(marker_path, 'w', encoding='utf-8') as handle:\n"
         "        handle.write('OK' if ok else 'STALE')\n",
         encoding="utf-8",
@@ -393,10 +434,11 @@ def _run_single_mutant(
     """Apply, exercise, run and classify one mutant in the prepared workspace."""
     applied: dict[str, Any] = _apply_mutation(workspace, spec)
     exercise = _exercise_probe(workspace, spec, baseline_targets[spec.file])
-    marker_path = workspace / "_mutation_visibility_marker"
-    plugin_module = _write_visibility_plugin(workspace, spec, marker_path)
-    if marker_path.exists():
-        marker_path.unlink()
+    marker_path = workspace.parent / f"_mutation_marker_{spec.mutant_id}"
+    dump_path = workspace.parent / f"_mutation_dump_{spec.mutant_id}.json"
+    plugin_module = _write_visibility_plugin(workspace, spec, marker_path, dump_path)
+    marker_path.unlink(missing_ok=True)
+    dump_path.unlink(missing_ok=True)
     mutant_proc, mutant_tail = _run_detecting_test(workspace, spec.detecting_test, plugin_module)
     visibility = "MISSING"
     if marker_path.is_file():
@@ -422,6 +464,7 @@ def _run_single_mutant(
             "failing_assertion": _failing_assertion_line(mutant_tail),
             "failed_nodes": failed_nodes,
             "visibility": visibility,
+            "visibility_dump": _read_json_if_exists(dump_path),
             "stdout_tail": mutant_tail,
             "duration_ms": duration_ms,
         },
