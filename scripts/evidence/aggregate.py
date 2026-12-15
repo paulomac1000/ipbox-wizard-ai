@@ -804,11 +804,38 @@ def _validate_mutation_campaign(
     except MutationArtifactValidationError as exc:
         problems.integrity.append(f"unit-tests: mutation campaign artifact rejected: {exc}")
         return None
-    baseline_commit = (payload.get("baseline") or {}).get("commit_sha")
-    if run_identity.commit_sha and baseline_commit != run_identity.commit_sha:
-        problems.integrity.append(
-            "unit-tests: mutation campaign baseline does not match the run revision"
-        )
+    baseline = payload.get("baseline") or {}
+    baseline_commit = baseline.get("commit_sha")
+    if run_identity.source == "git":
+        if baseline.get("source") != "git":
+            problems.integrity.append(
+                "unit-tests: mutation campaign identity source is not git while the "
+                "run identity is git"
+            )
+        if run_identity.commit_sha and baseline_commit != run_identity.commit_sha:
+            problems.integrity.append(
+                "unit-tests: mutation campaign baseline commit does not match the "
+                "run revision"
+            )
+        run_tree = getattr(run_identity, "tree_sha", None)
+        if run_tree and baseline.get("tree_sha") != run_tree:
+            problems.integrity.append(
+                "unit-tests: mutation campaign baseline tree does not match the run tree"
+            )
+    else:
+        # Filesystem identity (git-free archive): the campaign must also be
+        # filesystem-based and its digest must match the run digest.
+        if baseline.get("source") != "filesystem":
+            problems.integrity.append(
+                "unit-tests: mutation campaign identity source is not filesystem while "
+                "the run identity is filesystem"
+            )
+        run_digest = getattr(run_identity, "source_digest", None)
+        if run_digest and baseline.get("source_digest") != run_digest:
+            problems.integrity.append(
+                "unit-tests: mutation campaign baseline source digest does not match "
+                "the run source digest"
+            )
     if verdict["verdict"] != "COMPLETE":
         problems.integrity.append(
             f"unit-tests: mutation campaign verdict is {verdict['verdict']!r} "

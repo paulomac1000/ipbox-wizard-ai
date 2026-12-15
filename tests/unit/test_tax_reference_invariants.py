@@ -343,7 +343,9 @@ def test_scale_boundary_at_the_second_bracket() -> None:
 
 
 def test_historical_scale_reduction_applies_to_2019() -> None:
-    assert calculate_scale_tax(2019, 85528) == tax_round(Decimal("15181.22") - Decimal("548.30"))
+    # Independent derivation: 85528 * 17.75% = 15181.22; reduction 548.30;
+    # 15181.22 - 548.30 = 14632.92 -> whole-PLN half-up -> 14633.
+    assert calculate_scale_tax(2019, 85528) == 14633
 
 
 def test_limits_that_would_silently_clip_are_rejected() -> None:

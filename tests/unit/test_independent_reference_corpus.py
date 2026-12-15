@@ -291,6 +291,29 @@ def test_removed_stop_in_observation_is_detected() -> None:
         evaluate_report_observation(case, corrupted)
 
 
+def test_altered_status_in_observation_is_detected() -> None:
+    """Observed status corrupted from STOPPED to FINAL; all else valid."""
+    case, reference = _valid_stop_observation()
+    corrupted = copy.deepcopy(reference)
+    corrupted["status"] = "FINAL"
+    with pytest.raises(AssertionError, match="REF08"):
+        evaluate_report_observation(case, corrupted)
+
+
+def test_altered_review_classification_in_observation_is_detected() -> None:
+    """A valid-but-wrong REVIEW code must be rejected independently."""
+    case = next(c for c in REPORT_CASES if c.case_id == "REF10_INCOMPLETE_COVERAGE_IS_NOT_COMPLETE")
+    reference = compute_reference(copy.deepcopy(case.inputs["scenario"]))
+    evaluate_report_observation(case, reference)
+    corrupted = copy.deepcopy(reference)
+    reviews = corrupted["stops_reviews"]["reviews"]
+    corrupted["stops_reviews"]["reviews"] = [
+        "REVIEW_02" if item == "REVIEW_19" else item for item in reviews
+    ]
+    with pytest.raises(AssertionError, match="REF10"):
+        evaluate_report_observation(case, corrupted)
+
+
 def test_altered_amount_in_engine_observation_is_detected() -> None:
     """Corrupt one financial field of an otherwise valid observation."""
     case = next(c for c in ENGINE_CASES if c.case_id == "REF01_LINEAR_NEXUS_REMAINDER")

@@ -35,7 +35,11 @@ SOURCE_TYPE_INTERNAL = "INTERNAL_SPECIFICATION"
 CLAIM_INDEPENDENT = "INDEPENDENT_DERIVATION"
 CLAIM_CONFORMANCE = "ENGINE_CONFORMANCE"
 
-REVIEW_STATUS = "self-derived; independent ChatGPT-MCP review pending"
+REVIEW_STATUS = (
+    "self-derived; ChatGPT-MCP independent review round 1 CHANGES_REQUIRED, "
+    "round 2 CHANGES_REQUIRED (provenance actions tracked); no claim of "
+    "universal tax-law correctness"
+)
 
 # Complete synthetic month shared by report-level cases. Modeled on the public
 # synthetic scenario 01_basic_linear; contains no real-world data.
@@ -594,18 +598,30 @@ ALL_CASE_IDS: tuple[str, ...] = tuple(
 # Per-case provenance clarifications: which part of each case is supported by
 # the cited year-specific source and which part is the internal specification
 # under test. The citation supports the rule value, never the arithmetic or the
-# STOP/REVIEW application contract. Freeze chronology holds by construction:
-# this module is pure data (AST-checked to never import the engine), not by
-# commit history.
+# STOP/REVIEW application contract.
+#
+# Independence claims, separated explicitly:
+# * Implementation independence holds BY CONSTRUCTION: this module is pure data
+#   and an AST check forbids engine imports. It does not derive values from the
+#   engine at test time.
+# * Chronological freeze-before-execution is a PROCESS property of how this
+#   corpus was authored and reviewed; it cannot be proven from this artifact
+#   alone and is recorded in the corpus review status instead.
+# * Legal authority: the cited sources support the rule VALUES for the stated
+#   years; the arithmetic, rounding application, STOP/REVIEW contracts and
+#   allocation policies are internal specifications under test, not claims of
+#   legal correctness.
 PROVENANCE_NOTES: dict[str, str] = {
     "REF01_LINEAR_NEXUS_REMAINDER": (
         "MF_IPBOX_2019 supports the 5% qualified-IP rate and the ordinary-rate "
-        "treatment of the remainder; the 19% linear rate and the arithmetic "
-        "derivation are the internal specification under test."
+        "treatment of the remainder; MF_LINEAR_CURRENT supports the 19% linear "
+        "business rate for the relevant years; the arithmetic derivation is the "
+        "internal specification under test."
     ),
     "REF02_NEXUS_ZERO": (
         "MF_IPBOX_2019 supports zero qualified income without preferential tax; "
-        "the ordinary-taxation arithmetic is internal."
+        "MF_LINEAR_CURRENT supports the 19% ordinary business rate; the arithmetic "
+        "is internal."
     ),
     "REF03_SCALE_COMBINED": (
         "MF_SCALE_CURRENT supports the 2025 scale (12%/32%, 120k threshold, "

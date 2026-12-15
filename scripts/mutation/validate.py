@@ -22,6 +22,7 @@ fake a campaign.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -47,6 +48,10 @@ class ArtifactValidationError(ValueError):
 
 def _canonical(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def _spec_by_id(catalog: tuple[MutantSpec, ...]) -> dict[str, MutantSpec]:
@@ -150,9 +155,28 @@ def validate_artifact(
     missing = [mid for mid in MANDATORY_MUTANT_IDS if mid not in seen]
     if missing:
         raise ArtifactValidationError(f"incomplete catalog: missing mandatory mutants {missing}")
+    # Every catalog entry must be accounted for, including additional mutants.
+    all_catalog_ids = {spec.mutant_id for spec in catalog}
+    unaccounted = sorted(all_catalog_ids - seen)
+    if unaccounted:
+        raise ArtifactValidationError(f"incomplete catalog: unaccounted mutants {unaccounted}")
 
     mandatory = set(MANDATORY_MUTANT_IDS)
-    verdict = "COMPLETE" if not problems and mandatory <= killed else "FAILED"
+    cleanup = artifact.get("summary") or {}
+    cleanup_ok = (
+        cleanup.get("cleanup_ok") is True
+        and cleanup.get("main_tree_unchanged") is True
+        and cleanup.get("workspace_removed") is True
+    )
+    if not cleanup_ok:
+        problems.append("cleanup or shared-tree verification was not successful")
+    if cleanup.get("abort_note"):
+        problems.append("campaign aborted early")
+    verdict = (
+        "COMPLETE"
+        if not problems and mandatory <= killed and cleanup_ok and not cleanup.get("abort_note")
+        else "FAILED"
+    )
     reported = (artifact.get("summary") or {}).get("verdict")
     if reported is not None and reported != verdict:
         raise ArtifactValidationError(

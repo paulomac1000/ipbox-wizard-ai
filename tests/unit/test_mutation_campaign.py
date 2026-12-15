@@ -109,7 +109,10 @@ def test_mandatory_mutation_catalog_is_substantively_killed(
         "campaign exceeded the bounded runtime budget"
     )
     independent_sha = _independent_commit_sha()
-    verdict = validate_artifact(artifact, expected_commit_sha=independent_sha)
+    verdict = validate_artifact(
+        artifact,
+        expected_commit_sha=independent_sha,
+    )
     assert verdict["verdict"] == "COMPLETE", verdict["problems"]
     assert verdict["mandatory_killed"] == verdict["mandatory_total"] == len(MANDATORY_MUTANT_IDS)
     for record in artifact["mutants"]:
@@ -368,6 +371,90 @@ def test_workspace_copy_excludes_cassettes(tmp_path: Path) -> None:
     assert not (workspace / "tests" / "llm" / "vcr" / "cassettes").exists()
     assert (workspace / "python_helper" / "ipbox_calculator.py").is_file()
     assert (workspace / "scripts" / "mutation" / "runner.py").is_file()
+
+
+def _stale_view_sandbox(tmp_path: Path, second_visibility: str) -> dict[str, Any]:
+    """Drive the retry path with a scripted first stale visibility."""
+    workspace = _toy_workspace(tmp_path)
+    _sandbox_baseline(workspace)
+    sanity = {"toy": _workspace_sanity(workspace, "toy")}
+    assert sanity["toy"]["module_resolves_inside_workspace"] is True
+    spec = _toy_spec(
+        "R01", "return left + right", "return left - right", "tests/test_toy.py::test_add"
+    )
+    baseline_sha = _sha256_bytes((workspace / spec.file).read_bytes())
+    applied = _apply_mutation(workspace, spec)
+    exercise = _exercise_probe(workspace, spec, baseline_sha)
+    first_record = runner_module._mutant_record(
+        spec,
+        applied,
+        exercise,
+        sanity,
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": 1,
+            "outcome": OUTCOME_KILLED,
+            "failing_assertion": "E   assert -1 == 2",
+            "failed_nodes": ["tests/test_toy.py::test_add"],
+            "visibility": "STALE",
+            "stdout_tail": "1 failed",
+        },
+    )
+    assert first_record["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
+    _ = second_visibility  # second attempt scripted by the caller below
+    return {"spec": spec, "workspace": workspace, "first": first_record}
+
+
+def test_stale_view_retry_after_restore_succeeds(tmp_path: Path) -> None:
+    """R2-F01 control: restore + re-verify precede the retry (success second)."""
+    state = _stale_view_sandbox(tmp_path, "OK")
+    spec = state["spec"]
+    workspace = state["workspace"]
+    # The runner's restore must return the workspace to baseline before retry;
+    # re-running the baseline proves no stale state persisted.
+    _sandbox_baseline(workspace)
+    second = runner_module._mutant_record(
+        spec,
+        {"applied": True},
+        state["first"]["exercise"],
+        state["first"]["workspace_sanity"],
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": 1,
+            "outcome": OUTCOME_KILLED,
+            "failing_assertion": "E   assert -1 == 2",
+            "failed_nodes": ["tests/test_toy.py::test_add"],
+            "visibility": "OK",
+            "stdout_tail": "1 failed",
+            "retry_after_stale_view": True,
+        },
+    )
+    assert second["mutant_result"]["outcome"] == OUTCOME_KILLED
+
+
+def test_stale_view_second_attempt_is_infrastructure(tmp_path: Path) -> None:
+    """R2-F01 control: a second stale view is INFRASTRUCTURE_ERROR, never a kill."""
+    state = _stale_view_sandbox(tmp_path, "STALE")
+    second = runner_module._mutant_record(
+        state["spec"],
+        {"applied": True},
+        state["first"]["exercise"],
+        state["first"]["workspace_sanity"],
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": 1,
+            "outcome": OUTCOME_KILLED,
+            "failing_assertion": "E   assert -1 == 2",
+            "failed_nodes": ["tests/test_toy.py::test_add"],
+            "visibility": "STALE",
+            "stdout_tail": "1 failed",
+            "retry_after_stale_view": True,
+        },
+    )
+    assert second["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
 
 
 def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:

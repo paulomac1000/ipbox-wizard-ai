@@ -41,7 +41,13 @@ from typing import Any
 
 from scripts.evidence.identity import capture_identity
 
-from .catalog import MUTANT_CATALOG, MutantSpec, catalog_digest, validate_catalog
+from .catalog import (
+    MANDATORY_MUTANT_IDS,
+    MUTANT_CATALOG,
+    MutantSpec,
+    catalog_digest,
+    validate_catalog,
+)
 
 SCHEMA_VERSION = "mutation-campaign/1"
 PER_RUN_TIMEOUT_SECONDS = 240
@@ -262,20 +268,39 @@ def _write_visibility_plugin(
     marker_path: Path,
     dump_path: Path,
 ) -> str:
-    """Generate a pytest plugin that proves, INSIDE the detecting subprocess,
-    that importlib actually serves the mutated source for the target module.
+    """Generate a generic pytest plugin that, INSIDE the detecting subprocess:
 
-    The plugin records OK / STALE into ``marker_path`` at pytest_configure,
-    before any test module import, so a stale filesystem view can never be
-    counted as a substantive kill.
+    * records structured per-report results (nodeid, phase, outcome) for the
+      exact detecting node, so classification uses pytest reports instead of
+      parsing stdout text;
+    * proves via importlib that the target module is served from inside the
+      workspace with the mutated source (catches stale views).
     """
     module_name = _module_name(spec)
     plugin = workspace / "mutation_visibility_probe.py"
     plugin.write_text(
         "import importlib.util\n"
+        "import json\n"
         "import os\n"
         "\n"
-        "def pytest_configure(config):\n"
+        "reports = []\n"
+        "\n"
+        "def pytest_runtest_logreport(report):\n"
+        f"    target = {spec.detecting_test!r}\n"
+        "    if report.nodeid == target or report.nodeid.startswith(target + '[') "
+        "or report.nodeid.startswith(target):\n"
+        "        head = ''\n"
+        "        try:\n"
+        "            text = report.longreprtext or ''\n"
+        "            head = text[-1500:]\n"
+        "        except Exception:\n"
+        "            head = ''\n"
+        "        reports.append(\n"
+        "            {'nodeid': report.nodeid, 'when': report.when,\n"
+        "             'outcome': report.outcome, 'longrepr_head': head}\n"
+        "        )\n"
+        "\n"
+        "def pytest_sessionfinish(session, exitstatus):\n"
         f"    module_name = {module_name!r}\n"
         f"    has_replace = {bool(spec.replace)!r}\n"
         f"    find = {spec.find!r}\n"
@@ -292,44 +317,57 @@ def _write_visibility_plugin(
         "    mutated = replace in source if has_replace else (find not in source)\n"
         "    baseline_absent = find not in source\n"
         "    origin_ok = bool(origin) and origin.startswith(workspace)\n"
-        "    ok = mutated and baseline_absent and origin_ok\n"
-        "    import sys\n"
-        "    import inspect\n"
-        "    import json as _json\n"
-        "    import tests.llm.allocation_guard as _AG\n"
-        "    consts = ''.join(c for c in _AG.audit_facts.__code__.co_consts "
-        "if isinstance(c, str))\n"
         "    dump = {\n"
-        "        'sys.path': sys.path,\n"
-        "        'oracle': __import__('tests.llm.oracle', fromlist=['x']).__file__,\n"
-        "        'safe': __import__('tests.llm.allocation_guard_safe', fromlist=['x']).__file__,\n"
-        "        'ag': _AG.__file__,\n"
-        "        'loaded_ag_consts_have_return': 'RETURN_' in consts,\n"
+        "        'workspace_origin_ok': origin_ok,\n"
+        "        'mutated_source_visible': mutated and baseline_absent,\n"
+        "        'reports': reports,\n"
         "    }\n"
-        "    try:\n"
-        "        from pathlib import Path as _P\n"
-        "        import yaml as _yaml\n"
-        "        _s = _yaml.safe_load((_P(workspace) / 'tests/llm/scenarios/"
-        "51_return_ledger_classification_shift_stop.yaml').read_text())\n"
-        "        from tests.llm.oracle import compute_reference as _cr\n"
-        "        _ref = _cr(_s)\n"
-        "        dump['scenario51'] = {\n"
-        "            'status': _ref['status'],\n"
-        "            'stops': _ref['stops_reviews']['stops'],\n"
-        "            'fact': _ref['decision_facts'].get("
-        "'return_ledger_reconciliation_failed'),\n"
-        "            'warnings': [w for w in _ref['stops_reviews']['warnings'] "
-        "if w.startswith('RETURN_')],\n"
-        "        }\n"
-        "    except Exception as exc:\n"
-        "        dump['scenario51'] = f'ERROR {exc}'\n"
-        "    with open(dump_path, 'w', encoding='utf-8') as handle:\n"
-        "        handle.write(_json.dumps(dump, default=str, indent=1))\n"
+        "    ok = origin_ok and mutated and baseline_absent\n"
         "    with open(marker_path, 'w', encoding='utf-8') as handle:\n"
-        "        handle.write('OK' if ok else 'STALE')\n",
+        "        handle.write('OK' if ok else 'STALE')\n"
+        "    with open(dump_path, 'w', encoding='utf-8') as handle:\n"
+        "        handle.write(json.dumps(dump, indent=1))\n",
         encoding="utf-8",
     )
     return "mutation_visibility_probe"
+
+
+def _classify_from_reports(
+    exit_code: int, target_reports: list[dict[str, Any]], spec: MutantSpec
+) -> str | None:
+    """Structured classification from pytest reports (preferred). Returns None
+    when no reports were captured (plugin missing) so the textual fallback
+    still applies."""
+    if not target_reports:
+        return None
+    if exit_code == 0:
+        return OUTCOME_SURVIVED
+    if exit_code != 1:
+        return None
+    base_name = spec.detecting_test.split("::", 1)[-1].split("[", 1)[0]
+    target_failures = [
+        r
+        for r in target_reports
+        if r.get("when") == "call"
+        and r.get("outcome") == "failed"
+        and (
+            r.get("nodeid", "").startswith(spec.detecting_test) or base_name in r.get("nodeid", "")
+        )
+    ]
+    infrastructure = [
+        r
+        for r in target_reports
+        if r.get("outcome") not in ("passed", "failed")
+        or (r.get("when") in ("setup", "teardown") and r.get("outcome") != "passed")
+    ]
+    detail = "".join(r.get("longrepr_head", "") for r in target_failures)
+    if EXCEPTION_LINE_PATTERN.search(detail):
+        return OUTCOME_INVALID
+    if infrastructure:
+        return OUTCOME_INFRASTRUCTURE
+    if target_failures and ASSERT_LINE_PATTERN.search(detail):
+        return OUTCOME_KILLED
+    return OUTCOME_INVALID
 
 
 def _classify_mutant_run(exit_code: int, tail: str, spec: MutantSpec) -> str:
@@ -493,11 +531,12 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     shared_before = {spec.file: _sha256_file(root / spec.file) for spec in MUTANT_CATALOG}
     baseline_targets = dict(shared_before)
 
-    workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
+    workspace_root: Path | None = None
     records: list[dict[str, Any]] = []
     workspace_removed = False
     abort_note: str | None = None
     try:
+        workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
         _copy_workspace(root, workspace_root)
 
         packages = sorted({spec.file.split("/")[0] for spec in MUTANT_CATALOG if "/" in spec.file})
@@ -542,17 +581,25 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
                         {"outcome": OUTCOME_INVALID, "exit_code": None, "command": None},
                     )
                 if record["mutant_result"].get("visibility") not in (None, "OK"):
-                    # A stale in-process view of the mutated source: retry once
-                    # from a freshly mutated workspace; a second stale view is
+                    # A stale in-process view of the mutated source: restore the
+                    # pristine target, re-verify baseline bytes, then retry once
+                    # from a freshly mutated workspace. A second stale view is
                     # recorded as INFRASTRUCTURE_ERROR by _mutant_record.
-                    record = _run_single_mutant(
-                        spec,
-                        workspace_root,
-                        sanity,
-                        baseline_targets,
-                        baseline_cache,
-                        root,
-                    )
+                    _restore_target(root, workspace_root, spec)
+                    _assert_workspace_matches_baseline(workspace_root, baseline_targets)
+                    try:
+                        record = _run_single_mutant(
+                            spec,
+                            workspace_root,
+                            sanity,
+                            baseline_targets,
+                            baseline_cache,
+                            root,
+                        )
+                    except _MutationNotApplicableError as exc:
+                        raise CampaignError(
+                            f"{spec.mutant_id}: retry re-apply failed: {exc}"
+                        ) from exc
                     record["mutant_result"]["retry_after_stale_view"] = True
                 record["record_digest"] = _record_digest(record)
                 records.append(record)
@@ -572,14 +619,29 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
                 # Single-mutation isolation: restore before the next mutant.
                 _restore_target(root, workspace_root, spec)
                 _assert_workspace_matches_baseline(workspace_root, baseline_targets)
+        abort_exc = None
+    except CampaignError as exc:
+        abort_exc = exc
+        abort_note = str(exc)
     finally:
-        shutil.rmtree(workspace_root, ignore_errors=True)
-        workspace_removed = not workspace_root.exists()
+        if workspace_root is not None:
+            shutil.rmtree(workspace_root, ignore_errors=True)
+            workspace_removed = not workspace_root.exists()
 
     shared_after = {spec.file: _sha256_file(root / spec.file) for spec in MUTANT_CATALOG}
     tree_unchanged = shared_before == shared_after
+    tree_error: CampaignError | None = None
     if not tree_unchanged:
-        raise CampaignError("the shared tree changed during the campaign")
+        tree_error = CampaignError("the shared tree changed during the campaign")
+
+    # Complete failure accounting: every catalog mutant appears in the artifact,
+    # even when the campaign aborted before reaching it.
+    recorded_ids = {record["id"] for record in records}
+    for spec in MUTANT_CATALOG:
+        if spec.mutant_id not in recorded_ids:
+            pending = _not_run_record(spec, abort_note or "campaign aborted before execution")
+            pending["record_digest"] = _record_digest(pending)
+            records.append(pending)
 
     counts = {
         key: 0
@@ -593,11 +655,26 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     }
     for record in records:
         counts[record["mutant_result"]["outcome"]] += 1
-    mandatory = {spec.mutant_id for spec in MUTANT_CATALOG}
+    mandatory = set(MANDATORY_MUTANT_IDS)
+    catalog_ids = {spec.mutant_id for spec in MUTANT_CATALOG}
+    accounted = {record["id"] for record in records}
+    unaccounted = sorted(catalog_ids - accounted)
     killed_ids = {
         record["id"] for record in records if record["mutant_result"]["outcome"] == OUTCOME_KILLED
     }
-    verdict = "COMPLETE" if mandatory <= killed_ids and not abort_note else "FAILED"
+    cleanup_ok = tree_unchanged and workspace_removed
+    verdict = (
+        "COMPLETE"
+        if (
+            mandatory <= killed_ids
+            and not abort_note
+            and not unaccounted
+            and cleanup_ok
+            and abort_exc is None
+            and tree_error is None
+        )
+        else "FAILED"
+    )
 
     artifact: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -614,6 +691,8 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
             "mandatory_killed": len(mandatory & killed_ids),
             "verdict": verdict,
             "abort_note": abort_note,
+            "unaccounted_mutants": unaccounted,
+            "cleanup_ok": cleanup_ok,
             "main_tree_unchanged": tree_unchanged,
             "workspace_disposition": "removed" if workspace_removed else "REMOVAL_FAILED",
             "workspace_removed": workspace_removed,
@@ -634,4 +713,8 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
             json.dumps(artifact, ensure_ascii=False, indent=2, sort_keys=True),
             encoding="utf-8",
         )
+    if tree_error is not None:
+        raise tree_error
+    if abort_exc is not None:
+        raise abort_exc
     return artifact
