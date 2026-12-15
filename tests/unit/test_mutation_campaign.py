@@ -505,7 +505,7 @@ def _install_sequenced_visibility(
             "_p.Path(workspace).resolve())\n"
             "    dump = {'workspace_origin_ok': origin_ok, 'mutated_source_visible': "
             "visibility == 'OK', 'loaded_module_file': origin, 'workspace_path': "
-            "str(_p.Path(workspace).resolve()), 'reports': []}\n"
+            "str(_p.Path(workspace).resolve()), 'reports': reports}\n"
             "    with open(marker_path, 'w') as h:\n"
             "        h.write(visibility)\n"
             "    with open(dump_path, 'w') as h:\n"
