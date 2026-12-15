@@ -508,8 +508,12 @@ def _install_sequenced_visibility(
             "str(_p.Path(workspace).resolve()), 'reports': reports}\n"
             "    with open(marker_path, 'w') as h:\n"
             "        h.write(visibility)\n"
+            "    try:\n"
+            "        _payload = _json.dumps(dump)\n"
+            "    except Exception as _exc:\n"
+            "        _payload = 'DUMP-ERROR: ' + repr(_exc)\n"
             "    with open(dump_path, 'w') as h:\n"
-            "        h.write(_json.dumps(dump))\n",
+            "        h.write(_payload)\n",
             encoding="utf-8",
         )
         return "mutation_visibility_probe"
