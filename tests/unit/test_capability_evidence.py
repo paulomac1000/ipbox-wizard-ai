@@ -36,9 +36,9 @@ from scripts.evidence.producers import (
     resolve_producer_argv,
     run_producer,
 )
-from scripts.mutation.runner import _record_digest as _mutation_record_digest
 from scripts.evidence.registry import CAPABILITIES, validate_registry
 from scripts.evidence.suite_policy import SUITE_POLICIES, SuitePolicy, validate_suite_policies
+from scripts.mutation.runner import _record_digest as _mutation_record_digest
 
 ROOT = Path(__file__).resolve().parents[2]
 _REAL_IS_CROSS_CHECKOUT = aggregate.is_cross_checkout
@@ -179,7 +179,6 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
     from scripts.mutation.runner import (
         OUTCOME_KILLED,
         SCHEMA_VERSION,
-        _classify_from_reports,
         _record_digest,
     )
 
