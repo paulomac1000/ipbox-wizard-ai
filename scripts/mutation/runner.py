@@ -174,7 +174,7 @@ def _run_detecting_test(
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     command = _pytest_command(node_id, plugin_module)
     proc = _run(command, workspace)
-    tail = "\n".join((proc.stdout or "").strip().splitlines()[-30:])
+    tail = "\n".join((proc.stdout or "").strip().splitlines()[-80:])
     return proc, tail
 
 
