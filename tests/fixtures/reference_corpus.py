@@ -314,6 +314,11 @@ MIX_POLICY_CASE: dict[str, Any] = {
     "expected_effective_key": 0.9,
     "w_substitution_would_give": 437.5,
     "invariant": "explicit documented MIX key is independent of the W coefficient",
+    "year": "year-independent (allocation policy, 2019-2026)",
+    "tax_form": "all supported forms",
+    "rounding_policy": "grosz half-up (money()) on the MIX amount split",
+    "expected_stops": (),
+    "expected_reviews": (),
     "source_ids": (),
     "source_type": SOURCE_TYPE_SYNTHETIC,
     "assumptions": (
@@ -333,6 +338,14 @@ MULTI_IP_CONSERVATION_CASES: tuple[dict[str, Any], ...] = (
         "ip_revenues": {"projA": 25.0, "projB": 12.5, "projC": 12.5},
         "expected_stage1": 50.00,
         "expected_projects": {"projA": 25.00, "projB": 12.50, "projC": 12.50},
+        "year": "year-independent (allocation policy, 2019-2026)",
+        "tax_form": "all supported forms",
+        "rounding_policy": "grosz largest-remainder, deterministic tie-break",
+        "expected_stops": (),
+        "expected_reviews": (),
+        "source_ids": (),
+        "source_type": SOURCE_TYPE_INTERNAL,
+        "review_status": REVIEW_STATUS,
     },
     {
         "case_id": "REF07B_MULTI_IP_ODD_GROSZ_LARGEST_REMAINDER",
@@ -345,6 +358,14 @@ MULTI_IP_CONSERVATION_CASES: tuple[dict[str, Any], ...] = (
         # (fraction, name) sort, so the lexicographically LAST name gains
         # the retained grosz.
         "expected_projects": {"a": 0.01, "b": 0.02},
+        "year": "year-independent (allocation policy, 2019-2026)",
+        "tax_form": "all supported forms",
+        "rounding_policy": "grosz largest-remainder, deterministic tie-break",
+        "expected_stops": (),
+        "expected_reviews": (),
+        "source_ids": (),
+        "source_type": SOURCE_TYPE_INTERNAL,
+        "review_status": REVIEW_STATUS,
     },
 )
 MULTI_IP_INVARIANT = (
@@ -461,7 +482,7 @@ REPORT_CASES: tuple[ReferenceCase, ...] = (
                 "assertions": {"rok": 2025},
                 "input": _report_input(
                     ulgi={
-                        "ikze": 15612.00,
+                        "ikze": 15611.41,
                         "weryfikacja": {
                             "ikze": {
                                 "zweryfikowana": True,

@@ -39,7 +39,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from scripts.evidence.identity import capture_identity
+from scripts.evidence.identity import capture_identity_with_inventory
 
 from .catalog import (
     MANDATORY_MUTANT_IDS,
@@ -86,7 +86,9 @@ def _clean_env() -> dict[str, str]:
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE", "BASH_FUNC_"))
+        # PYTEST_* is stripped so an inherited PYTEST_ADDOPTS (e.g. --setup-only)
+        # can never suppress the detecting test's call phase.
+        if not key.startswith(("COV_CORE", "BASH_FUNC_", "PYTEST_"))
         and key not in {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"}
     }
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -109,9 +111,11 @@ def _run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         ) from exc
 
 
-def _baseline_identity(root: Path) -> dict[str, Any]:
-    """Bind the campaign to the #19 source identity (git or filesystem)."""
-    identity = capture_identity(root, verify_tree=True)
+def _baseline_identity_with_inventory(
+    root: Path,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return the identity dict AND the inventory from the SAME byte snapshot."""
+    identity, inventory = capture_identity_with_inventory(root, verify_tree=True)
     if identity.source == "git":
         if identity.dirty or identity.worktree_matches_commit is not True:
             status = subprocess.run(
@@ -127,45 +131,168 @@ def _baseline_identity(root: Path) -> dict[str, Any]:
                 f"worktree_matches_commit={identity.worktree_matches_commit}) "
                 f"status={status[:500]!r}"
             )
-        return {
-            "source": "git",
-            "commit_sha": identity.commit_sha,
-            "tree_sha": identity.tree_sha,
+        return (
+            {
+                "source": "git",
+                "commit_sha": identity.commit_sha,
+                "tree_sha": identity.tree_sha,
+                "source_digest": identity.source_digest,
+                "source_file_count": identity.source_file_count,
+            },
+            inventory,
+        )
+    return (
+        {
+            "source": "filesystem",
+            "commit_sha": None,
+            "tree_sha": None,
             "source_digest": identity.source_digest,
             "source_file_count": identity.source_file_count,
-        }
-    return {
-        "source": "filesystem",
-        "commit_sha": None,
-        "tree_sha": None,
-        "source_digest": identity.source_digest,
-        "source_file_count": identity.source_file_count,
-    }
+        },
+        inventory,
+    )
 
 
-def _copy_workspace(root: Path, destination: Path) -> None:
-    # Fresh mtimes (shutil.copy, not copy2): stale-mtime imports are one
-    # classic way a mutated workspace silently imports baseline code.
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "cassettes")
-    shutil.copytree(
-        root / "python_helper",
-        destination / "python_helper",
-        ignore=ignore,
-        copy_function=shutil.copy,
-    )
-    shutil.copytree(
-        root / "tests",
-        destination / "tests",
-        ignore=ignore,
-        copy_function=shutil.copy,
-    )
-    shutil.copytree(
-        root / "scripts",
-        destination / "scripts",
-        ignore=ignore,
-        copy_function=shutil.copy,
-    )
-    shutil.copy(root / "pyproject.toml", destination / "pyproject.toml")
+def _reject_symlinks(root: Path) -> None:
+    """Fail closed: the executable trees must contain no symbolic links.
+
+    ``copytree`` can preserve links that escape the verified inventory, so the
+    campaign refuses to run instead of copying an unverifiable workspace.
+    """
+    offenders: list[str] = []
+    for base in _SOURCE_TREES:
+        base_dir = root / base
+        if base_dir.is_symlink():
+            offenders.append(base)
+            continue
+        if not base_dir.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base_dir, followlinks=False):
+            for name in [*dirnames, *filenames]:
+                candidate = Path(dirpath) / name
+                if candidate.is_symlink():
+                    offenders.append(candidate.relative_to(root).as_posix())
+    if (root / "pyproject.toml").is_symlink():
+        offenders.append("pyproject.toml")
+    if offenders:
+        raise CampaignError(
+            "executable source trees must not contain symbolic links; "
+            f"refusing to copy an unverifiable workspace: {sorted(offenders)[:10]}"
+        )
+
+
+def _copy_workspace(root: Path, destination: Path, manifest: dict[str, str]) -> None:
+    """Copy exactly the verified manifest; the copy equals the manifest by construction.
+
+    Fresh mtimes (``shutil.copy``, not ``copy2``): stale-mtime imports are one
+    classic way a mutated workspace silently imports baseline code.
+    """
+    for relative in manifest:
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(root / relative, target)
+
+
+_COPY_IGNORE_PARTS = frozenset({"__pycache__", "cassettes"})
+_SOURCE_TREES = ("python_helper", "tests", "scripts")
+
+
+def _iter_tree_files(root: Path) -> list[str]:
+    """Enumerate source-tree files with the SAME policy as the workspace copy:
+    no descent into ignored or symlinked directories, no .pyc files."""
+    found: list[str] = []
+    for base in _SOURCE_TREES:
+        base_dir = root / base
+        if not base_dir.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base_dir, followlinks=False):
+            dirnames[:] = sorted(name for name in dirnames if name not in _COPY_IGNORE_PARTS)
+            for name in sorted(filenames):
+                path = Path(dirpath) / name
+                if path.suffix == ".pyc":
+                    continue
+                found.append(path.relative_to(root).as_posix())
+    return sorted(found)
+
+
+def _executable_projection(inventory: dict[str, str]) -> set[str]:
+    """Expected executable file set, derived from the identity inventory ONLY.
+
+    Applying the workspace inclusion policy to inventory keys (never to a disk
+    walk) binds the manifest to the captured snapshot: a file the identity
+    recorded cannot silently vanish from the manifest just because it was
+    missing during a later traversal.
+    """
+    projected: set[str] = set()
+    if "pyproject.toml" in inventory:
+        projected.add("pyproject.toml")
+    for relative in inventory:
+        parts = Path(relative).parts
+        if not parts or parts[0] not in _SOURCE_TREES:
+            continue
+        if _COPY_IGNORE_PARTS & set(parts[:-1]):
+            continue
+        if parts[-1].endswith(".pyc"):
+            continue
+        projected.add(relative)
+    return projected
+
+
+def _workspace_manifest_from_inventory(inventory: dict[str, str], root: Path) -> dict[str, str]:
+    """Derive the executable manifest from the identity snapshot inventory.
+
+    Membership comes from the inventory projection; the disk walk is compared
+    against it in BOTH directions so neither an inventory file missing on disk
+    nor an unrecorded disk file can be executed under the captured identity.
+    """
+    expected = _executable_projection(inventory)
+    observed = set(_iter_tree_files(root))
+    if (root / "pyproject.toml").is_file():
+        observed.add("pyproject.toml")
+    missing = sorted(expected - observed)
+    unexpected = sorted(observed - expected)
+    if missing or unexpected:
+        raise CampaignError(
+            "executable file set differs from the recorded identity snapshot; "
+            f"missing on disk: {missing[:10]}, outside the snapshot: {unexpected[:10]}"
+        )
+    return {relative: inventory[relative] for relative in sorted(expected)}
+
+
+def _workspace_manifest(root: Path) -> dict[str, str]:
+    """Hash every executable file on disk (convenience for tests/verification).
+
+    run_campaign itself derives its manifest from the identity inventory
+    (``_workspace_manifest_from_inventory``) so the manifest and the recorded
+    identity share one byte snapshot.
+    """
+    manifest = {relative: _sha256_file(root / relative) for relative in _iter_tree_files(root)}
+    manifest["pyproject.toml"] = _sha256_file(root / "pyproject.toml")
+    return manifest
+
+
+def _verify_workspace_copy(workspace: Path, manifest: dict[str, str]) -> None:
+    expected = set(manifest)
+    observed = set(_iter_tree_files(workspace))
+    if (workspace / "pyproject.toml").is_file():
+        observed.add("pyproject.toml")
+    unexpected = sorted(observed - expected)
+    missing = sorted(expected - observed)
+    if unexpected or missing:
+        raise CampaignError(
+            "copied workspace file set differs from the captured source identity; "
+            f"unexpected: {unexpected[:10]}, missing: {missing[:10]}"
+        )
+    drift = [
+        relative
+        for relative, digest in manifest.items()
+        if _sha256_file(workspace / relative) != digest
+    ]
+    if drift:
+        raise CampaignError(
+            "copied workspace does not match the captured source identity; "
+            f"drifted files: {drift[:10]}"
+        )
 
 
 def _pytest_command(node_id: str, plugin_module: str | None = None) -> list[str]:
@@ -603,7 +730,11 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     """Execute the full frozen catalog in isolation and return the campaign artifact."""
     validate_catalog()
     root = root.resolve()
-    identity = _baseline_identity(root)
+    _reject_symlinks(root)
+    # One byte snapshot: the manifest is derived from the inventory the identity
+    # digested, so it cannot describe different bytes than the recorded baseline.
+    identity, inventory = _baseline_identity_with_inventory(root)
+    workspace_manifest = _workspace_manifest_from_inventory(inventory, root)
     started = time.time()
     sha_hint = (identity.get("commit_sha") or identity.get("source_digest") or "")[:8]
     run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + sha_hint
@@ -617,7 +748,8 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     abort_note: str | None = None
     try:
         workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
-        _copy_workspace(root, workspace_root)
+        _copy_workspace(root, workspace_root, workspace_manifest)
+        _verify_workspace_copy(workspace_root, workspace_manifest)
 
         packages = sorted({spec.file.split("/")[0] for spec in MUTANT_CATALOG if "/" in spec.file})
         sanity: dict[str, Any] = {}
@@ -743,10 +875,15 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
         record["id"] for record in records if record["mutant_result"]["outcome"] == OUTCOME_KILLED
     }
     cleanup_ok = tree_unchanged and workspace_removed
+    admissible_outcomes = {OUTCOME_KILLED, OUTCOME_SURVIVED}
+    all_records_admissible = all(
+        record["mutant_result"]["outcome"] in admissible_outcomes for record in records
+    )
     verdict = (
         "COMPLETE"
         if (
             mandatory <= killed_ids
+            and all_records_admissible
             and not abort_note
             and not unaccounted
             and cleanup_ok
@@ -763,6 +900,10 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
         "baseline": identity,
         "catalog_digest": catalog_digest(),
         "catalog_size": len(MUTANT_CATALOG),
+        "workspace_manifest_digest": _sha256_bytes(
+            json.dumps(workspace_manifest, sort_keys=True, separators=(",", ":")).encode()
+        ),
+        "workspace_manifest_files": len(workspace_manifest),
         "mutants": records,
         "summary": {
             **counts,

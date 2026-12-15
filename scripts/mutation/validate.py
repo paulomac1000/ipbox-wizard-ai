@@ -35,8 +35,9 @@ from .catalog import (
     validate_catalog,
 )
 from .runner import (
+    OUTCOME_INFRASTRUCTURE,
+    OUTCOME_INVALID,
     OUTCOME_KILLED,
-    OUTCOME_NOT_RUN,
     OUTCOME_SURVIVED,
     SCHEMA_VERSION,
     _classify_from_reports,
@@ -260,19 +261,25 @@ def validate_artifact(
                     )
                 loaded_file = dump.get("loaded_module_file")
                 workspace_path = dump.get("workspace_path")
-                expected_module_resolved = (
-                    Path(workspace_path, spec.file).resolve()
-                    if isinstance(workspace_path, str) and workspace_path
-                    else None
-                )
+                expected_module_resolved = None
+                loaded_resolved = None
+                if isinstance(workspace_path, str) and workspace_path:
+                    try:
+                        expected_module_resolved = Path(workspace_path, spec.file).resolve()
+                    except (OSError, ValueError):
+                        expected_module_resolved = None
+                if isinstance(loaded_file, str) and loaded_file:
+                    try:
+                        loaded_resolved = Path(loaded_file).resolve()
+                    except (OSError, ValueError):
+                        loaded_resolved = None
                 if (
-                    not isinstance(loaded_file, str)
-                    or not loaded_file
+                    loaded_resolved is None
                     or not isinstance(workspace_path, str)
                     or not workspace_path
                     or not _resolved_inside(loaded_file, workspace_path)
                     or expected_module_resolved is None
-                    or Path(loaded_file).resolve() != expected_module_resolved
+                    or loaded_resolved != expected_module_resolved
                 ):
                     problems.append(
                         f"{mutant_id}: loaded module does not correspond to the mutated "
@@ -401,9 +408,143 @@ def validate_artifact(
             # problems of their own count as substantiated kills.
             if len(problems) == problems_before_record:
                 killed.add(mutant_id)
-        elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
-            problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
-        # INVALID and INFRASTRUCTURE_ERROR are recorded failures, not kills.
+        elif outcome == OUTCOME_SURVIVED:
+            # Documented rule: only a surviving MANDATORY mutant invalidates
+            # the verdict. Optional mutants (e.g. M13) may survive, but only
+            # with a CONSISTENT successful execution record: survivor evidence
+            # that still carries detecting failures is contradictory and is not
+            # admissible for any mutant.
+            if mutant_id in MANDATORY_MUTANT_IDS:
+                problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
+            if exit_code != 0:
+                problems.append(
+                    f"{mutant_id}: SURVIVED outcome contradicts exit code {exit_code!r}"
+                )
+            if mutant_result.get("failing_assertion"):
+                problems.append(f"{mutant_id}: SURVIVED record carries a failing assertion")
+            failed_nodes_raw = mutant_result.get("failed_nodes")
+            if not isinstance(failed_nodes_raw, list | tuple):
+                problems.append(
+                    f"{mutant_id}: SURVIVED record needs a failed_nodes list, "
+                    f"got {failed_nodes_raw!r}"
+                )
+            elif failed_nodes_raw:
+                problems.append(f"{mutant_id}: SURVIVED record carries failed nodes")
+            call_failures = mutant_result.get("call_phase_failures")
+            if not isinstance(call_failures, int) or isinstance(call_failures, bool):
+                problems.append(
+                    f"{mutant_id}: SURVIVED record needs an integer call_phase_failures, "
+                    f"got {call_failures!r}"
+                )
+            elif call_failures != 0:
+                problems.append(f"{mutant_id}: SURVIVED record carries call-phase failures")
+            setup_teardown = mutant_result.get("setup_teardown_failures")
+            if not isinstance(setup_teardown, int) or isinstance(setup_teardown, bool):
+                problems.append(
+                    f"{mutant_id}: SURVIVED record needs an integer "
+                    f"setup_teardown_failures, got {setup_teardown!r}"
+                )
+            elif setup_teardown != 0:
+                problems.append(f"{mutant_id}: SURVIVED record carries setup/teardown failures")
+            if mutant_result.get("visibility") != "OK":
+                problems.append(
+                    f"{mutant_id}: SURVIVED outcome without in-process visibility of the "
+                    "mutated source"
+                )
+            # Structured evidence must agree with the survivor verdict: the dump
+            # proves the detection ran in the mutated workspace and its reports
+            # reclassify as SURVIVED (no failed or skipped phase).
+            dump = mutant_result.get("visibility_dump")
+            if not isinstance(dump, dict):
+                problems.append(f"{mutant_id}: visibility dump is missing or malformed")
+                continue
+            if dump.get("workspace_origin_ok") is not True:
+                problems.append(f"{mutant_id}: visibility dump contradicts workspace origin")
+            if dump.get("mutated_source_visible") is not True:
+                problems.append(
+                    f"{mutant_id}: visibility dump contradicts mutated-source visibility"
+                )
+            dump_workspace = dump.get("workspace_path")
+            dump_loaded = dump.get("loaded_module_file")
+            if (
+                not isinstance(dump_workspace, str)
+                or not dump_workspace
+                or not isinstance(dump_loaded, str)
+                or not _resolved_inside(dump_loaded, dump_workspace)
+                or Path(dump_loaded).resolve() != Path(dump_workspace, spec.file).resolve()
+            ):
+                problems.append(
+                    f"{mutant_id}: SURVIVED loaded module does not correspond to the "
+                    f"catalog file {spec.file!r}"
+                )
+            reports = dump.get("reports")
+            if not isinstance(reports, list) or not reports:
+                problems.append(
+                    f"{mutant_id}: SURVIVED record lacks structured reports; the "
+                    "detecting test never ran in the mutated workspace"
+                )
+            else:
+                malformed = [
+                    r
+                    for r in reports
+                    if not isinstance(r, dict)
+                    or not isinstance(r.get("nodeid"), str)
+                    or not isinstance(r.get("longrepr_head"), str)
+                    or r.get("when") not in ("setup", "call", "teardown")
+                    or r.get("outcome") not in ("passed", "failed", "skipped")
+                ]
+                if malformed:
+                    problems.append(f"{mutant_id}: malformed structured reports")
+                else:
+                    detecting_pass = [
+                        r
+                        for r in reports
+                        if r.get("when") == "call"
+                        and r.get("outcome") == "passed"
+                        and _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                    ]
+                    if not detecting_pass:
+                        problems.append(
+                            f"{mutant_id}: SURVIVED record without a passed run of the "
+                            "detecting test in the mutated workspace"
+                        )
+                    # The production plugin only records reports for the
+                    # detecting node; a dump carrying foreign identities cannot
+                    # be its output.
+                    foreign_reports = sorted(
+                        {
+                            r.get("nodeid", "")
+                            for r in reports
+                            if not _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                        }
+                    )
+                    if foreign_reports:
+                        problems.append(
+                            f"{mutant_id}: SURVIVED record contains foreign structured "
+                            f"report identities: {foreign_reports!r}"
+                        )
+                    if any(r.get("outcome") != "passed" for r in reports):
+                        problems.append(
+                            f"{mutant_id}: SURVIVED record carries non-passed structured reports"
+                        )
+                    recomputed = _classify_from_reports(0, reports, spec)
+                    if recomputed != OUTCOME_SURVIVED:
+                        problems.append(
+                            f"{mutant_id}: structured reports reclassify the mutant as "
+                            f"{recomputed!r}, contradicting the SURVIVED outcome"
+                        )
+        elif outcome in {OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE}:
+            # Recorded failure evidence may stay in the artifact for
+            # diagnostics, but it can never produce a COMPLETE campaign — for
+            # mandatory and optional mutants alike.
+            problems.append(
+                f"{mutant_id}: outcome {outcome!r} is recorded failure evidence, "
+                "not admissible campaign evidence"
+            )
+        else:
+            # NOT_RUN, missing, null or unknown outcomes are never admissible
+            # evidence for any mutant, optional included.
+            problems.append(f"{mutant_id}: outcome {outcome!r} is not a recorded campaign result")
     missing = [mid for mid in MANDATORY_MUTANT_IDS if mid not in seen]
     if missing:
         raise ArtifactValidationError(f"incomplete catalog: missing mandatory mutants {missing}")

@@ -88,20 +88,37 @@ def _is_git_repository(root: Path) -> bool:
 
 
 def _digest_files(root: Path, relative_paths: list[str]) -> tuple[str, int]:
+    digest, used, _, _ = _digest_files_with_inventory(root, relative_paths)
+    return digest, used
+
+
+def _digest_files_with_inventory(
+    root: Path, relative_paths: list[str], object_format: str | None = None
+) -> tuple[str, int, dict[str, str], dict[str, str]]:
+    """One byte read per file: the digest, the per-file inventory and (in Git
+    mode) the blob OIDs come from the SAME snapshot, so neither a derived
+    manifest nor the HEAD-tree comparison can describe different bytes than
+    the identity it is bound to."""
     digest = hashlib.sha256()
     used = 0
+    inventory: dict[str, str] = {}
+    oids: dict[str, str] = {}
     for relative in sorted(relative_paths):
         path = root / relative
         try:
             payload = path.read_bytes()
         except OSError as exc:
             raise IdentityError(f"cannot read source file {relative!r}: {exc}") from exc
+        file_digest = hashlib.sha256(payload).hexdigest()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
-        digest.update(hashlib.sha256(payload).hexdigest().encode("ascii"))
+        digest.update(file_digest.encode("ascii"))
         digest.update(b"\n")
+        inventory[relative] = file_digest
+        if object_format is not None:
+            oids[relative] = _blob_oid(payload, object_format)
         used += 1
-    return digest.hexdigest(), used
+    return digest.hexdigest(), used, inventory, oids
 
 
 def _git_relative_paths(root: Path) -> tuple[list[str], bool]:
@@ -157,17 +174,17 @@ def _blob_oid(data: bytes, object_format: str) -> str:
     return digest.hexdigest()
 
 
-def _git_worktree_matches_commit(root: Path) -> bool:
-    """Prove worktree bytes equal HEAD's tree without trusting status or filters.
+def _git_tree_matches_inventory(root: Path, oids: dict[str, str]) -> bool:
+    """Prove the worktree matches HEAD using the OIDs captured with the digest.
 
-    Blob object ids are recomputed from raw bytes, so ``assume-unchanged``,
-    ``skip-worktree``, clean/smudge filters and filenames with newlines cannot make
-    a modified source look clean.
+    File bytes are never re-read here: the blob OIDs were computed from the
+    same payloads that produced the identity digest, so a concurrent ABA edit
+    cannot make a different tree look clean.
     """
     tree = _run_git(root, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
     if tree is None:
         return False
-    expected: dict[str, str] = {}
+    expected: dict[str, tuple[str, str]] = {}
     for record in tree.split("\0"):
         if not record:
             continue
@@ -189,26 +206,39 @@ def _git_worktree_matches_commit(root: Path) -> bool:
         if expected_mode == "120000":
             if not candidate.is_symlink():
                 return False
-            data = os.readlink(os.fsencode(candidate))
-        elif expected_mode in {"100644", "100755"}:
-            if candidate.is_symlink() or not candidate.is_file():
+            if _blob_oid(os.readlink(os.fsencode(candidate)), object_format) != expected_oid:
                 return False
-            try:
-                data = candidate.read_bytes()
-                executable = bool(candidate.stat().st_mode & stat.S_IXUSR)
-            except OSError:
-                return False
-            if executable != (expected_mode == "100755"):
-                return False
-        else:
+            continue
+        if expected_mode not in {"100644", "100755"}:
             return False
-        if _blob_oid(data, object_format) != expected_oid:
+        if candidate.is_symlink():
+            return False
+        if oids.get(path) != expected_oid:
+            return False
+        try:
+            executable = bool(candidate.stat().st_mode & stat.S_IXUSR)
+        except OSError:
+            return False
+        if executable != (expected_mode == "100755"):
             return False
     return True
 
 
 def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:
     """Capture a deterministic identity, preferring Git over a filesystem walk."""
+    identity, _ = capture_identity_with_inventory(root, verify_tree=verify_tree)
+    return identity
+
+
+def capture_identity_with_inventory(
+    root: Path, *, verify_tree: bool = True
+) -> tuple[SourceIdentity, dict[str, str]]:
+    """Capture the identity AND the per-file inventory from one byte snapshot.
+
+    Consumers that execute the source tree (the mutation campaign) must derive
+    their executable manifest from this inventory: the hashes describe exactly
+    the bytes the identity digested, so no second capture can be raced.
+    """
     resolved = root.resolve()
     now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     if _is_git_repository(resolved):
@@ -216,33 +246,42 @@ def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:
         commit_sha = (_run_git(resolved, "rev-parse", "HEAD") or "").strip() or None
         tree_sha = (_run_git(resolved, "rev-parse", "HEAD^{tree}") or "").strip() or None
         branch_text = (_run_git(resolved, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
-        digest, count = _digest_files(resolved, paths)
-        matches = _git_worktree_matches_commit(resolved) if verify_tree else None
-        return SourceIdentity(
-            source="git",
-            commit_sha=commit_sha,
-            tree_sha=tree_sha,
-            branch=branch_text or None,
-            dirty=dirty,
-            worktree_matches_commit=matches,
-            source_digest=digest,
-            source_scope="tracked+untracked-not-ignored",
-            source_file_count=count,
-            captured_at=now,
+        object_format = _object_format(resolved)
+        digest, count, inventory, oids = _digest_files_with_inventory(
+            resolved, paths, object_format
+        )
+        matches = _git_tree_matches_inventory(resolved, oids) if verify_tree else None
+        return (
+            SourceIdentity(
+                source="git",
+                commit_sha=commit_sha,
+                tree_sha=tree_sha,
+                branch=branch_text or None,
+                dirty=dirty,
+                worktree_matches_commit=matches,
+                source_digest=digest,
+                source_scope="tracked+untracked-not-ignored",
+                source_file_count=count,
+                captured_at=now,
+            ),
+            inventory,
         )
     paths = _filesystem_relative_paths(resolved)
-    digest, count = _digest_files(resolved, paths)
-    return SourceIdentity(
-        source="filesystem",
-        commit_sha=None,
-        tree_sha=None,
-        branch=None,
-        dirty=None,
-        worktree_matches_commit=None,
-        source_digest=digest,
-        source_scope="filesystem-walk",
-        source_file_count=count,
-        captured_at=now,
+    digest, count, inventory, _ = _digest_files_with_inventory(resolved, paths)
+    return (
+        SourceIdentity(
+            source="filesystem",
+            commit_sha=None,
+            tree_sha=None,
+            branch=None,
+            dirty=None,
+            worktree_matches_commit=None,
+            source_digest=digest,
+            source_scope="filesystem-walk",
+            source_file_count=count,
+            captured_at=now,
+        ),
+        inventory,
     )
 
 

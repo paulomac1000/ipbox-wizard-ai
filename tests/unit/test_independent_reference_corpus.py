@@ -15,7 +15,9 @@ from __future__ import annotations
 import ast
 import copy
 import dataclasses
+import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -352,3 +354,139 @@ def test_stop_zeroes_financial_outputs_contract() -> None:
         assert podatek.get(field) == 0
     assert reference["result"].get("dochód_IP") == 0.0
     assert reference["classifications"] == []
+
+
+# ---------------------------------------------------------------------------
+# Corpus metadata and derivation/input consistency (round-11 repair)
+# ---------------------------------------------------------------------------
+
+
+_RULES_DOC = Path(__file__).resolve().parents[2] / "docs" / "historical-tax-rules.md"
+_SOURCE_ID_PATTERN = re.compile(r"[A-Z][A-Z0-9_]+")
+# Frozen registry: the canonical rules document defines exactly these sources.
+# A literal keeps the corpus executable inside the isolated mutation workspace,
+# which copies only python_helper/, tests/, scripts/ and pyproject.toml — a
+# module-level docs read would make every in-workspace baseline fail.
+_REGISTERED_SOURCE_IDS = frozenset(
+    {
+        "MF_IPBOX_2019",
+        "KNF_IKZE",
+        "MF_HEALTH",
+        "MF_HEALTH_HISTORY",
+        "MF_SCALE_HISTORY",
+        "MF_SCALE_CURRENT",
+        "MF_LINEAR_CURRENT",
+        "MF_THERMOMODERNIZATION",
+    }
+)
+
+
+def _assert_case_metadata(
+    case_id: str,
+    year: Any,
+    tax_form: Any,
+    rounding: Any,
+    stops: Any,
+    reviews: Any,
+    source_type: Any,
+    review_status: Any,
+    source_ids: Any,
+) -> None:
+    """Type-level contract: values must be the right shape, not merely present."""
+    # bool is an int subclass: it must never pose as a tax year in any branch.
+    assert not isinstance(year, bool), (case_id, "year")
+    if source_type == "YEAR_SPECIFIC_LAW":
+        assert isinstance(year, int), (case_id, "year")
+        assert 2019 <= year <= 2035, (case_id, "year")
+    else:
+        # Policy/internal cases may be year-independent, but then they must say
+        # so explicitly instead of omitting applicability.
+        if not isinstance(year, int):
+            assert isinstance(year, str) and "year-independent" in year, (case_id, "year")
+    assert isinstance(tax_form, str) and tax_form, (case_id, "tax_form")
+    assert isinstance(rounding, str) and rounding, (case_id, "rounding_policy")
+    # A rounding policy must actually state a rounding rule, not just a label.
+    assert any(marker in rounding for marker in ("half-up", "grosz", "whole-PLN")), (
+        case_id,
+        "rounding_policy",
+        rounding,
+    )
+    # STOP/REVIEW expectations may legitimately be empty tuples; when present
+    # they must be tuples of non-empty identifier strings.
+    for label, value in (("expected_stops", stops), ("expected_reviews", reviews)):
+        assert isinstance(value, tuple), (case_id, label)
+        assert all(isinstance(item, str) and item for item in value), (case_id, label)
+    assert isinstance(source_type, str) and source_type, (case_id, "source_type")
+    assert isinstance(review_status, str) and review_status, (case_id, "review_status")
+    assert isinstance(source_ids, tuple), (case_id, "source_ids")
+    assert all(isinstance(item, str) and item for item in source_ids), (case_id, "source_ids")
+    if source_type == "YEAR_SPECIFIC_LAW":
+        # Law-backed cases MUST name their sources; internal/synthetic cases
+        # legitimately derive from the specification itself and may be empty.
+        assert source_ids, (case_id, "law case without source_ids")
+    # Provenance must be real: every declared source id is a well-formed
+    # identifier that the canonical rules document registers EXACTLY (no
+    # substring match: MF_LINEAR must not pass as MF_LINEAR_CURRENT).
+    for source_id in source_ids:
+        assert _SOURCE_ID_PATTERN.fullmatch(source_id), (
+            case_id,
+            "malformed source id",
+            source_id,
+        )
+        assert source_id in _REGISTERED_SOURCE_IDS, (
+            case_id,
+            "source id not registered in docs",
+            source_id,
+        )
+
+
+def test_registered_source_ids_match_the_rules_document() -> None:
+    """The frozen registry and the canonical document cannot drift apart."""
+    document = _RULES_DOC.read_text(encoding="utf-8")
+    # Only the source-list entries define sources; inline backticks elsewhere
+    # are engine terms, not provenance labels.
+    extracted = frozenset(re.findall(r"^- `([A-Z][A-Z0-9_]+)`: ", document, re.MULTILINE))
+    assert extracted == _REGISTERED_SOURCE_IDS
+
+
+def test_every_reference_case_declares_required_metadata() -> None:
+    """Each corpus case states year/form applicability, rounding policy, STOP/
+    REVIEW expectations and source/review metadata (issue #15 acceptance)."""
+    from tests.fixtures.reference_corpus import MULTI_IP_CONSERVATION_CASES
+
+    for case in ENGINE_CASES + REPORT_CASES:
+        _assert_case_metadata(
+            case.case_id,
+            case.year,
+            case.tax_form,
+            case.rounding_policy,
+            case.expected_stops,
+            case.expected_reviews,
+            case.source_type,
+            case.review_status,
+            case.source_ids,
+        )
+    for entry in (MIX_POLICY_CASE, *MULTI_IP_CONSERVATION_CASES):
+        _assert_case_metadata(
+            entry["case_id"],
+            entry.get("year"),
+            entry.get("tax_form"),
+            entry.get("rounding_policy"),
+            entry.get("expected_stops"),
+            entry.get("expected_reviews"),
+            entry.get("source_type"),
+            entry.get("review_status"),
+            entry.get("source_ids"),
+        )
+
+
+def test_ref08_input_matches_its_derivation() -> None:
+    """The REF08 fixture input must be the exact boundary its derivation states."""
+    case = next(c for c in REPORT_CASES if c.case_id == "REF08_STOP_ZEROES_FINALS")
+    ikze = case.inputs["scenario"]["input"]["ulgi"]["ikze"]
+    assert ikze == 15611.41
+    derivation = " ".join(case.derivation)
+    assert "15611,41" in derivation
+    assert "0,01" in derivation
+    limit = 15611.40
+    assert round(ikze - limit, 2) == 0.01

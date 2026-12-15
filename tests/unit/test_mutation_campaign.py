@@ -16,6 +16,7 @@ evidence, and never lets ordinary unit-test results pose as a campaign.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -36,6 +37,7 @@ from scripts.mutation.runner import (
     OUTCOME_INFRASTRUCTURE,
     OUTCOME_INVALID,
     OUTCOME_KILLED,
+    OUTCOME_NOT_RUN,
     OUTCOME_SURVIVED,
     CampaignError,
     _apply_mutation,
@@ -46,10 +48,12 @@ from scripts.mutation.runner import (
     _exercise_probe,
     _failing_assertion_line,
     _MutationNotApplicableError,
+    _node_matches,
     _record_digest,
     _restore_target,
     _run_detecting_test,
     _sha256_bytes,
+    _workspace_manifest,
     _workspace_sanity,
     run_campaign,
 )
@@ -103,6 +107,73 @@ def test_catalog_is_complete_and_frozen() -> None:
     assert "return_ledger_reconciliation_failed" in m10.find
 
 
+def assert_campaign_acceptance(artifact: dict[str, Any]) -> None:
+    """Release-acceptance contract for one campaign artifact.
+
+    Mandatory mutants must be substantively killed; optional records must be a
+    substantive kill or an admissible survivor (exit 0) — never a missing,
+    null, NOT_RUN or unknown outcome. Catalog accounting stays complete.
+    """
+    killed = set()
+    seen = set()
+    for record in artifact["mutants"]:
+        mutant_id = record["id"]
+        seen.add(mutant_id)
+        assert record["patch"]["applied"] is True, mutant_id
+        assert record["exercise"]["baseline_snippet_absent"] is True, mutant_id
+        assert record["exercise"]["file_changed_vs_baseline"] is True, mutant_id
+        assert all(
+            entry["module_resolves_inside_workspace"]
+            for entry in record["workspace_sanity"].values()
+        ), mutant_id
+        # The baseline must pass for every record.
+        assert record["baseline_result"]["passed"] is True, mutant_id
+        # Missing keys are inadmissible evidence, not a crash: use .get so the
+        # contract fails as an assertion.
+        outcome = record["mutant_result"].get("outcome")
+        assert record["mutant_result"].get("visibility") == "OK", mutant_id
+        if outcome == OUTCOME_KILLED:
+            # Substantive kill evidence: exit 1 + the exact detecting test
+            # failed with an assertion, on a baseline that passed.
+            assert record["mutant_result"]["exit_code"] == 1, mutant_id
+            assert record["mutant_result"]["failing_assertion"], mutant_id
+            assert record["mutant_result"]["failed_nodes"], mutant_id
+            killed.add(mutant_id)
+        else:
+            assert outcome == OUTCOME_SURVIVED, (
+                f"{mutant_id}: non-kill outcome {outcome!r} is not admissible"
+            )
+            result = record["mutant_result"]
+            assert result["exit_code"] == 0, mutant_id
+            # A survivor must be a CONSISTENT success record: no detecting
+            # failure may remain in it.
+            assert not result.get("failing_assertion"), mutant_id
+            assert result.get("failed_nodes") == [], mutant_id
+            assert result.get("call_phase_failures") == 0, mutant_id
+            assert result.get("setup_teardown_failures") == 0, mutant_id
+            # Typed zeros: False or "0" is contradictory evidence, not zero.
+            assert isinstance(result["call_phase_failures"], int) and not isinstance(
+                result["call_phase_failures"], bool
+            ), mutant_id
+            assert isinstance(result["setup_teardown_failures"], int) and not isinstance(
+                result["setup_teardown_failures"], bool
+            ), mutant_id
+            dump = result.get("visibility_dump")
+            assert isinstance(dump, dict), mutant_id
+            assert dump.get("workspace_origin_ok") is True, mutant_id
+            assert dump.get("mutated_source_visible") is True, mutant_id
+            reports = dump.get("reports")
+            assert isinstance(reports, list) and reports, mutant_id
+            assert all(r.get("outcome") == "passed" for r in reports), mutant_id
+            spec = next(s for s in MUTANT_CATALOG if s.mutant_id == mutant_id)
+            assert all(_node_matches(r.get("nodeid", ""), spec.detecting_test) for r in reports), (
+                f"{mutant_id}: foreign structured report identities"
+            )
+            assert mutant_id not in MANDATORY_MUTANT_IDS, f"mandatory mutant {mutant_id} survived"
+    assert set(MANDATORY_MUTANT_IDS) <= seen
+    assert set(MANDATORY_MUTANT_IDS) <= killed
+
+
 def test_mandatory_mutation_catalog_is_substantively_killed(
     campaign_artifact: dict[str, Any],
 ) -> None:
@@ -117,22 +188,7 @@ def test_mandatory_mutation_catalog_is_substantively_killed(
     )
     assert verdict["verdict"] == "COMPLETE", verdict["problems"]
     assert verdict["mandatory_killed"] == verdict["mandatory_total"] == len(MANDATORY_MUTANT_IDS)
-    for record in artifact["mutants"]:
-        assert record["mutant_result"]["outcome"] == OUTCOME_KILLED, record["id"]
-        assert record["patch"]["applied"] is True
-        assert record["exercise"]["baseline_snippet_absent"] is True
-        assert record["exercise"]["file_changed_vs_baseline"] is True
-        assert all(
-            entry["module_resolves_inside_workspace"]
-            for entry in record["workspace_sanity"].values()
-        ), record["id"]
-        # Substantive kill evidence: exit 1 + the exact detecting test failed
-        # with an assertion, on a baseline that passed.
-        assert record["baseline_result"]["passed"] is True, record["id"]
-        assert record["mutant_result"]["exit_code"] == 1, record["id"]
-        assert record["mutant_result"]["failing_assertion"], record["id"]
-        assert record["mutant_result"]["visibility"] == "OK", record["id"]
-        assert record["mutant_result"]["failed_nodes"], record["id"]
+    assert_campaign_acceptance(artifact)
     assert artifact["summary"]["main_tree_unchanged"] is True
     assert artifact["summary"]["workspace_removed"] is True
     assert artifact["summary"]["abort_note"] is None
@@ -147,7 +203,7 @@ def test_mandatory_mutation_catalog_is_substantively_killed(
 def test_git_free_source_archive_executes_the_campaign(tmp_path: Path) -> None:
     """F07 regression: the gate must work from an exported tree without .git."""
     export_root = tmp_path / "export"
-    _copy_workspace(ROOT, export_root)
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
     assert not (export_root / ".git").exists()
     artifact = run_campaign(export_root, None)
     assert artifact["baseline"]["source"] == "filesystem"
@@ -369,7 +425,7 @@ def test_single_mutation_isolation_is_enforced(tmp_path: Path) -> None:
 
 def test_workspace_copy_excludes_cassettes(tmp_path: Path) -> None:
     workspace = tmp_path / "copy"
-    _copy_workspace(ROOT, workspace)
+    _copy_workspace(ROOT, workspace, _workspace_manifest(ROOT))
     assert not (workspace / "tests" / "llm" / "vcr" / "cassettes").exists()
     assert (workspace / "python_helper" / "ipbox_calculator.py").is_file()
     assert (workspace / "scripts" / "mutation" / "runner.py").is_file()
@@ -760,7 +816,7 @@ def test_production_plugin_chained_messageless_exception_is_invalid(
 def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:
     """F05 control: a dirty worktree is never mislabeled with the HEAD identity."""
     repo = tmp_path / "repo"
-    _copy_workspace(ROOT, repo)
+    _copy_workspace(ROOT, repo, _workspace_manifest(ROOT))
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
     subprocess.run(
         ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "add", "."],
@@ -1212,3 +1268,354 @@ def test_parametrized_identity_negatives_at_aggregation(
     rebuild_with(lambda baseline: baseline.__setitem__("source_digest", "f" * 64))
     report = build_report(run_dir, root)
     assert any("source digest does not match" in problem for problem in report["blocking_problems"])
+
+
+# ---------------------------------------------------------------------------
+# Round-11 evidence-contract regressions
+# ---------------------------------------------------------------------------
+
+
+def test_optional_mutant_survivor_does_not_block_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """Documented rule: only a surviving MANDATORY mutant blocks acceptance.
+
+    A surviving additional mutant (M13) must not make the validator reject a
+    campaign the runner correctly reports as COMPLETE.
+    """
+    artifact = _consistent_survivor_artifact(copy.deepcopy(campaign_artifact))
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "COMPLETE", verdict["problems"]
+    assert verdict["mandatory_killed"] == verdict["mandatory_total"]
+
+
+def test_mandatory_mutant_survivor_blocks_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    assert record["id"] in MANDATORY_MUTANT_IDS
+    record["mutant_result"] = {
+        **record["mutant_result"],
+        "outcome": OUTCOME_SURVIVED,
+        "exit_code": 0,
+        "failing_assertion": "",
+        "failed_nodes": [],
+        "call_phase_failures": 0,
+    }
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert verdict["mandatory_killed"] < verdict["mandatory_total"]
+
+
+def test_nul_workspace_path_is_structured_rejection(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """A NUL byte in workspace_path must be a validation error, not ValueError."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    record["mutant_result"]["visibility_dump"]["workspace_path"] = "/tmp/evil\x00path"
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("loaded module does not correspond" in problem for problem in verdict["problems"])
+
+
+def test_clean_env_strips_pytest_addopts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PYTEST_ADDOPTS=--setup-only must not reach the detecting subprocess."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "--setup-only")
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "x")
+    env = runner_module._clean_env()
+    assert "PYTEST_ADDOPTS" not in env
+    assert "PYTEST_CURRENT_TEST" not in env
+
+
+def test_workspace_copy_drift_is_campaign_error(tmp_path: Path) -> None:
+    """A non-target edit between identity capture and copy must fail closed."""
+    manifest = {"tests/__init__.py": _sha256_bytes(b"original")}
+    workspace = tmp_path / "ws"
+    (workspace / "tests").mkdir(parents=True)
+    (workspace / "tests" / "__init__.py").write_bytes(b"drifted")
+    with pytest.raises(CampaignError, match="does not match the captured source identity"):
+        runner_module._verify_workspace_copy(workspace, manifest)
+
+
+# ---------------------------------------------------------------------------
+# Round-12 regressions: fail-closed outcomes, identity binding, production
+# drift differentials, metadata strength
+# ---------------------------------------------------------------------------
+
+
+def _consistent_survivor_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
+    """Turn the M13 kill into a production-consistent survivor record.
+
+    The structured dump must describe a PASSED detecting run inside the mutated
+    workspace; the runner classifies missing reports as infrastructure failure,
+    so an empty dump is not a valid survivor fixture.
+    """
+    spec = next(s for s in MUTANT_CATALOG if s.mutant_id == "M13")
+    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+    dump = dict(record["mutant_result"]["visibility_dump"])
+    workspace_path = dump["workspace_path"]
+    node = spec.detecting_test
+    record["mutant_result"] = {
+        **record["mutant_result"],
+        "outcome": OUTCOME_SURVIVED,
+        "exit_code": 0,
+        "failing_assertion": "",
+        "failed_nodes": [],
+        "call_phase_failures": 0,
+        "setup_teardown_failures": 0,
+        "visibility": "OK",
+        "visibility_dump": {
+            "workspace_origin_ok": True,
+            "mutated_source_visible": True,
+            "loaded_module_file": str(Path(workspace_path) / spec.file),
+            "workspace_path": workspace_path,
+            "reports": [
+                {"nodeid": node, "when": "setup", "outcome": "passed", "longrepr_head": ""},
+                {"nodeid": node, "when": "call", "outcome": "passed", "longrepr_head": ""},
+                {"nodeid": node, "when": "teardown", "outcome": "passed", "longrepr_head": ""},
+            ],
+        },
+        "target_report_failure_detail": "",
+    }
+    record["record_digest"] = _record_digest(record)
+    return artifact
+
+
+def test_release_acceptance_admits_admissible_optional_survivor(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F03: an admissible M13 survivor must not fail release acceptance."""
+    artifact = _consistent_survivor_artifact(copy.deepcopy(campaign_artifact))
+    assert_campaign_acceptance(artifact)
+    assert validate_artifact(artifact)["verdict"] == "COMPLETE"
+
+
+def test_contradictory_survivor_evidence_is_rejected(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """R14-N01: structured survivor evidence must agree with the verdict."""
+
+    def failed_report(record: dict[str, Any]) -> list[dict[str, Any]]:
+        spec = next(s for s in MUTANT_CATALOG if s.mutant_id == "M13")
+        return [
+            {
+                "nodeid": spec.detecting_test,
+                "when": "call",
+                "outcome": "failed",
+                "longrepr_head": "AssertionError: killed",
+                "exception_type": "AssertionError",
+            }
+        ]
+
+    variants = {
+        "contradictory reports": lambda record: record["mutant_result"]["visibility_dump"].update(
+            {"reports": failed_report(record)}
+        ),
+        "missing call_phase_failures": lambda record: record["mutant_result"].pop(
+            "call_phase_failures"
+        ),
+        "boolean zero": lambda record: record["mutant_result"].update(
+            {"call_phase_failures": False}
+        ),
+        "missing setup_teardown_failures": lambda record: record["mutant_result"].pop(
+            "setup_teardown_failures"
+        ),
+        "boolean setup zero": lambda record: record["mutant_result"].update(
+            {"setup_teardown_failures": False}
+        ),
+        "foreign report identity": lambda record: record["mutant_result"]["visibility_dump"][
+            "reports"
+        ].append(
+            {
+                "nodeid": "tests/unit/test_unrelated.py::test_foreign",
+                "when": "call",
+                "outcome": "passed",
+                "longrepr_head": "",
+            }
+        ),
+        "non-OK visibility": lambda record: record["mutant_result"].update({"visibility": "STALE"}),
+        "missing reports": lambda record: record["mutant_result"]["visibility_dump"].update(
+            {"reports": []}
+        ),
+    }
+    for label, mutate in variants.items():
+        artifact = _consistent_survivor_artifact(copy.deepcopy(campaign_artifact))
+        record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+        mutate(record)
+        record["record_digest"] = _record_digest(record)
+        artifact["summary"]["verdict"] = "FAILED"
+        verdict = validate_artifact(artifact)
+        assert verdict["verdict"] == "FAILED", label
+        with pytest.raises(AssertionError):
+            assert_campaign_acceptance(artifact)
+
+
+def test_release_acceptance_rejects_optional_non_survivor_outcomes(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F01: NOT_RUN / missing / null / unknown outcomes are never admissible."""
+    for mutation in (
+        {"outcome": OUTCOME_NOT_RUN, "exit_code": None},
+        {"outcome": None, "exit_code": None},
+        {"outcome": "MADE_UP", "exit_code": 0},
+    ):
+        artifact = copy.deepcopy(campaign_artifact)
+        record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+        record["mutant_result"] = {**record["mutant_result"], **mutation}
+        record["record_digest"] = _record_digest(record)
+        artifact["summary"]["verdict"] = "FAILED"
+        verdict = validate_artifact(artifact)
+        assert verdict["verdict"] == "FAILED", mutation
+        with pytest.raises(AssertionError):
+            assert_campaign_acceptance(artifact)
+
+
+def test_optional_failure_evidence_never_yields_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """R14-N02: INVALID/INFRASTRUCTURE on an optional mutant stays diagnostic
+    evidence; it must never produce a COMPLETE campaign, in the validator or in
+    the release-acceptance contract."""
+    for outcome in (OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE):
+        artifact = copy.deepcopy(campaign_artifact)
+        record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+        record["mutant_result"] = {**record["mutant_result"], "outcome": outcome}
+        record["record_digest"] = _record_digest(record)
+        artifact["summary"]["verdict"] = "FAILED"
+        verdict = validate_artifact(artifact)
+        assert verdict["verdict"] == "FAILED", outcome
+        assert any("recorded failure evidence" in p for p in verdict["problems"]), (
+            outcome,
+            verdict["problems"],
+        )
+        with pytest.raises(AssertionError):
+            assert_campaign_acceptance(artifact)
+
+
+def test_record_without_outcome_key_is_rejected(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F01: a missing outcome key is never admissible evidence."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+    record["mutant_result"] = {
+        key: value for key, value in record["mutant_result"].items() if key != "outcome"
+    }
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    with pytest.raises(AssertionError):
+        assert_campaign_acceptance(artifact)
+
+
+def test_survivor_with_nonzero_exit_is_contradictory(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    artifact = copy.deepcopy(campaign_artifact)
+    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+    record["mutant_result"] = {
+        **record["mutant_result"],
+        "outcome": OUTCOME_SURVIVED,
+        "exit_code": 1,
+    }
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("SURVIVED outcome contradicts exit code" in p for p in verdict["problems"])
+
+
+def test_executable_file_outside_identity_snapshot_is_rejected(tmp_path: Path) -> None:
+    """F02a: the manifest must be a subset of the identity snapshot. An
+    executable file the identity excludes (here a .log suffix) cannot be bound,
+    so the campaign aborts instead of copying unrecorded bytes."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    probe = export_root / "tests" / "fixture_scope_probe.log"
+    probe.write_text("outside the identity walk\n", encoding="utf-8")
+    with pytest.raises(CampaignError, match="outside the snapshot"):
+        run_campaign(export_root, None)
+    assert not (export_root / "reports" / "mutation").exists()
+
+
+def test_identity_inventory_matches_its_own_digest(tmp_path: Path) -> None:
+    """F02a: digest and inventory come from ONE byte snapshot, so the digest is
+    exactly reproducible from the inventory (no second capture to race)."""
+    from scripts.evidence.identity import capture_identity_with_inventory
+
+    root = tmp_path / "src"
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "b.txt").write_text("b\n", encoding="utf-8")
+    identity, inventory = capture_identity_with_inventory(root)
+    recomputed = hashlib.sha256()
+    for relative in sorted(inventory):
+        recomputed.update(relative.encode("utf-8"))
+        recomputed.update(b"\0")
+        recomputed.update(inventory[relative].encode("ascii"))
+        recomputed.update(b"\n")
+    assert recomputed.hexdigest() == identity.source_digest
+    assert len(inventory) == identity.source_file_count
+
+
+def test_symlinked_directory_in_source_tree_is_rejected(tmp_path: Path) -> None:
+    """F02b: a directory symlink could expose mutable files outside the verified
+    inventory, so the campaign refuses to copy at all."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "mutable.py").write_text("MUTABLE = True\n", encoding="utf-8")
+    (export_root / "tests" / "linked").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(CampaignError, match="symbolic links"):
+        run_campaign(export_root, None)
+
+
+def test_manifest_omission_race_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F02a: an inventory-covered executable file that disappears during
+    manifest construction must abort instead of producing a workspace that
+    silently diverges from the recorded identity."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    victim = export_root / "tests" / "conftest.py"
+    assert victim.is_file()
+    real_iter = runner_module._iter_tree_files
+    state = {"removed": False}
+
+    def removing_iter(root: Path) -> list[str]:
+        if not state["removed"] and root == export_root:
+            state["removed"] = True
+            victim.unlink()
+        return real_iter(root)
+
+    monkeypatch.setattr(runner_module, "_iter_tree_files", removing_iter)
+    with pytest.raises(CampaignError, match="missing on disk"):
+        run_campaign(export_root, None)
+
+
+def test_unexpected_workspace_file_fails_file_set_equality(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F02b production path: a file appearing during the copy must be rejected."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    real_copy = runner_module._copy_workspace
+
+    def copy_with_extra(root: Path, destination: Path, manifest: dict[str, str]) -> None:
+        real_copy(root, destination, manifest)
+        # A genuinely NEW file (not present in the manifest) changes fixture
+        # behavior/collection if accepted.
+        (destination / "tests" / "extra_probe.py").write_text("x = 1\n", encoding="utf-8")
+
+    monkeypatch.setattr(runner_module, "_copy_workspace", copy_with_extra)
+    with pytest.raises(CampaignError, match="file set"):
+        run_campaign(export_root, None)
