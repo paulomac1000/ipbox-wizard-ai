@@ -602,7 +602,7 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
     )
     (workspace / "conftest.py").write_text(conftest_content, encoding="utf-8")
     (workspace / "tests" / "test_toy.py").write_text(
-        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 1\n",
+        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 2\n",
         encoding="utf-8",
     )
     (workspace / "pyproject.toml").write_text("", encoding="utf-8")
@@ -641,7 +641,7 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
             "command": "toy",
             "exit_code": mutant_proc.returncode,
             "outcome": OUTCOME_KILLED,
-            "failing_assertion": "E   assert 1 == 1",
+            "failing_assertion": "E   assert 0 == 2",
             "failed_nodes": ["tests/test_toy.py::test_add"],
             "call_phase_failures": 1,
             "setup_teardown_failures": 0,
@@ -1042,6 +1042,20 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
             ),
         ),
         (
+            "failed_nodes_not_a_list",
+            lambda record: record["mutant_result"].__setitem__("failed_nodes", 42),
+        ),
+        (
+            "failed_nodes_with_none_entry",
+            lambda record: record["mutant_result"].__setitem__("failed_nodes", [None]),
+        ),
+        (
+            "failed_nodes_with_int_entry",
+            lambda record: record["mutant_result"].__setitem__(
+                "failed_nodes", [record["detecting_test"], 42]
+            ),
+        ),
+        (
             "baseline_exit_code_nonzero",
             lambda record: record["baseline_result"].__setitem__("exit_code", 1),
         ),
@@ -1055,6 +1069,35 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
                     "exception_type": None,
                     "longrepr_head": "",
                 }
+            ),
+        ),
+        (
+            "mixed_parametrized_nodes",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "reports",
+                [
+                    {
+                        "nodeid": record["detecting_test"] + "[A]",
+                        "when": "setup",
+                        "outcome": "passed",
+                        "exception_type": None,
+                        "longrepr_head": "",
+                    },
+                    {
+                        "nodeid": record["detecting_test"] + "[B]",
+                        "when": "call",
+                        "outcome": "failed",
+                        "exception_type": "AssertionError",
+                        "longrepr_head": "E   assert 390 == 325",
+                    },
+                    {
+                        "nodeid": record["detecting_test"] + "[A]",
+                        "when": "teardown",
+                        "outcome": "passed",
+                        "exception_type": None,
+                        "longrepr_head": "",
+                    },
+                ],
             ),
         ),
         (

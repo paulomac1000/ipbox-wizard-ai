@@ -336,44 +336,65 @@ def validate_artifact(
                                 f"disagrees with {len(report_setup)} captured non-passed "
                                 "setup/teardown reports"
                             )
-                        # Successful setup/teardown must exist for the failed node,
-                        # with exactly one consistent report per phase. A node
-                        # reporting both a passing and a failing call (or duplicate
-                        # phases) gives contradictory telemetry and can never
-                        # substantiate a kill.
-                        detecting_reports = [
-                            r
-                            for r in reports
-                            if _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                        # Successful setup/teardown must exist for the exact
+                        # CONCRETE failing node, with exactly one report per
+                        # phase. Reports from sibling parametrized nodes cannot
+                        # be combined, and contradictory phases for one node
+                        # disqualify the kill.
+                        report_call_failures_nodes = report_call_failures and [
+                            r.get("nodeid") for r in report_call_failures
                         ]
-                        phases_seen: dict[str, list[str]] = {}
-                        for report_row in detecting_reports:
-                            phases_seen.setdefault(report_row.get("when"), []).append(
-                                report_row.get("outcome")
-                            )
-                        if any(len(outcomes) != 1 for outcomes in phases_seen.values()):
-                            problems.append(
-                                f"{mutant_id}: duplicate phase reports for the detecting "
-                                f"test: {phases_seen!r}"
-                            )
-                        elif (
-                            not (
-                                len(phases_seen.get("call", [])) == 1
-                                and phases_seen["call"][0] == "failed"
-                            )
-                            or not (
-                                len(phases_seen.get("setup", [])) == 1
-                                and phases_seen["setup"][0] == "passed"
-                            )
-                            or not (
-                                len(phases_seen.get("teardown", [])) == 1
-                                and phases_seen["teardown"][0] == "passed"
-                            )
-                        ):
-                            problems.append(
-                                f"{mutant_id}: detecting-test telemetry is not a consistent "
-                                f"setup/call/teardown sequence: {phases_seen!r}"
-                            )
+                        if report_call_failures_nodes:
+                            concrete_node = report_call_failures[0].get("nodeid")
+                            same_node_reports = [
+                                r for r in reports if r.get("nodeid") == concrete_node
+                            ]
+                            phases_seen: dict[str, list[str]] = {}
+                            for report_row in same_node_reports:
+                                phases_seen.setdefault(report_row.get("when"), []).append(
+                                    report_row.get("outcome")
+                                )
+                            if any(len(outcomes) != 1 for outcomes in phases_seen.values()):
+                                problems.append(
+                                    f"{mutant_id}: duplicate phase reports for the detecting "
+                                    f"test: {phases_seen!r}"
+                                )
+                            elif (
+                                not (
+                                    len(phases_seen.get("call", [])) == 1
+                                    and phases_seen["call"][0] == "failed"
+                                )
+                                or not (
+                                    len(phases_seen.get("setup", [])) == 1
+                                    and phases_seen["setup"][0] == "passed"
+                                )
+                                or not (
+                                    len(phases_seen.get("teardown", [])) == 1
+                                    and phases_seen["teardown"][0] == "passed"
+                                )
+                            ):
+                                problems.append(
+                                    f"{mutant_id}: detecting-test telemetry is not a consistent "
+                                    f"setup/call/teardown sequence: {phases_seen!r}"
+                                )
+                            if len(report_call_failures_nodes) != 1:
+                                problems.append(
+                                    f"{mutant_id}: call-phase failures span multiple concrete "
+                                    f"nodes: {report_call_failures_nodes!r}"
+                                )
+                            else:
+                                siblings = [
+                                    r
+                                    for r in reports
+                                    if r.get("nodeid") != concrete_node
+                                    and _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                                ]
+                                if siblings:
+                                    problems.append(
+                                        f"{mutant_id}: structured reports contain sibling "
+                                        f"parametrized nodes: "
+                                        f"{sorted({r.get('nodeid') for r in siblings})!r}"
+                                    )
             # Kill accounting: only records that introduced no semantic
             # problems of their own count as substantiated kills.
             if len(problems) == problems_before_record:
