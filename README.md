@@ -278,7 +278,7 @@ Raport rozdziela cztery pytania, których nie wolno mieszać:
 - **jak wiarygodny** jest artefakt i czy wiąże się z tą rewizją;
 - **czy** dana suite jest aktywną bramką i który milestone osiągnięto.
 
-Czego raport nie potwierdza: historyczny playback nie jest aktualną jakością modelu na żywo, test jednostkowy nie jest agentowym E2E, mock nie jest wywołaniem modelu, wewnętrzny oracle Pythona nie jest niezależnym oraklem podatkowym, a suma kosztów zaakceptowanych kaset nie jest pełnym kosztem wszystkich prób. Brakujące integracje (#11–#18) są jawnie oznaczone jako niewdrożone, z właścicielem.
+Czego raport nie potwierdza: historyczny playback nie jest aktualną jakością modelu na żywo, test jednostkowy nie jest agentowym E2E, mock nie jest wywołaniem modelu, a suma kosztów zaakceptowanych kaset nie jest pełnym kosztem wszystkich prób. Niezależne orakle domenowe i ograniczona kampania mutacji (#15) są zaimplementowane jako zamrożony corpus referencyjny oraz 12 mutantów wykonywanych offline w izolowanych kopiach; pozostałe brakujące integracje (#11–#14, #16–#18) są jawnie oznaczone jako niewdrożone, z właścicielem.
 
 Kontrakt, wymiary i zasady aktywacji opisuje [`docs/evidence-report.md`](docs/evidence-report.md).
 

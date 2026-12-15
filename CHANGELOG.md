@@ -2,6 +2,19 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.5.0 — 15 grudnia 2026
+
+### Niezależny corpus referencyjny i kampania mutacji (#15)
+
+- Dodano zamrożony, niezależny corpus referencyjny (`tests/fixtures/reference_corpus.py`): czysty moduł danych bez importu silnika, z case ID, rokiem i formą opodatkowania, syntetycznymi danymi, założeniami, krokami wyprowadzenia, polityką zaokrąglania, oczekiwanymi kwotami i STOP/REVIEW oraz źródłami oznaczonymi jako `YEAR_SPECIFIC_LAW`, `SYNTHETIC_POLICY` albo `INTERNAL_SPECIFICATION`.
+- Dodano testy wykonawcze corpusu (`tests/unit/test_independent_reference_corpus.py`) z kontrolami negatywnymi niezależności: oczekiwania nigdy nie pochodzą z `compute_reference()`, produkcyjnych helperów ani snapshotów; celowo zafałszowana wartość finansowa, klasyfikacja albo STOP jest wykrywana.
+- Dodano testy niezmienników i granic (`tests/unit/test_tax_reference_invariants.py`): zachowanie groszy, rozłączna alokacja, granice NEXUS 0–1, podwójne odliczenia ZUS/zdrowotnej, UNKNOWN-vs-zero, limity IKZE/zdrowotnej per rok 2019–2026 z dokładnością do grosza, granice progu skali, zaokrąglenia half-up i fail-closed walidację.
+- Dodano kanoniczną, offline'ową kampanię mutacji (`scripts/mutation/`): zamrożony katalog 12 domenowych mutantów (M01–M12), izolowane jednorazowe kopie drzewa, proof-of-exercise zmienionego źródła, klasyfikację `KILLED`/`SURVIVED`/`INVALID`/`INFRASTRUCTURE_ERROR` (błędy składni, importu i infrastruktury nigdy nie są killem), bajtową weryfikację nietknięcia drzewa współdzielonego i rozliczenie workspace.
+- Kampania jest wykonywana realnie w bramce `deterministic.unit` (`tests/unit/test_mutation_campaign.py::test_mandatory_mutation_catalog_is_substantively_killed`); artefakt `reports/mutation/mutation-campaign.json` (`mutation-campaign/1`) wiąże baseline (commit/tree SHA, SHA-256 plików), digest katalogu, komendy, wynik baseline, zastosowanie mutacji, wykrytą asercję i rozliczenie workspace.
+- Dodano fail-closed walidator artefaktu (`scripts/mutation/validate.py`): przelicza digesty rekordów i werdykt, odrzuca wyniki z innej rewizji, zmienione rekordy, duplikaty mutantów, niekompletny katalog oraz wyniki zwykłych testów jednostkowych udające kampanię.
+- Capability `tax.reference.independent_oracle` i `tax.reference.mutation_testing` są zaimplementowane wewnątrz `deterministic.unit` (konkretny dowód: powiązane testy w JUnit producenta); suite `tax.mutation` pozostaje `PENDING_APPROVAL` dla szerszej, osobnej kampanii.
+- Dokumentacja: `docs/testing.md` (odtwarzanie corpusu i kampanii, znaczenie substancyjnego killa, model zaufania, granice), `docs/evidence-report.md` (właściciele dowodów), README (status integracji #15).
+
 ## 0.4.1 — 13 grudnia 2026
 
 ### Poprawka walidacji paczki bez Git

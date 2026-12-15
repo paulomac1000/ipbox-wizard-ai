@@ -281,3 +281,70 @@ raport, niezerowy exit code przy zielonym XML, zmianę artefaktu, obcy run id,
 zmianę źródeł w trakcie, brak modelu lub scenariusza, skipped, duplikat, błąd
 kolekcji, replay jako live, mock jako model, nieaktywną suite oraz wyciek
 sekretu.
+
+## 12. Niezależny corpus referencyjny i kampania mutacji (#15)
+
+### Corpus referencyjny
+
+`tests/fixtures/reference_corpus.py` jest zamrożonym, niezależnym zbiorem
+oczekiwanych wyników. Jest czystym modułem danych: nie importuje
+`python_helper` ani żadnego kodu silnika, nie liczy oczekiwań i nigdy nie
+wywołuje funkcji testowanych. Każdy przypadek zawiera stabilne case ID, rok i
+formę opodatkowania, syntetyczne dane wejściowe, jawne założenia, kroki
+wyprowadzenia z kwotami pośrednimi, politykę zaokrąglania, oczekiwane wartości,
+STOP/REVIEW, powiązany niezmiennik oraz identyfikatory źródeł z
+`docs/historical-tax-rules.md`. Źródła są oznaczone jako `YEAR_SPECIFIC_LAW`,
+`SYNTHETIC_POLICY` albo `INTERNAL_SPECIFICATION`; przypadek syntetyczny nigdy
+nie twierdzi poprawności prawnej.
+
+Testy wykonawcze znajdują się w `tests/unit/test_independent_reference_corpus.py`
+oraz `tests/unit/test_tax_reference_invariants.py`. Jeżeli silnik nie zgadza się
+z corpusem, nie poprawia się oczekiwania, aby test przeszedł: różnica jest
+raportowana względem wyprowadzenia i rozstrzygana przez kanoniczny kontrakt.
+
+Reprodukcja:
+
+```bash
+python -m pytest tests/unit/test_independent_reference_corpus.py -q
+python -m pytest tests/unit/test_tax_reference_invariants.py -q
+```
+
+### Kampania mutacji
+
+`scripts/mutation/catalog.py` zamraża katalog 12 domenowych mutantów (M01–M12)
+przed wykonaniem: dokładny plik, unikalny fragment baseline, minimalną
+zmianę semantyczną, test wykrywający i asercję biznesową.
+`scripts/mutation/runner.py` wykonuje każdą mutację osobno w jednorazowej kopii
+drzewa (bez kaset VCR), dowodzi wykonania zmienionego źródła (bytes + import z
+workspace), uruchamia test wykrywający i klasyfikuje wynik jako `KILLED`,
+`SURVIVED`, `INVALID` albo `INFRASTRUCTURE_ERROR`. Błędy składni, importu,
+konfiguracji i timeouty nigdy nie są zaliczane jako kill. Współdzielone drzewo
+jest weryfikowane bajtowo przed i po kampanii, a workspace jest usuwany.
+
+Reprodukcja:
+
+```bash
+python -c "from pathlib import Path; from scripts.mutation.runner import run_campaign; run_campaign(Path('.'), Path('reports/mutation/mutation-campaign.json'))"
+```
+
+Wynik kampanii jest zapisywany jako
+`reports/mutation/mutation-campaign.json` (`mutation-campaign/1`) z tożsamością
+baseline (commit SHA, tree SHA, SHA-256 plików docelowych), digestem katalogu,
+komendami, wynikiem baseline, dowodem zastosowania mutacji, wykrytą asercją,
+exit code i rozliczeniem workspace. `scripts/mutation/validate.py` przelicza
+digesty, kompletność katalogu i werdykt; odrzuca artefakty z innej rewizji,
+zmienione rekordy, duplikaty mutantów, niekompletny katalog oraz wyniki
+zwykłych testów jednostkowych udające kampanię.
+
+Znaczenie substancyjnego killa: test domenowy przechodzi na baseline i wykrywa
+rzeczywisto zmienione zachowanie na mutancie. Błąd infrastruktury nie jest
+kille. SURVIVED obowiązkowego, nieekwiwalentnego mutanta blokuje akceptację do
+czasie kwalifikowanego testu albo jawnej decyzji zakresowej.
+
+Model zaufania: hash wiąże artefakt z runem i rewizją, ale nie jest podpisem
+zaufanego buildera ani niezależną atestacją. Kampania działa offline, w
+izolowanych kopiach i nie wykonuje żadnych wywołań płatnych.
+
+Granice: katalog jest ograniczonym wyborem 12 istotnych domenowych mutacji, nie
+pełnym mutation score silnika. Zmiana katalogu zmienia `catalog_digest` i
+unieważnia stare artefakty.

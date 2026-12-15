@@ -315,12 +315,34 @@ CAPABILITIES: tuple[Capability, ...] = (
         title="Independent tax reference oracle",
         invariant="Independent correctness needs a reference that does not share engine sources.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        not_implemented=True,
-        future_owner_issue=15,
+        unit_tests=(
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_engine_matches_frozen_reference_case[REF01_LINEAR_NEXUS_REMAINDER]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_engine_matches_frozen_reference_case[REF05_NEXUS_ARITHMETIC]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_engine_matches_frozen_reference_case[REF06_IKZE_YEAR_BOUNDARY]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_ref04_mix_key_is_independent_of_w",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_ref07_multi_ip_conservation[REF07B_MULTI_IP_ODD_GROSZ_LARGEST_REMAINDER]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_report_matches_frozen_reference_case[REF08_STOP_ZEROES_FINALS]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_report_matches_frozen_reference_case[REF10_INCOMPLETE_COVERAGE_IS_NOT_COMPLETE]",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_corpus_module_never_imports_the_engine",
+            "tests/unit/test_independent_reference_corpus.py::"
+            "test_stop_zeroes_financial_outputs_contract",
+        ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(
-            "The in-repo Python oracle shares engine sources and is not independent.",
-            "No claim of independent tax correctness is admissible yet.",
+            "Expected values are frozen in tests/fixtures/reference_corpus.py; the "
+            "derivations never execute the engine.",
+            "Rule sources are cited per case (docs/historical-tax-rules.md ids); "
+            "SYNTHETIC_POLICY entries assert no legal correctness.",
+            "The in-repo Python oracle (tests/llm/oracle.py) stays protocol-internal and is "
+            "never presented as an independent tax authority.",
         ),
     ),
     Capability(
@@ -328,10 +350,20 @@ CAPABILITIES: tuple[Capability, ...] = (
         title="Mutation testing of the tax engine",
         invariant="Mutation results would show whether tests detect injected faults.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        not_implemented=True,
-        future_owner_issue=15,
+        unit_tests=(
+            "tests/unit/test_mutation_campaign.py::"
+            "test_mandatory_mutation_catalog_is_substantively_killed",
+            "tests/unit/test_mutation_campaign.py::test_catalog_is_complete_and_frozen",
+        ),
         evidence_kinds=(EvidenceKind.UNIT,),
-        limitations=("Owned by issue #15; no mutation run exists in this repository.",),
+        limitations=(
+            "Bounded 12-mutant domain catalog executed offline in disposable workspaces; "
+            "not a full mutation score of the engine.",
+            "The campaign artifact reports/mutation/mutation-campaign.json is locally "
+            "integrity-sealed (SHA-256), not a signed attestation.",
+            "Survivors of mandatory mutants fail the gate until a qualified test or a "
+            "reviewed scope decision exists.",
+        ),
     ),
     Capability(
         capability_id="document.extraction",

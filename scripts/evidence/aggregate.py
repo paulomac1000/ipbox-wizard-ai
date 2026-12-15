@@ -20,6 +20,10 @@ from typing import Any
 
 import yaml
 
+from scripts.mutation.validate import (
+    ArtifactValidationError as MutationArtifactValidationError,
+)
+from scripts.mutation.validate import validate_artifact as validate_mutation_artifact
 from tests.llm.models import BENCHMARK_MODELS
 
 from . import SCHEMA_VERSION, execution
@@ -773,6 +777,87 @@ def _parse_declared_junit(
         raise EvidenceError(f"{receipt.name}: {exc}") from exc
 
 
+def _validate_mutation_campaign(
+    run_dir: Path,
+    receipt: ProducerReceipt,
+    run_identity: SourceIdentity,
+    problems: ProblemSet,
+) -> dict[str, Any] | None:
+    """Require, validate and revision-bind the mutation campaign artifact."""
+    json_artifacts = [
+        str(artifact["path"])
+        for artifact in receipt.artifacts
+        if str(artifact.get("path", "")).endswith(".json")
+    ]
+    if json_artifacts != ["mutation-campaign.json"]:
+        problems.integrity.append(
+            "unit-tests: receipt must declare exactly mutation-campaign.json as its JSON artifact"
+        )
+        return None
+    try:
+        payload = _read_json(artifact_path(run_dir, json_artifacts[0]))
+    except EvidenceError as exc:
+        problems.integrity.append(f"unit-tests: {exc}")
+        return None
+    try:
+        verdict = validate_mutation_artifact(payload)
+    except MutationArtifactValidationError as exc:
+        problems.integrity.append(f"unit-tests: mutation campaign artifact rejected: {exc}")
+        return None
+    baseline = payload.get("baseline") or {}
+    if not isinstance(baseline, dict):
+        problems.integrity.append("unit-tests: mutation campaign baseline is not an object")
+        return None
+    baseline_commit = baseline.get("commit_sha")
+    run_digest = getattr(run_identity, "source_digest", None)
+    if run_identity.source == "git":
+        if baseline.get("source") != "git":
+            problems.integrity.append(
+                "unit-tests: mutation campaign identity source is not git while the "
+                "run identity is git"
+            )
+        if run_identity.commit_sha and baseline_commit != run_identity.commit_sha:
+            problems.integrity.append(
+                "unit-tests: mutation campaign baseline commit does not match the run revision"
+            )
+        run_tree = getattr(run_identity, "tree_sha", None)
+        if run_tree and baseline.get("tree_sha") != run_tree:
+            problems.integrity.append(
+                "unit-tests: mutation campaign baseline tree does not match the run tree"
+            )
+    else:
+        # Filesystem identity (git-free archive): the campaign must also be
+        # filesystem-based.
+        if baseline.get("source") != "filesystem":
+            problems.integrity.append(
+                "unit-tests: mutation campaign identity source is not filesystem while "
+                "the run identity is filesystem"
+            )
+    # Source digest binding applies to BOTH identity modes: #19 captures the
+    # digest over tracked + non-ignored untracked content in git mode and over
+    # the filesystem walk in archive mode.
+    if run_digest and baseline.get("source_digest") != run_digest:
+        problems.integrity.append(
+            "unit-tests: mutation campaign baseline source digest does not match "
+            "the run source digest"
+        )
+    if not baseline.get("source_digest"):
+        problems.integrity.append(
+            "unit-tests: mutation campaign baseline is missing the source digest"
+        )
+    if verdict["verdict"] != "COMPLETE":
+        problems.integrity.append(
+            f"unit-tests: mutation campaign verdict is {verdict['verdict']!r} "
+            f"({verdict['mandatory_killed']}/{verdict['mandatory_total']} mandatory killed)"
+        )
+    return {
+        "verdict": verdict["verdict"],
+        "mandatory_killed": verdict["mandatory_killed"],
+        "mandatory_total": verdict["mandatory_total"],
+        "problems": verdict["problems"],
+    }
+
+
 def _validate_benchmark_summary(
     run_dir: Path,
     receipt: ProducerReceipt,
@@ -1122,6 +1207,9 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             raise EvidenceError(f"missing producer receipt: {required}")
     unit_report = _parse_declared_junit(resolved_run, receipts["unit-tests"], problems)
     free_report = _parse_declared_junit(resolved_run, receipts["free-suite"], problems)
+    mutation_campaign = _validate_mutation_campaign(
+        resolved_run, receipts["unit-tests"], run_identity, problems
+    )
     if expected.unit:
         _execution_problems("unit-tests", unit_report, expected.unit, frozenset(), problems)
     if expected.free:
@@ -1342,6 +1430,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
                 1 for test_id in expected.free if test_id.startswith(LLM_SCENARIO_PREFIX)
             ),
         },
+        "mutation_campaign": mutation_campaign,
         "capabilities": capabilities,
         "suites": suite_rows,
         "cost": {

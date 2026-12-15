@@ -202,6 +202,9 @@ zarówno dla runu, jak i dla bieżącego checkoutu oraz dla **każdego** produce
 - `security.adversarial` (#11), `llm.recording.publication` (#14),
   `document.extraction` (#16), `agent.workflow` (#17) — `NOT_ACTIVE`;
 - `tax.mutation` (#15), `llm.reliability` (#18) — `PENDING_APPROVAL`.
+  Ograniczona kampania mutacji z #15 jest zaimplementowana wewnątrz
+  `deterministic.unit` jako capability `tax.reference.mutation_testing`;
+  osobna, szersza suite mutacyjna pozostaje niezaakceptowana.
 
 Suite nieaktywna nie jest zaliczona: raport pokazuje `complete=false` i zerowe
 wykonania. Suite aktywna bez zaimplementowanego adaptera ewaluacji jest
@@ -251,12 +254,12 @@ Raport nigdy nie twierdzi, że:
 | #12 | Immutable request/response provenance |
 | #13 | HTTP admission i trwały attempt ledger |
 | #14 | Publication generations i promotion receipts |
-| #15 | Niezależne orakle domenowe i mutation results |
+| #15 | **Dostarczone**: niezależny corpus referencyjny (`tax.reference.independent_oracle`) i bounded kampania mutacji (`tax.reference.mutation_testing`) wewnątrz `deterministic.unit` |
 | #16 | Document extraction corpus i grader |
 | #17 | Agent traces i workflow grader |
 | #18 | Live trials, statystyka i drift |
 
-Te capability są oznaczone `not_implemented=true`, `coverage=NONE`,
+Pozostałe capability są oznaczone `not_implemented=true`, `coverage=NONE`,
 `execution=NOT_RUN` i mają `future_owner_issue`. Nie są zastępowane pozornymi
 producentami.
 

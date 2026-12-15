@@ -38,6 +38,7 @@ from scripts.evidence.producers import (
 )
 from scripts.evidence.registry import CAPABILITIES, validate_registry
 from scripts.evidence.suite_policy import SUITE_POLICIES, SuitePolicy, validate_suite_policies
+from scripts.mutation.runner import _record_digest as _mutation_record_digest
 
 ROOT = Path(__file__).resolve().parents[2]
 _REAL_IS_CROSS_CHECKOUT = aggregate.is_cross_checkout
@@ -172,6 +173,129 @@ def _run_window(run_dir: Path) -> tuple[str, str]:
     return started, finished
 
 
+def _synthetic_mutation_campaign(identity: dict) -> dict:
+    """A minimal but fully valid campaign artifact for synthetic evidence runs."""
+    from scripts.mutation.catalog import MUTANT_CATALOG
+    from scripts.mutation.runner import (
+        OUTCOME_KILLED,
+        SCHEMA_VERSION,
+        _record_digest,
+    )
+
+    git = identity.get("source") == "git"
+    baseline = {
+        "source": identity.get("source", "git"),
+        "commit_sha": identity.get("commit_sha") if git else None,
+        "tree_sha": identity.get("tree_sha") if git else None,
+        "source_digest": identity.get("source_digest") or "synthetic-digest",
+        "source_file_count": 1,
+    }
+    records = []
+    for spec in MUTANT_CATALOG:
+        workspace_path = identity.get("workspace_path") or "/synthetic"
+        loaded_module_file = workspace_path.rstrip("/") + "/" + spec.file
+        record = {
+            "id": spec.mutant_id,
+            "title": spec.title,
+            "family": spec.family,
+            "file": spec.file,
+            "detecting_test": spec.detecting_test,
+            "detecting_assertion": spec.detecting_assertion,
+            "rationale": spec.rationale,
+            "patch": {
+                "find_sha256": hashlib.sha256(spec.find.encode()).hexdigest(),
+                "replace_sha256": (
+                    hashlib.sha256(spec.replace.encode()).hexdigest() if spec.replace else None
+                ),
+                "applied": True,
+                "mutated_file_sha256": "2" * 64,
+            },
+            "exercise": {
+                # Deletion mutants have no replacement marker: the bytes-level
+                # change is the proof.
+                "mutated_snippet_present": True,
+                "baseline_snippet_absent": True,
+                "file_changed_vs_baseline": True,
+            },
+            "workspace_sanity": {"synthetic": {"module_resolves_inside_workspace": True}},
+            "baseline_result": {"exit_code": 0, "passed": True, "stdout_tail": "1 passed"},
+            "mutant_result": {
+                "command": "synthetic",
+                "exit_code": 1,
+                "outcome": OUTCOME_KILLED,
+                "failing_assertion": "E   assert 390 == 325",
+                "failed_nodes": [spec.detecting_test],
+                "call_phase_failures": 1,
+                "setup_teardown_failures": 0,
+                "visibility": "OK",
+                "visibility_dump": {
+                    "workspace_origin_ok": True,
+                    "mutated_source_visible": True,
+                    "loaded_module_file": loaded_module_file,
+                    "workspace_path": workspace_path,
+                    "reports": [
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "setup",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "call",
+                            "outcome": "failed",
+                            "exception_type": "AssertionError",
+                            "longrepr_head": "E   assert 390 == 325",
+                        },
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "teardown",
+                            "outcome": "passed",
+                            "exception_type": None,
+                            "longrepr_head": "",
+                        },
+                    ],
+                },
+                "stdout_tail": "1 failed",
+                "duration_ms": 1,
+            },
+            "record_digest": "",
+        }
+        record["record_digest"] = _record_digest(record)
+        records.append(record)
+    from scripts.mutation.catalog import catalog_digest
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": RUN_ID,
+        "generated_at": "2026-01-01T00:00:00Z",
+        "baseline": baseline,
+        "catalog_digest": catalog_digest(),
+        "catalog_size": len(MUTANT_CATALOG),
+        "mutants": records,
+        "summary": {
+            "KILLED": len(records),
+            "SURVIVED": 0,
+            "INVALID": 0,
+            "INFRASTRUCTURE_ERROR": 0,
+            "NOT_RUN": 0,
+            "total": len(records),
+            "mandatory_total": 12,
+            "mandatory_killed": 12,
+            "verdict": "COMPLETE",
+            "abort_note": None,
+            "unaccounted_mutants": [],
+            "cleanup_ok": True,
+            "main_tree_unchanged": True,
+            "workspace_disposition": "removed",
+            "workspace_removed": True,
+            "duration_ms": 1,
+        },
+        "limitations": ["synthetic"],
+    }
+
+
 def _receipt(
     run_dir: Path,
     name: str,
@@ -182,6 +306,25 @@ def _receipt(
     exit_code: int = 0,
     argv: list[str] | None = None,
 ) -> None:
+    if name == "unit-tests" and "mutation-campaign.json" not in artifacts:
+        artifacts = (*artifacts, "mutation-campaign.json")
+        campaign_path = run_dir / "mutation-campaign.json"
+        if not campaign_path.exists():
+            # The run payload is written by begin_run before receipts; read the
+            # recorded root to compute the per-spec loaded module paths.
+            run_payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+            synthetic_workspace = str(Path(run_payload["root"]).resolve())
+            synthetic = _synthetic_mutation_campaign(identity)
+            synthetic["summary"]["synthetic_workspace"] = synthetic_workspace
+            for record in synthetic["mutants"]:
+                dump = record["mutant_result"].get("visibility_dump")
+                if isinstance(dump, dict):
+                    dump["workspace_path"] = synthetic_workspace
+                    dump["loaded_module_file"] = (
+                        synthetic_workspace.rstrip("/") + "/" + record["file"]
+                    )
+                record["record_digest"] = _mutation_record_digest(record)
+            _write_json(campaign_path, synthetic)
     rows = []
     for relative in artifacts:
         path = run_dir / relative
@@ -399,8 +542,11 @@ def test_registry_binds_capabilities_to_real_test_functions() -> None:
     for capability in CAPABILITIES:
         for test_id in capability.unit_tests:
             module, name = test_id.split("::")
+            # Parametrized node ids keep the parametrization suffix in the JUnit;
+            # the bound function is the base name.
+            base_name = name.split("[", 1)[0]
             source = (ROOT / module).read_text(encoding="utf-8")
-            assert f"def {name}(" in source, test_id
+            assert f"def {base_name}(" in source, test_id
 
 
 def test_registry_never_lets_an_unimplemented_capability_declare_evidence() -> None:
@@ -755,16 +901,23 @@ def test_replay_is_never_promoted_to_live_and_unit_is_never_end_to_end(
     assert extraction["future_owner_issue"] == 16
 
 
-def test_independent_oracle_is_explicitly_unproven(
+def test_independent_oracle_and_mutation_testing_are_implemented(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     report = build_report(run_dir, root)
     oracle = _capability(report, "tax.reference.independent_oracle")
-    assert oracle["coverage"] == Coverage.NONE.value
-    assert oracle["provenance"] == Provenance.UNKNOWN.value
-    assert oracle["future_owner_issue"] == 15
-    assert any("not implemented" in gate for gate in report["unresolved_gates"])
+    assert oracle["coverage"] == Coverage.DIRECT.value
+    assert oracle["execution"] == Execution.PASS.value
+    assert oracle["provenance"] == Provenance.VERIFIED.value
+    assert oracle["observed_evidence"]
+    mutation = _capability(report, "tax.reference.mutation_testing")
+    assert mutation["coverage"] == Coverage.DIRECT.value
+    assert mutation["execution"] == Execution.PASS.value
+    assert mutation["provenance"] == Provenance.VERIFIED.value
+    gate_text = " ".join(report["unresolved_gates"])
+    assert "independent_oracle" not in gate_text
+    assert "mutation_testing" not in gate_text
 
 
 def test_inactive_suite_is_never_reported_as_complete(
@@ -2802,3 +2955,64 @@ def test_filesystem_identity_ignores_coverage_artifacts(tmp_path: Path) -> None:
     after = capture_identity(root)
     assert before.source_digest == after.source_digest
     assert before.source_file_count == after.source_file_count
+
+
+# ---------------------------------------------------------------------------
+# Mutation campaign artifact binding (issue #15)
+# ---------------------------------------------------------------------------
+
+
+def _unit_run_with_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    return run_dir, root
+
+
+def test_missing_mutation_campaign_artifact_fails_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    (run_dir / "mutation-campaign.json").unlink()
+    # The receipt already hashed the file; simulate a fresh receipt build with
+    # the artifact absent by rebuilding the receipt rows.
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] in {
+        EvidenceStatus.INVALID.value,
+        EvidenceStatus.INCOMPLETE.value,
+    }
+
+
+def test_tampered_mutation_campaign_artifact_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    payload = json.loads((run_dir / "mutation-campaign.json").read_text(encoding="utf-8"))
+    payload["mutants"][0]["mutant_result"]["outcome"] = "SURVIVED"
+    (run_dir / "mutation-campaign.json").write_text(json.dumps(payload), encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any(
+        "mutation campaign artifact rejected" in problem for problem in report["blocking_problems"]
+    )
+
+
+def test_foreign_revision_mutation_campaign_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    payload = json.loads((run_dir / "mutation-campaign.json").read_text(encoding="utf-8"))
+    payload["baseline"]["commit_sha"] = "1" * 40
+    (run_dir / "mutation-campaign.json").write_text(json.dumps(payload), encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any(
+        "does not match the run revision" in problem for problem in report["blocking_problems"]
+    )
+
+
+def test_mutation_campaign_verdict_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    assert report["mutation_campaign"] is not None
+    assert report["mutation_campaign"]["verdict"] == "COMPLETE"

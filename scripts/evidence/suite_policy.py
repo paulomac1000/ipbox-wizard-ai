@@ -95,7 +95,9 @@ SUITE_POLICIES: tuple[SuitePolicy, ...] = (
         activation=Activation.PENDING_APPROVAL,
         required=False,
         owner_issue=15,
-        reason="Mutation testing requires a separately approved scope and baseline (issue #15).",
+        reason="The bounded issue #15 catalog runs inside deterministic.unit (capability "
+        "tax.reference.mutation_testing); a broader standalone mutation suite remains "
+        "unapproved (issue #15).",
         required_milestones=(),
     ),
     SuitePolicy(

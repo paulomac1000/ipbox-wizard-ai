@@ -14,6 +14,7 @@ Stan źródeł zweryfikowany: 18 lipca 2026 r.
 - `MF_HEALTH_HISTORY`: ta sama informacja wraz z zasadami obowiązującymi do 31 grudnia 2021 r.; kwota jest odliczeniem od podatku opartym o udokumentowane 7,75% podstawy, a nie stałym rocznym limitem.
 - `MF_SCALE_HISTORY`: podatki.gov.pl, historyczne skale 2019–2021, w tym zmienna kwota zmniejszająca podatek.
 - `MF_SCALE_CURRENT`: skala 12%/32%, próg 120 000 zł i kwota zmniejszająca 3 600 zł od 2022 r.
+- `MF_LINEAR_CURRENT`: podatki.gov.pl, [Opodatkowanie podatkiem liniowym](https://podatki.gov.pl/podatek-dochodowy/liniowy) — stała stawka 19% dla dochodu z działalności opodatkowanej liniowo (art. 30c ustawy o PIT), właściwa dla wszystkich lat 2019–2026 objętych silnikiem.
 - `MF_THERMOMODERNIZATION`: podatki.gov.pl, zasady ulgi termomodernizacyjnej — limit 53 000 zł na podatnika i przenoszenie niewykorzystanej kwoty przez maksymalnie sześć lat.
 
 ## Limity

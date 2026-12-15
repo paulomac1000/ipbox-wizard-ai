@@ -360,6 +360,9 @@ def run_producer(
     child_env["PYTHON"] = sys.executable
     child_env["EVIDENCE_RUN_DIR"] = str(resolved_run)
     child_env["EVIDENCE_RUN_ID"] = context.run_id
+    # Lets producer-side tooling (e.g. the mutation campaign) persist extra
+    # declared artifacts only under their owning producer.
+    child_env["EVIDENCE_PRODUCER"] = name
     child_env["PATH"] = execution.producer_path()
     try:
         completed = subprocess.run(

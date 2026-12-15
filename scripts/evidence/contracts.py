@@ -41,7 +41,7 @@ PRODUCER_CONTRACTS: tuple[ProducerContract, ...] = (
         name="unit-tests",
         command=(PREFIX, "-m", "pytest", "tests/unit"),
         required_tokens=("--junitxml", "--cov=python_helper", "--cov-fail-under=90"),
-        artifacts=("unit.junit.xml",),
+        artifacts=("unit.junit.xml", "mutation-campaign.json"),
         forbidden_tokens=("--run-llm", "--vcr-mode", "--no-cov"),
         allowed_options=(
             "--cov",
