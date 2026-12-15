@@ -48,6 +48,7 @@ from scripts.mutation.runner import (
     _exercise_probe,
     _failing_assertion_line,
     _MutationNotApplicableError,
+    _node_matches,
     _record_digest,
     _restore_target,
     _run_detecting_test,
@@ -154,6 +155,9 @@ def assert_campaign_acceptance(artifact: dict[str, Any]) -> None:
             assert isinstance(result["call_phase_failures"], int) and not isinstance(
                 result["call_phase_failures"], bool
             ), mutant_id
+            assert isinstance(result["setup_teardown_failures"], int) and not isinstance(
+                result["setup_teardown_failures"], bool
+            ), mutant_id
             dump = result.get("visibility_dump")
             assert isinstance(dump, dict), mutant_id
             assert dump.get("workspace_origin_ok") is True, mutant_id
@@ -161,6 +165,10 @@ def assert_campaign_acceptance(artifact: dict[str, Any]) -> None:
             reports = dump.get("reports")
             assert isinstance(reports, list) and reports, mutant_id
             assert all(r.get("outcome") == "passed" for r in reports), mutant_id
+            spec = next(s for s in MUTANT_CATALOG if s.mutant_id == mutant_id)
+            assert all(_node_matches(r.get("nodeid", ""), spec.detecting_test) for r in reports), (
+                f"{mutant_id}: foreign structured report identities"
+            )
             assert mutant_id not in MANDATORY_MUTANT_IDS, f"mandatory mutant {mutant_id} survived"
     assert set(MANDATORY_MUTANT_IDS) <= seen
     assert set(MANDATORY_MUTANT_IDS) <= killed
@@ -1414,6 +1422,22 @@ def test_contradictory_survivor_evidence_is_rejected(
         ),
         "boolean zero": lambda record: record["mutant_result"].update(
             {"call_phase_failures": False}
+        ),
+        "missing setup_teardown_failures": lambda record: record["mutant_result"].pop(
+            "setup_teardown_failures"
+        ),
+        "boolean setup zero": lambda record: record["mutant_result"].update(
+            {"setup_teardown_failures": False}
+        ),
+        "foreign report identity": lambda record: record["mutant_result"]["visibility_dump"][
+            "reports"
+        ].append(
+            {
+                "nodeid": "tests/unit/test_unrelated.py::test_foreign",
+                "when": "call",
+                "outcome": "passed",
+                "longrepr_head": "",
+            }
         ),
         "non-OK visibility": lambda record: record["mutant_result"].update({"visibility": "STALE"}),
         "missing reports": lambda record: record["mutant_result"]["visibility_dump"].update(

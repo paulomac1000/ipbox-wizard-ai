@@ -508,6 +508,21 @@ def validate_artifact(
                             f"{mutant_id}: SURVIVED record without a passed run of the "
                             "detecting test in the mutated workspace"
                         )
+                    # The production plugin only records reports for the
+                    # detecting node; a dump carrying foreign identities cannot
+                    # be its output.
+                    foreign_reports = sorted(
+                        {
+                            r.get("nodeid", "")
+                            for r in reports
+                            if not _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                        }
+                    )
+                    if foreign_reports:
+                        problems.append(
+                            f"{mutant_id}: SURVIVED record contains foreign structured "
+                            f"report identities: {foreign_reports!r}"
+                        )
                     if any(r.get("outcome") != "passed" for r in reports):
                         problems.append(
                             f"{mutant_id}: SURVIVED record carries non-passed structured reports"
