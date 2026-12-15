@@ -1275,19 +1275,7 @@ def test_optional_mutant_survivor_does_not_block_complete(
     A surviving additional mutant (M13) must not make the validator reject a
     campaign the runner correctly reports as COMPLETE.
     """
-    artifact = copy.deepcopy(campaign_artifact)
-    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
-    record["mutant_result"] = {
-        **record["mutant_result"],
-        "outcome": OUTCOME_SURVIVED,
-        "exit_code": 0,
-        "failing_assertion": "",
-        "failed_nodes": [],
-        "call_phase_failures": 0,
-        "setup_teardown_failures": 0,
-        "visibility": "OK",
-    }
-    record["record_digest"] = _record_digest(record)
+    artifact = _consistent_survivor_artifact(copy.deepcopy(campaign_artifact))
     verdict = validate_artifact(artifact)
     assert verdict["verdict"] == "COMPLETE", verdict["problems"]
     assert verdict["mandatory_killed"] == verdict["mandatory_total"]
@@ -1528,7 +1516,7 @@ def test_executable_file_outside_identity_snapshot_is_rejected(tmp_path: Path) -
     _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
     probe = export_root / "tests" / "fixture_scope_probe.log"
     probe.write_text("outside the identity walk\n", encoding="utf-8")
-    with pytest.raises(CampaignError, match="outside the recorded identity snapshot"):
+    with pytest.raises(CampaignError, match="outside the snapshot"):
         run_campaign(export_root, None)
     assert not (export_root / "reports" / "mutation").exists()
 

@@ -211,6 +211,8 @@ def _git_tree_matches_inventory(root: Path, oids: dict[str, str]) -> bool:
             continue
         if expected_mode not in {"100644", "100755"}:
             return False
+        if candidate.is_symlink():
+            return False
         if oids.get(path) != expected_oid:
             return False
         try:
