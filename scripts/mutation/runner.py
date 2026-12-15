@@ -154,50 +154,75 @@ def _copy_workspace(root: Path, destination: Path) -> None:
         destination / "python_helper",
         ignore=ignore,
         copy_function=shutil.copy,
+        symlinks=True,
     )
     shutil.copytree(
         root / "tests",
         destination / "tests",
         ignore=ignore,
         copy_function=shutil.copy,
+        symlinks=True,
     )
     shutil.copytree(
         root / "scripts",
         destination / "scripts",
         ignore=ignore,
         copy_function=shutil.copy,
+        symlinks=True,
     )
     shutil.copy(root / "pyproject.toml", destination / "pyproject.toml")
 
 
 _COPY_IGNORE_PARTS = frozenset({"__pycache__", "cassettes"})
+_SOURCE_TREES = ("python_helper", "tests", "scripts")
+
+
+def _iter_tree_files(root: Path) -> list[str]:
+    """Enumerate source-tree files with the SAME policy as the workspace copy:
+    no descent into ignored or symlinked directories, no .pyc files."""
+    found: list[str] = []
+    for base in _SOURCE_TREES:
+        base_dir = root / base
+        if not base_dir.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base_dir, followlinks=False):
+            dirnames[:] = sorted(name for name in dirnames if name not in _COPY_IGNORE_PARTS)
+            for name in sorted(filenames):
+                path = Path(dirpath) / name
+                if path.suffix == ".pyc":
+                    continue
+                found.append(path.relative_to(root).as_posix())
+    return sorted(found)
 
 
 def _workspace_manifest(root: Path) -> dict[str, str]:
     """Hash every file the workspace copy will contain, BEFORE the copy.
 
-    This is the identity the campaign will actually test; the copy is verified
-    against it so a non-target edit inside the capture->copy window can never
-    be executed under the captured baseline label.
+    run_campaign binds this manifest to the captured source identity (two
+    identity captures around the manifest) and the copy is then verified
+    against it, including file-set equality.
     """
-    manifest: dict[str, str] = {}
-    for base in ("python_helper", "tests", "scripts"):
-        for path in sorted((root / base).rglob("*")):
-            if not path.is_file():
-                continue
-            relative = path.relative_to(root)
-            if _COPY_IGNORE_PARTS & set(relative.parts) or path.suffix == ".pyc":
-                continue
-            manifest[relative.as_posix()] = _sha256_file(path)
+    manifest = {relative: _sha256_file(root / relative) for relative in _iter_tree_files(root)}
     manifest["pyproject.toml"] = _sha256_file(root / "pyproject.toml")
     return manifest
 
 
 def _verify_workspace_copy(workspace: Path, manifest: dict[str, str]) -> None:
+    expected = set(manifest)
+    observed = set(_iter_tree_files(workspace))
+    if (workspace / "pyproject.toml").is_file():
+        observed.add("pyproject.toml")
+    unexpected = sorted(observed - expected)
+    missing = sorted(expected - observed)
+    if unexpected or missing:
+        raise CampaignError(
+            "copied workspace file set differs from the captured source identity; "
+            f"unexpected: {unexpected[:10]}, missing: {missing[:10]}"
+        )
     drift = [
         relative
         for relative, digest in manifest.items()
-        if not (workspace / relative).is_file() or _sha256_file(workspace / relative) != digest
+        if _sha256_file(workspace / relative) != digest
     ]
     if drift:
         raise CampaignError(
@@ -642,6 +667,20 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     validate_catalog()
     root = root.resolve()
     identity = _baseline_identity(root)
+    # Bind the workspace manifest to the captured identity: if any source byte
+    # changes while the manifest is being captured, the manifest no longer
+    # describes the recorded baseline and the campaign must not run.
+    workspace_manifest = _workspace_manifest(root)
+    identity_after_manifest = _baseline_identity(root)
+    if (
+        identity_after_manifest.get("source_digest") != identity.get("source_digest")
+        or identity_after_manifest.get("commit_sha") != identity.get("commit_sha")
+        or identity_after_manifest.get("tree_sha") != identity.get("tree_sha")
+    ):
+        raise CampaignError(
+            "source identity changed while capturing the workspace manifest; "
+            "the manifest cannot be bound to the recorded baseline"
+        )
     started = time.time()
     sha_hint = (identity.get("commit_sha") or identity.get("source_digest") or "")[:8]
     run_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + sha_hint
@@ -653,7 +692,6 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     records: list[dict[str, Any]] = []
     workspace_removed = False
     abort_note: str | None = None
-    workspace_manifest = _workspace_manifest(root)
     try:
         workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
         _copy_workspace(root, workspace_root)

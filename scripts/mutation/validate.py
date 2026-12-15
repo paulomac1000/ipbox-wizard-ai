@@ -35,8 +35,9 @@ from .catalog import (
     validate_catalog,
 )
 from .runner import (
+    OUTCOME_INFRASTRUCTURE,
+    OUTCOME_INVALID,
     OUTCOME_KILLED,
-    OUTCOME_NOT_RUN,
     OUTCOME_SURVIVED,
     SCHEMA_VERSION,
     _classify_from_reports,
@@ -407,13 +408,23 @@ def validate_artifact(
             # problems of their own count as substantiated kills.
             if len(problems) == problems_before_record:
                 killed.add(mutant_id)
-        elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
+        elif outcome == OUTCOME_SURVIVED:
             # Documented rule: only a surviving MANDATORY mutant blocks
             # acceptance. Additional catalog mutants (e.g. M13) may survive
-            # without invalidating the campaign verdict.
+            # with valid survivor evidence without invalidating the verdict.
             if mutant_id in MANDATORY_MUTANT_IDS:
                 problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
-        # INVALID and INFRASTRUCTURE_ERROR are recorded failures, not kills.
+            if exit_code != 0:
+                problems.append(
+                    f"{mutant_id}: SURVIVED outcome contradicts exit code {exit_code!r}"
+                )
+        elif outcome in {OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE}:
+            # Recorded failures: admissible evidence, never kills.
+            pass
+        else:
+            # NOT_RUN, missing, null or unknown outcomes are never admissible
+            # evidence for any mutant, optional included.
+            problems.append(f"{mutant_id}: outcome {outcome!r} is not a recorded campaign result")
     missing = [mid for mid in MANDATORY_MUTANT_IDS if mid not in seen]
     if missing:
         raise ArtifactValidationError(f"incomplete catalog: missing mandatory mutants {missing}")
