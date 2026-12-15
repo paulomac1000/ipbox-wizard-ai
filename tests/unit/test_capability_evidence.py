@@ -221,6 +221,20 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
                 "call_phase_failures": 1,
                 "setup_teardown_failures": 0,
                 "visibility": "OK",
+                "visibility_dump": {
+                    "workspace_origin_ok": True,
+                    "mutated_source_visible": True,
+                    "loaded_module_file": "/synthetic/python_helper/module.py",
+                    "workspace_path": "/synthetic",
+                    "reports": [
+                        {
+                            "nodeid": spec.detecting_test,
+                            "when": "call",
+                            "outcome": "failed",
+                            "longrepr_head": "E   assert 390 == 325",
+                        }
+                    ],
+                },
                 "stdout_tail": "1 failed",
                 "duration_ms": 1,
             },
