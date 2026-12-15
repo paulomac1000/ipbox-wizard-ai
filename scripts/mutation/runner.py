@@ -513,11 +513,6 @@ def _run_single_mutant(
         visibility = marker_path.read_text(encoding="utf-8").strip() or "MISSING"
     duration_ms = 0
     probe_dump = _read_json_if_exists(dump_path) or {}
-    if not probe_dump:  # TEMP DIAGNOSTIC
-        probe_dump = {"_diag_dump_exists": dump_path.exists(), "_diag_dump_head": (
-            dump_path.read_text(encoding="utf-8", errors="replace")[:200]
-            if dump_path.exists() else ""
-        )}
     target_reports = probe_dump.get("reports") or []
     if visibility != "OK" or not target_reports:
         # Structured reports are MANDATORY for a substantive kill: a stale or
