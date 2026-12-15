@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 from .catalog import (
@@ -38,9 +39,18 @@ from .runner import (
     OUTCOME_NOT_RUN,
     OUTCOME_SURVIVED,
     SCHEMA_VERSION,
+    _classify_from_reports,
     _node_matches,
     _record_digest,
 )
+
+
+def _resolved_inside(path_text: str, root_text: str) -> bool:
+    """Resolved filesystem containment (not a string-prefix check)."""
+    try:
+        return Path(path_text).resolve().is_relative_to(Path(root_text).resolve())
+    except (OSError, ValueError):
+        return False
 
 
 class ArtifactValidationError(ValueError):
@@ -77,6 +87,9 @@ def validate_artifact(
             "catalog digest mismatch: artifact was produced from a different catalog"
         )
 
+    summary = artifact.get("summary")
+    if summary is not None and not isinstance(summary, dict):
+        raise ArtifactValidationError("artifact summary is not an object")
     baseline = artifact.get("baseline")
     if not isinstance(baseline, dict) or not baseline.get("source_digest"):
         raise ArtifactValidationError(
@@ -170,34 +183,133 @@ def validate_artifact(
         mutant_result = record.get("mutant_result") or {}
         outcome = mutant_result.get("outcome")
         exit_code = mutant_result.get("exit_code")
+        failing_assertion = mutant_result.get("failing_assertion")
+        if failing_assertion is not None and not isinstance(failing_assertion, str):
+            problems.append(f"{mutant_id}: failing_assertion must be a string")
+            continue
+        if mutant_result.get("visibility") is not None and not isinstance(
+            mutant_result.get("visibility"), str
+        ):
+            problems.append(f"{mutant_id}: visibility must be a string")
+            continue
         if outcome == OUTCOME_KILLED:
             if exit_code != 1:
                 problems.append(f"{mutant_id}: KILLED outcome contradicts exit code {exit_code!r}")
             # The runner's classifier only emits KILLED with a recorded
             # assertion/failure line; require it here as well.
-            if not (mutant_result.get("failing_assertion") or "").strip():
+            if not failing_assertion.strip():
                 problems.append(f"{mutant_id}: KILLED outcome without a recorded failing assertion")
             failed_nodes = mutant_result.get("failed_nodes") or []
-            if not failed_nodes or not any(
-                _node_matches(node, spec.detecting_test) for node in failed_nodes
+            if (
+                not isinstance(failed_nodes, list)
+                or not failed_nodes
+                or not all(
+                    isinstance(node, str) and _node_matches(node, spec.detecting_test)
+                    for node in failed_nodes
+                )
             ):
                 problems.append(
-                    f"{mutant_id}: KILLED outcome without a failing report for the detecting test"
+                    f"{mutant_id}: KILLED outcome without failing string reports for the "
+                    "detecting test"
                 )
             if mutant_result.get("visibility") != "OK":
                 problems.append(
                     f"{mutant_id}: KILLED outcome without in-process visibility of the "
                     "mutated source"
                 )
-            if (mutant_result.get("call_phase_failures") or 0) < 1:
+            call_failures = mutant_result.get("call_phase_failures")
+            if not isinstance(call_failures, int) or isinstance(call_failures, bool):
+                problems.append(
+                    f"{mutant_id}: call_phase_failures must be an integer, got {call_failures!r}"
+                )
+            elif call_failures < 1:
                 problems.append(
                     f"{mutant_id}: KILLED outcome without a call-phase failure of the "
                     "detecting test"
                 )
-            if (mutant_result.get("setup_teardown_failures") or 0) > 0:
+            setup_teardown = mutant_result.get("setup_teardown_failures")
+            if not isinstance(setup_teardown, int) or isinstance(setup_teardown, bool):
                 problems.append(
-                    f"{mutant_id}: fixture/teardown failures contradict a substantive kill"
+                    f"{mutant_id}: setup_teardown_failures must be an integer, got "
+                    f"{setup_teardown!r}"
                 )
+            elif setup_teardown != 0:
+                problems.append(
+                    f"{mutant_id}: fixture/teardown failures ({setup_teardown!r}) contradict "
+                    "a substantive kill"
+                )
+            # The captured structured reports must themselves reclassify as a
+            # substantive kill — evidence and verdict must agree.
+            dump = mutant_result.get("visibility_dump")
+            if not isinstance(dump, dict):
+                problems.append(f"{mutant_id}: visibility dump is missing or malformed")
+            else:
+                if dump.get("workspace_origin_ok") is not True:
+                    problems.append(f"{mutant_id}: visibility dump contradicts workspace origin")
+                if dump.get("mutated_source_visible") is not True:
+                    problems.append(
+                        f"{mutant_id}: visibility dump contradicts mutated-source visibility"
+                    )
+                loaded_file = dump.get("loaded_module_file")
+                workspace_path = dump.get("workspace_path")
+                if (
+                    not isinstance(loaded_file, str)
+                    or not loaded_file
+                    or not isinstance(workspace_path, str)
+                    or not workspace_path
+                    or not _resolved_inside(loaded_file, workspace_path)
+                ):
+                    problems.append(
+                        f"{mutant_id}: loaded module is not inside the campaign workspace"
+                    )
+                reports = dump.get("reports")
+                if not isinstance(reports, list) or not reports:
+                    problems.append(
+                        f"{mutant_id}: structured reports are missing from the visibility dump"
+                    )
+                else:
+                    malformed_reports = [
+                        r
+                        for r in reports
+                        if not isinstance(r, dict)
+                        or not isinstance(r.get("nodeid"), str)
+                        or r.get("when") not in ("setup", "call", "teardown")
+                        or r.get("outcome") not in ("passed", "failed", "skipped")
+                    ]
+                    if malformed_reports:
+                        problems.append(
+                            f"{mutant_id}: malformed structured reports in the visibility dump"
+                        )
+                        killed.discard(mutant_id)
+                    else:
+                        recomputed = _classify_from_reports(exit_code, reports, spec)
+                        if recomputed != OUTCOME_KILLED:
+                            problems.append(
+                                f"{mutant_id}: structured reports reclassify the mutant as "
+                                f"{recomputed!r}, contradicting the KILLED outcome"
+                            )
+                        report_call_failures = [
+                            r
+                            for r in reports
+                            if r.get("when") == "call" and r.get("outcome") == "failed"
+                        ]
+                        if len(report_call_failures) != call_failures:
+                            problems.append(
+                                f"{mutant_id}: call_phase_failures {call_failures!r} disagrees "
+                                f"with {len(report_call_failures)} captured call-phase failures"
+                            )
+                        report_setup = [
+                            r
+                            for r in reports
+                            if r.get("when") in ("setup", "teardown")
+                            and r.get("outcome") != "passed"
+                        ]
+                        if len(report_setup) != (setup_teardown or 0):
+                            problems.append(
+                                f"{mutant_id}: setup_teardown_failures {setup_teardown!r} "
+                                f"disagrees with {len(report_setup)} captured non-passed "
+                                "setup/teardown reports"
+                            )
             killed.add(mutant_id)
         elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
             problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")

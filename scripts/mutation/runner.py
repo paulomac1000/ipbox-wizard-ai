@@ -288,8 +288,10 @@ def _write_visibility_plugin(
         "\n"
         "def pytest_runtest_logreport(report):\n"
         f"    target = {spec.detecting_test!r}\n"
-        "    if report.nodeid == target or report.nodeid.startswith(target + '[') "
-        "or report.nodeid.startswith(target):\n"
+        "    nodeid = report.nodeid\n"
+        "    matched = nodeid == target or nodeid.startswith(target + '[') "
+        "or nodeid.startswith(target + ' ')\n"
+        "    if matched:\n"
         "        head = ''\n"
         "        try:\n"
         "            text = report.longreprtext or ''\n"
@@ -320,11 +322,19 @@ def _write_visibility_plugin(
         "            source = handle.read().decode('utf-8', errors='replace')\n"
         "    mutated = replace in source if has_replace else (find not in source)\n"
         "    baseline_absent = find not in source\n"
-        "    origin_ok = bool(origin) and origin.startswith(workspace)\n"
+        "    import pathlib as _pathlib\n"
+        "    origin_real = _pathlib.Path(origin).resolve() if origin else None\n"
+        "    workspace_real = _pathlib.Path(workspace).resolve()\n"
+        "    origin_ok = (\n"
+        "        bool(origin_real)\n"
+        "        and origin_real.is_relative_to(workspace_real)\n"
+        "        and (loaded_file != '' or bool(spec_obj))\n"
+        "    )\n"
         "    dump = {\n"
         "        'workspace_origin_ok': origin_ok,\n"
         "        'mutated_source_visible': mutated and baseline_absent,\n"
         "        'loaded_module_file': loaded_file,\n"
+        "        'workspace_path': str(workspace_real),\n"
         "        'reports': reports,\n"
         "    }\n"
         "    ok = origin_ok and mutated and baseline_absent and bool(loaded_file)\n"
@@ -504,12 +514,20 @@ def _run_single_mutant(
     duration_ms = 0
     probe_dump = _read_json_if_exists(dump_path) or {}
     target_reports = probe_dump.get("reports") or []
-    outcome = _classify_from_reports(
-        mutant_proc.returncode, target_reports, spec
-    ) or _classify_mutant_run(mutant_proc.returncode, mutant_tail, spec)
-    failed_nodes = sorted(
-        {r.get("nodeid") for r in target_reports if r.get("outcome") == "failed"}
-    ) or sorted(set(FAILED_SUMMARY_PATTERN.findall(mutant_tail)))
+    if visibility != "OK" or not target_reports:
+        # Structured reports are MANDATORY for a substantive kill: a stale or
+        # missing in-process view can never be promoted by stdout parsing.
+        outcome = OUTCOME_INFRASTRUCTURE
+        failed_nodes = sorted(
+            {r.get("nodeid") for r in target_reports if r.get("outcome") == "failed"}
+        )
+    else:
+        outcome = (
+            _classify_from_reports(mutant_proc.returncode, target_reports, spec) or OUTCOME_INVALID
+        )
+        failed_nodes = sorted(
+            {r.get("nodeid") for r in target_reports if r.get("outcome") == "failed"}
+        )
     call_failures = [
         r for r in target_reports if r.get("when") == "call" and r.get("outcome") == "failed"
     ]

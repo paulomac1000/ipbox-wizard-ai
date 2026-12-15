@@ -460,6 +460,91 @@ def test_stale_view_second_attempt_is_infrastructure(tmp_path: Path) -> None:
     assert second["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
 
 
+def _install_sequenced_visibility(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sequence: list[str]
+) -> None:
+    """Script the in-process visibility plugin: each campaign mutant run
+    consumes the next visibility value from ``sequence`` (last one repeats).
+
+    The plugin writes the marker from the detecting subprocess, exactly like
+    the production plugin, so run_campaign's retry orchestration runs for
+    real (apply -> run -> stale -> restore -> re-verify -> re-apply -> run).
+    """
+    counter = {"n": 0}
+    state_file = tmp_path / "visibility-sequence.json"
+    state_file.write_text(json.dumps(sequence), encoding="utf-8")
+
+    def factory(workspace: Path, spec: MutantSpec, marker_path: Path, dump_path: Path) -> str:
+        values = json.loads(state_file.read_text())
+        value = values[min(counter["n"], len(values) - 1)]
+        counter["n"] += 1
+        plugin = workspace / "mutation_visibility_probe.py"
+        module_name = spec.file.replace("/", ".").removesuffix(".py")
+        plugin.write_text(
+            "import importlib.util\n"
+            "import os\n"
+            "import sys\n"
+            "def pytest_sessionfinish(session, exitstatus):\n"
+            f"    module_name = {module_name!r}\n"
+            f"    workspace = {str(workspace)!r}\n"
+            f"    marker_path = {str(marker_path)!r}\n"
+            f"    dump_path = {str(dump_path)!r}\n"
+            "    visibility = " + repr(value) + "\n"
+            "    spec_obj = importlib.util.find_spec(module_name)\n"
+            "    loaded = sys.modules.get(module_name)\n"
+            "    origin = getattr(loaded, '__file__', '')\n"
+            "    if not origin and spec_obj:\n"
+            "        origin = spec_obj.origin\n"
+            "    import pathlib as _p\n"
+            "    origin_ok = bool(origin) and _p.Path(origin).resolve().is_relative_to("
+            "_p.Path(workspace).resolve())\n"
+            "    dump = {'workspace_origin_ok': origin_ok, 'mutated_source_visible': "
+            "visibility == 'OK', 'loaded_module_file': origin, 'workspace_path': "
+            "str(_p.Path(workspace).resolve()), 'reports': []}\n"
+            "    with open(marker_path, 'w') as h:\n"
+            "        h.write(visibility)\n"
+            "    with open(dump_path, 'w') as h:\n"
+            "        h.write(_json.dumps(dump))\n",
+            encoding="utf-8",
+        )
+        return "mutation_visibility_probe"
+
+    monkeypatch.setattr(runner_module, "_write_visibility_plugin", factory, raising=True)
+    _ = state_file
+
+
+def test_production_retry_stale_then_ok_yields_kill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-F03 control: the real run_campaign retry branch, STALE then OK."""
+    _install_sequenced_visibility(monkeypatch, tmp_path, ["STALE", "OK"])
+    artifact = run_campaign(ROOT, None)
+    # Exactly one mutant exercised the retry path; the rest killed normally.
+    retried = [r for r in artifact["mutants"] if r["mutant_result"].get("retry_after_stale_view")]
+    assert len(retried) == 1
+    assert retried[0]["mutant_result"]["outcome"] == OUTCOME_KILLED
+    assert retried[0]["mutant_result"]["visibility"] == "OK"
+    assert artifact["summary"]["verdict"] == "COMPLETE"
+    assert artifact["summary"]["workspace_removed"] is True
+    assert artifact["summary"]["main_tree_unchanged"] is True
+
+
+def test_production_retry_stale_then_stale_is_infrastructure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-F03 control: two stale views are INFRASTRUCTURE_ERROR, never a kill."""
+    _install_sequenced_visibility(monkeypatch, tmp_path, ["STALE", "STALE"])
+    artifact = run_campaign(ROOT, None)
+    assert artifact["summary"]["verdict"] == "FAILED"
+    stale = [r for r in artifact["mutants"] if r["mutant_result"].get("retry_after_stale_view")]
+    assert len(stale) == 1
+    assert stale[0]["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
+    # Every remaining mutant is accounted for as NOT_RUN.
+    assert artifact["summary"]["NOT_RUN"] == artifact["summary"]["total"] - 1
+    assert artifact["summary"]["main_tree_unchanged"] is True
+    assert artifact["summary"]["workspace_removed"] is True
+
+
 def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:
     """F05 control: a dirty worktree is never mislabeled with the HEAD identity."""
     repo = tmp_path / "repo"

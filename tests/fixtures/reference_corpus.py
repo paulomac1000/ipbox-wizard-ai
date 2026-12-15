@@ -3,8 +3,12 @@
 This module is the single independent source of expected results. It is a pure
 data module: it must never import ``python_helper`` or any engine code, never
 compute expected values, and never call the functions under test. Every number
-below was derived by hand from the documented inputs, written out as explicit
-derivation steps, and frozen before the engine was executed.
+below was derived by hand from the documented inputs and written out as
+explicit derivation steps. Implementation independence holds BY CONSTRUCTION
+(pure data module, AST-checked against engine imports); the freeze-before-
+execution chronology is a PROCESS property of the corpus authoring and review
+workflow, recorded in ``review_status`` — not a property provable from this
+artifact alone.
 
 Three claim kinds are kept apart and labelled per case:
 
