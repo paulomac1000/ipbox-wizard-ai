@@ -172,6 +172,86 @@ def _run_window(run_dir: Path) -> tuple[str, str]:
     return started, finished
 
 
+def _synthetic_mutation_campaign(identity: dict) -> dict:
+    """A minimal but fully valid campaign artifact for synthetic evidence runs."""
+    from scripts.mutation.catalog import MUTANT_CATALOG
+    from scripts.mutation.runner import OUTCOME_KILLED, SCHEMA_VERSION, _record_digest
+
+    git = identity.get("source") == "git"
+    baseline = {
+        "source": identity.get("source", "git"),
+        "commit_sha": identity.get("commit_sha") if git else None,
+        "tree_sha": identity.get("tree_sha") if git else None,
+        "source_digest": identity.get("source_digest") or "synthetic-digest",
+        "source_file_count": 1,
+    }
+    records = []
+    for spec in MUTANT_CATALOG:
+        record = {
+            "id": spec.mutant_id,
+            "title": spec.title,
+            "family": spec.family,
+            "file": spec.file,
+            "detecting_test": spec.detecting_test,
+            "detecting_assertion": spec.detecting_assertion,
+            "rationale": spec.rationale,
+            "patch": {
+                "find_sha256": "0" * 64,
+                "replace_sha256": "1" * 64,
+                "applied": True,
+                "mutated_file_sha256": "2" * 64,
+            },
+            "exercise": {
+                "mutated_snippet_present": True,
+                "baseline_snippet_absent": True,
+                "file_changed_vs_baseline": True,
+            },
+            "workspace_sanity": {"synthetic": {"module_resolves_inside_workspace": True}},
+            "baseline_result": {"exit_code": 0, "passed": True, "stdout_tail": "1 passed"},
+            "mutant_result": {
+                "command": "synthetic",
+                "exit_code": 1,
+                "outcome": OUTCOME_KILLED,
+                "failing_assertion": "E   assert 390 == 325",
+                "failed_nodes": [spec.detecting_test],
+                "visibility": "OK",
+                "stdout_tail": "1 failed",
+                "duration_ms": 1,
+            },
+            "record_digest": "",
+        }
+        record["record_digest"] = _record_digest(record)
+        records.append(record)
+    from scripts.mutation.catalog import catalog_digest
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": RUN_ID,
+        "generated_at": "2026-01-01T00:00:00Z",
+        "baseline": baseline,
+        "catalog_digest": catalog_digest(),
+        "catalog_size": len(MUTANT_CATALOG),
+        "mutants": records,
+        "summary": {
+            "KILLED": len(records),
+            "SURVIVED": 0,
+            "INVALID": 0,
+            "INFRASTRUCTURE_ERROR": 0,
+            "NOT_RUN": 0,
+            "total": len(records),
+            "mandatory_total": 12,
+            "mandatory_killed": 12,
+            "verdict": "COMPLETE",
+            "abort_note": None,
+            "main_tree_unchanged": True,
+            "workspace_disposition": "removed",
+            "workspace_removed": True,
+            "duration_ms": 1,
+        },
+        "limitations": ["synthetic"],
+    }
+
+
 def _receipt(
     run_dir: Path,
     name: str,
@@ -182,6 +262,11 @@ def _receipt(
     exit_code: int = 0,
     argv: list[str] | None = None,
 ) -> None:
+    if name == "unit-tests" and "mutation-campaign.json" not in artifacts:
+        artifacts = (*artifacts, "mutation-campaign.json")
+        campaign_path = run_dir / "mutation-campaign.json"
+        if not campaign_path.exists():
+            _write_json(campaign_path, _synthetic_mutation_campaign(identity))
     rows = []
     for relative in artifacts:
         path = run_dir / relative
@@ -2812,3 +2897,64 @@ def test_filesystem_identity_ignores_coverage_artifacts(tmp_path: Path) -> None:
     after = capture_identity(root)
     assert before.source_digest == after.source_digest
     assert before.source_file_count == after.source_file_count
+
+
+# ---------------------------------------------------------------------------
+# Mutation campaign artifact binding (issue #15)
+# ---------------------------------------------------------------------------
+
+
+def _unit_run_with_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    return run_dir, root
+
+
+def test_missing_mutation_campaign_artifact_fails_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    (run_dir / "mutation-campaign.json").unlink()
+    # The receipt already hashed the file; simulate a fresh receipt build with
+    # the artifact absent by rebuilding the receipt rows.
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] in {
+        EvidenceStatus.INVALID.value,
+        EvidenceStatus.INCOMPLETE.value,
+    }
+
+
+def test_tampered_mutation_campaign_artifact_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    payload = json.loads((run_dir / "mutation-campaign.json").read_text(encoding="utf-8"))
+    payload["mutants"][0]["mutant_result"]["outcome"] = "SURVIVED"
+    (run_dir / "mutation-campaign.json").write_text(json.dumps(payload), encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any(
+        "mutation campaign artifact rejected" in problem for problem in report["blocking_problems"]
+    )
+
+
+def test_foreign_revision_mutation_campaign_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    payload = json.loads((run_dir / "mutation-campaign.json").read_text(encoding="utf-8"))
+    payload["baseline"]["commit_sha"] = "1" * 40
+    (run_dir / "mutation-campaign.json").write_text(json.dumps(payload), encoding="utf-8")
+    report = build_report(run_dir, root)
+    assert report["evidence_status"] == EvidenceStatus.INVALID.value
+    assert any(
+        "does not match the run revision" in problem for problem in report["blocking_problems"]
+    )
+
+
+def test_mutation_campaign_verdict_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, root = _unit_run_with_campaign(tmp_path, monkeypatch)
+    report = build_report(run_dir, root)
+    assert report["mutation_campaign"] is not None
+    assert report["mutation_campaign"]["verdict"] == "COMPLETE"
