@@ -979,9 +979,30 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
             ),
         ),
         (
-            "report_exception_not_admissible",
-            lambda record: record["mutant_result"]["visibility_dump"]["reports"][0].__setitem__(
-                "exception_type", "NameError"
+            "call_failure_exception_not_admissible",
+            lambda record: [
+                r.__setitem__("exception_type", "NameError")
+                for r in record["mutant_result"]["visibility_dump"]["reports"]
+                if r.get("when") == "call" and r.get("outcome") == "failed"
+            ],
+        ),
+        (
+            "call_failure_exception_missing",
+            lambda record: [
+                r.__setitem__("exception_type", None)
+                for r in record["mutant_result"]["visibility_dump"]["reports"]
+                if r.get("when") == "call" and r.get("outcome") == "failed"
+            ],
+        ),
+        (
+            "detecting_setup_telemetry_missing",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "reports",
+                [
+                    r
+                    for r in record["mutant_result"]["visibility_dump"]["reports"]
+                    if not (r.get("when") == "setup" and r.get("outcome") == "passed")
+                ],
             ),
         ),
         (
