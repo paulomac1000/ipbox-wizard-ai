@@ -363,8 +363,21 @@ def test_stop_zeroes_financial_outputs_contract() -> None:
 
 _RULES_DOC = Path(__file__).resolve().parents[2] / "docs" / "historical-tax-rules.md"
 _SOURCE_ID_PATTERN = re.compile(r"[A-Z][A-Z0-9_]+")
+# Frozen registry: the canonical rules document defines exactly these sources.
+# A literal keeps the corpus executable inside the isolated mutation workspace,
+# which copies only python_helper/, tests/, scripts/ and pyproject.toml — a
+# module-level docs read would make every in-workspace baseline fail.
 _REGISTERED_SOURCE_IDS = frozenset(
-    re.findall(r"`([A-Z][A-Z0-9_]+)`", _RULES_DOC.read_text(encoding="utf-8"))
+    {
+        "MF_IPBOX_2019",
+        "KNF_IKZE",
+        "MF_HEALTH",
+        "MF_HEALTH_HISTORY",
+        "MF_SCALE_HISTORY",
+        "MF_SCALE_CURRENT",
+        "MF_LINEAR_CURRENT",
+        "MF_THERMOMODERNIZATION",
+    }
 )
 
 
@@ -425,6 +438,15 @@ def _assert_case_metadata(
             "source id not registered in docs",
             source_id,
         )
+
+
+def test_registered_source_ids_match_the_rules_document() -> None:
+    """The frozen registry and the canonical document cannot drift apart."""
+    document = _RULES_DOC.read_text(encoding="utf-8")
+    # Only the source-list entries define sources; inline backticks elsewhere
+    # are engine terms, not provenance labels.
+    extracted = frozenset(re.findall(r"^- `([A-Z][A-Z0-9_]+)`: ", document, re.MULTILINE))
+    assert extracted == _REGISTERED_SOURCE_IDS
 
 
 def test_every_reference_case_declares_required_metadata() -> None:
