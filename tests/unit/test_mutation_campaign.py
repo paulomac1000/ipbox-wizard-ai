@@ -560,28 +560,35 @@ def test_production_retry_stale_then_stale_is_infrastructure(
 
 
 def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None:
-    """R6-F04 control with the REAL generated plugin: a loaded module that
-    lives outside the campaign workspace (a stale-import view) must produce
-    STALE visibility and can never be counted as a kill."""
+    """R7-F03 differential control with the REAL generated plugin.
+
+    The OUTSIDE module contains the MUTATED implementation and the detecting
+    assertion legitimately fails on it (admissible kill evidence: AssertionError
+    at the call phase, consistent setup/teardown). Origin rejection alone —
+    the module file lives outside the campaign workspace — must disqualify the
+    kill: visibility STALE and the production visibility-to-outcome decision
+    yields INFRASTRUCTURE_ERROR.
+    """
     outside = tmp_path / "outside"
     (outside / "toy").mkdir(parents=True)
     (outside / "toy" / "__init__.py").write_text("", encoding="utf-8")
+    # The OUTSIDE module carries the MUTATED implementation, so the detecting
+    # assertion genuinely fails with admissible evidence.
     (outside / "toy" / "calc.py").write_text(
-        "def add(left: float, right: float) -> float:\n    return left + right\n",
+        "def add(left: float, right: float) -> float:\n    return left - right\n",
         encoding="utf-8",
     )
     workspace = tmp_path / "ws"
     (workspace / "toy").mkdir(parents=True)
     (workspace / "toy" / "__init__.py").write_text("", encoding="utf-8")
-    # Unmutated-looking content in the workspace; the subprocess will actually
-    # load the OUTSIDE module via the poisoning conftest.
+    # The workspace copy carries the BASELINE implementation: if the subprocess
+    # loaded the workspace module, the detecting test would pass (SURVIVED).
     (workspace / "toy" / "calc.py").write_text(
         "def add(left: float, right: float) -> float:\n    return left + right\n",
         encoding="utf-8",
     )
     (workspace / "tests").mkdir()
     (workspace / "tests" / "__init__.py").write_text("", encoding="utf-8")
-    outside_calc_path = str(outside / "toy" / "calc.py")
     outside_calc_path = str(outside / "toy" / "calc.py")
     conftest_content = (
         "import importlib.util\n"
@@ -595,7 +602,7 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
     )
     (workspace / "conftest.py").write_text(conftest_content, encoding="utf-8")
     (workspace / "tests" / "test_toy.py").write_text(
-        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 2\n",
+        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 1\n",
         encoding="utf-8",
     )
     (workspace / "pyproject.toml").write_text("", encoding="utf-8")
@@ -613,9 +620,37 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
     assert visibility == "STALE", tail
     report_dump = json.loads(dump.read_text(encoding="utf-8"))
     assert report_dump["workspace_origin_ok"] is False
-    outcome = _classify_from_reports(mutant_proc.returncode, report_dump["reports"], spec)
-    assert outcome in {OUTCOME_SURVIVED, OUTCOME_INVALID}
-    assert outcome != OUTCOME_KILLED
+    # Admissible kill evidence IS present in the captured reports...
+    assert (
+        _classify_from_reports(mutant_proc.returncode, report_dump["reports"], spec)
+        == OUTCOME_KILLED
+    )
+    # ...but the production visibility-to-outcome decision must still refuse
+    # the kill because the loaded module origin is outside the workspace.
+    record = runner_module._mutant_record(
+        spec,
+        {"applied": True},
+        {
+            "mutated_snippet_present": True,
+            "baseline_snippet_absent": True,
+            "file_changed_vs_baseline": True,
+        },
+        {"toy": _workspace_sanity(workspace, "toy")},
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": mutant_proc.returncode,
+            "outcome": OUTCOME_KILLED,
+            "failing_assertion": "E   assert 1 == 1",
+            "failed_nodes": ["tests/test_toy.py::test_add"],
+            "call_phase_failures": 1,
+            "setup_teardown_failures": 0,
+            "visibility": visibility,
+            "visibility_dump": report_dump,
+            "stdout_tail": tail,
+        },
+    )
+    assert record["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
 
 
 def test_production_plugin_chained_messageless_exception_is_invalid(
@@ -1009,6 +1044,30 @@ def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list
         (
             "baseline_exit_code_nonzero",
             lambda record: record["baseline_result"].__setitem__("exit_code", 1),
+        ),
+        (
+            "contradictory_call_phases",
+            lambda record: record["mutant_result"]["visibility_dump"]["reports"].append(
+                {
+                    "nodeid": record["detecting_test"],
+                    "when": "call",
+                    "outcome": "passed",
+                    "exception_type": None,
+                    "longrepr_head": "",
+                }
+            ),
+        ),
+        (
+            "duplicate_setup_phase",
+            lambda record: record["mutant_result"]["visibility_dump"]["reports"].append(
+                {
+                    "nodeid": record["detecting_test"],
+                    "when": "setup",
+                    "outcome": "passed",
+                    "exception_type": None,
+                    "longrepr_head": "",
+                }
+            ),
         ),
     ]
 
