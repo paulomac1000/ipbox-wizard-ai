@@ -2,6 +2,14 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.5.2 — 15 grudnia 2026
+
+### Korekta źródła MF_LINEAR_CURRENT
+
+- Poprzedni adres `https://www.gov.pl/web/finanse/podatek-liniowy` przekierowuje na stronę główną Gov.pl i nie zawiera treści o opodatkowaniu liniowym. Wpis `MF_LINEAR_CURRENT` wskazuje teraz zweryfikowany artykuł MF: `https://podatki.gov.pl/podatki-firmowe/pit/informacje-podstawowe/co-jest-opodatkowane/opodatkowanie-podatkiem-liniowym` (HTTP 200 bez przekierowań; tytuł „Opodatkowanie podatkiem liniowym”; treść potwierdza stawkę 19% oraz preferencję IP Box 5%).
+- Zakres twierdzeń bez zmian: stawka liniowa 19% (art. 30c ustawy o PIT) dla lat 2019–2026 objętych silnikiem; źródło informacyjne MF nie zastępuje podstawy prawnej.
+- Zmiana wyłącznie dokumentacyjna: bez zmian silnika, wartości oczekiwanych, katalogu mutacji i kaset.
+
 ## 0.5.1 — 15 grudnia 2026
 
 ### Poprawka kontraktu dowodów po przeglądzie wydania (#15)
