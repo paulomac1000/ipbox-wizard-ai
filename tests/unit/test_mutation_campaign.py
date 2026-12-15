@@ -496,6 +496,7 @@ def _install_sequenced_visibility(
             "    if visibility == 'OK':\n"
             f"        node = {spec.detecting_test!r}\n"
             "        reports.append({'nodeid': node, 'when': 'call', 'outcome': 'failed',\n"
+            "                        'exception_type': 'AssertionError',\n"
             "                        'longrepr_head': 'E   assert 390 == 325'})\n"
             "    spec_obj = importlib.util.find_spec(module_name)\n"
             "    loaded = sys.modules.get(module_name)\n"
