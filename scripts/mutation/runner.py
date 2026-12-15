@@ -110,7 +110,9 @@ def _baseline_identity(root: Path) -> dict[str, Any]:
         if identity.dirty or identity.worktree_matches_commit is not True:
             raise CampaignError(
                 "campaign requires an exact, clean source tree: a dirty worktree or "
-                "uncommitted changes would be mislabeled with the HEAD identity"
+                f"uncommitted changes would be mislabeled with the HEAD identity "
+                f"(dirty={identity.dirty}, "
+                f"worktree_matches_commit={identity.worktree_matches_commit})"
             )
         return {
             "source": "git",
