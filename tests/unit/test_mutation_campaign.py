@@ -40,6 +40,7 @@ from scripts.mutation.runner import (
     CampaignError,
     _apply_mutation,
     _assert_workspace_matches_baseline,
+    _classify_from_reports,
     _classify_mutant_run,
     _copy_workspace,
     _exercise_probe,
@@ -557,6 +558,148 @@ def test_production_retry_stale_then_stale_is_infrastructure(
     assert artifact["summary"]["workspace_removed"] is True
 
 
+def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None:
+    """R6-F04 control with the REAL generated plugin: a loaded module that
+    lives outside the campaign workspace (a stale-import view) must produce
+    STALE visibility and can never be counted as a kill."""
+    outside = tmp_path / "outside"
+    (outside / "toy").mkdir(parents=True)
+    (outside / "toy" / "__init__.py").write_text("", encoding="utf-8")
+    (outside / "toy" / "calc.py").write_text(
+        "def add(left: float, right: float) -> float:\n    return left + right\n",
+        encoding="utf-8",
+    )
+    workspace = tmp_path / "ws"
+    (workspace / "toy").mkdir(parents=True)
+    (workspace / "toy" / "__init__.py").write_text("", encoding="utf-8")
+    # Unmutated-looking content in the workspace; the subprocess will actually
+    # load the OUTSIDE module via the poisoning conftest.
+    (workspace / "toy" / "calc.py").write_text(
+        "def add(left: float, right: float) -> float:\n    return left + right\n",
+        encoding="utf-8",
+    )
+    (workspace / "tests").mkdir()
+    (workspace / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    outside_calc_path = str(outside / "toy" / "calc.py")
+    outside_calc_path = str(outside / "toy" / "calc.py")
+    conftest_content = (
+        "import importlib.util\n"
+        "import sys\n"
+        "\n"
+        f"_spec_path = {outside_calc_path!r}\n"
+        "_spec = importlib.util.spec_from_file_location('toy.calc', _spec_path)\n"
+        "_module = importlib.util.module_from_spec(_spec)\n"
+        "_spec.loader.exec_module(_module)\n"
+        "sys.modules['toy.calc'] = _module\n"
+    )
+    (workspace / "conftest.py").write_text(conftest_content, encoding="utf-8")
+    (workspace / "tests" / "test_toy.py").write_text(
+        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 2\n",
+        encoding="utf-8",
+    )
+    (workspace / "pyproject.toml").write_text("", encoding="utf-8")
+    spec = _toy_spec(
+        "T91", "return left + right", "return left - right", "tests/test_toy.py::test_add"
+    )
+    marker = workspace / "_mutation_visibility_marker"
+    dump = workspace / "_mutation_visibility_dump.json"
+    plugin_module = runner_module._write_visibility_plugin(workspace, spec, marker, dump)
+    marker.unlink(missing_ok=True)
+    dump.unlink(missing_ok=True)
+    mutant_proc, tail = _run_detecting_test(workspace, spec.detecting_test, plugin_module)
+    assert marker.exists(), tail
+    visibility = marker.read_text(encoding="utf-8").strip()
+    assert visibility == "STALE", tail
+    report_dump = json.loads(dump.read_text(encoding="utf-8"))
+    assert report_dump["workspace_origin_ok"] is False
+    outcome = _classify_from_reports(mutant_proc.returncode, report_dump["reports"], spec)
+    assert outcome in {OUTCOME_SURVIVED, OUTCOME_INVALID}
+    assert outcome != OUTCOME_KILLED
+
+
+def test_production_plugin_chained_messageless_exception_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R6-F01 regression through the REAL generated plugin: a chained,
+    message-less DomainCrash must classify INVALID, never KILLED.
+
+    The toy detecting test always raises a chained exception (assert inside
+    try, terminal DomainCrash without message); the toy module is NOT mutated,
+    so the detecting subprocess simply fails with the chain.
+    """
+    workspace = tmp_path / "ws"
+    (workspace / "toy").mkdir(parents=True)
+    (workspace / "toy" / "__init__.py").write_text("", encoding="utf-8")
+    (workspace / "toy" / "calc.py").write_text(
+        "def add(left: float, right: float) -> float:\n    return left + right\n",
+        encoding="utf-8",
+    )
+    (workspace / "tests").mkdir()
+    (workspace / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    (workspace / "tests" / "test_toy.py").write_text(
+        "import pytest\n\n"
+        "from toy.calc import add\n\n\n"
+        "class DomainCrash(Exception):\n"
+        "    pass\n\n\n"
+        "def test_chain() -> None:\n"
+        "    try:\n"
+        "        assert add(1, 1) == 2\n"
+        "    except AssertionError as exc:\n"
+        "        raise DomainCrash() from exc\n",
+        encoding="utf-8",
+    )
+    (workspace / "pyproject.toml").write_text("", encoding="utf-8")
+    sanity = {"toy": _workspace_sanity(workspace, "toy")}
+    assert sanity["toy"]["module_resolves_inside_workspace"] is True
+    spec = _toy_spec(
+        "T90", "return left + right", "return left - right", "tests/test_toy.py::test_chain"
+    )
+    baseline_sha = _sha256_bytes((workspace / spec.file).read_bytes())
+    applied = _apply_mutation(workspace, spec)
+    assert applied["applied"] is True
+    exercise = _exercise_probe(workspace, spec, baseline_sha)
+    marker = workspace / "_mutation_visibility_marker"
+    dump = workspace / "_mutation_visibility_dump.json"
+    plugin_module = runner_module._write_visibility_plugin(workspace, spec, marker, dump)
+    marker.unlink(missing_ok=True)
+    dump.unlink(missing_ok=True)
+    mutant_proc, tail = _run_detecting_test(workspace, spec.detecting_test, plugin_module)
+    visibility = marker.read_text(encoding="utf-8").strip()
+    report_dump = json.loads(dump.read_text(encoding="utf-8"))
+    outcome = _classify_from_reports(mutant_proc.returncode, report_dump["reports"], spec)
+    assert visibility == "OK"
+    assert outcome == OUTCOME_INVALID
+    assert outcome != OUTCOME_KILLED
+    record = runner_module._mutant_record(
+        spec,
+        applied,
+        exercise,
+        sanity,
+        {"passed": True, "exit_code": 0},
+        {
+            "command": "toy",
+            "exit_code": mutant_proc.returncode,
+            "outcome": outcome,
+            "failing_assertion": "",
+            "failed_nodes": [
+                r["nodeid"] for r in report_dump["reports"] if r.get("outcome") == "failed"
+            ],
+            "call_phase_failures": len(
+                [
+                    r
+                    for r in report_dump["reports"]
+                    if r.get("when") == "call" and r.get("outcome") == "failed"
+                ]
+            ),
+            "setup_teardown_failures": 0,
+            "visibility": visibility,
+            "visibility_dump": report_dump,
+            "stdout_tail": tail,
+        },
+    )
+    assert record["mutant_result"]["outcome"] == OUTCOME_INVALID
+
+
 def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:
     """F05 control: a dirty worktree is never mislabeled with the HEAD identity."""
     repo = tmp_path / "repo"
@@ -765,3 +908,148 @@ def test_validator_accepts_the_real_artifact(campaign_artifact: dict[str, Any]) 
 def test_campaign_artifact_is_gitignored() -> None:
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "reports/" in gitignore
+
+
+# ---------------------------------------------------------------------------
+# Parametrized validator negatives for the round-4/round-6 semantic guards
+# (each record is re-sealed so the semantic validator itself is exercised,
+# not the integrity checksum)
+# ---------------------------------------------------------------------------
+
+
+def _parametrized_validator_negatives(campaign_artifact: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Each case mutates one dimension and reseals the record digest."""
+    return [
+        (
+            "wrong_patch_find_digest",
+            lambda record: record["patch"].__setitem__("find_sha256", "0" * 64),
+        ),
+        (
+            "visibility_stale_with_kill",
+            lambda record: record["mutant_result"].__setitem__("visibility", "STALE"),
+        ),
+        (
+            "empty_failed_nodes",
+            lambda record: record["mutant_result"].__setitem__("failed_nodes", []),
+        ),
+        (
+            "unrelated_failed_node",
+            lambda record: record["mutant_result"].__setitem__(
+                "failed_nodes", ["tests/unit/other.py::test_other"]
+            ),
+        ),
+        (
+            "zero_call_phase_failures",
+            lambda record: record["mutant_result"].__setitem__("call_phase_failures", 0),
+        ),
+        (
+            "negative_setup_teardown",
+            lambda record: record["mutant_result"].__setitem__("setup_teardown_failures", -1),
+        ),
+        (
+            "missing_visibility_dump",
+            lambda record: record["mutant_result"].__setitem__("visibility_dump", None),
+        ),
+        (
+            "empty_structured_reports",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__("reports", []),
+        ),
+        (
+            "contradictory_origin",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "workspace_origin_ok", False
+            ),
+        ),
+        (
+            "mutated_source_not_visible",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "mutated_source_visible", False
+            ),
+        ),
+        (
+            "loaded_module_outside_expected_path",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "loaded_module_file", "/elsewhere/mutated.py"
+            ),
+        ),
+        (
+            "malformed_report_shape",
+            lambda record: record["mutant_result"]["visibility_dump"].__setitem__(
+                "reports", [{"nodeid": 123, "when": "call", "outcome": "failed"}]
+            ),
+        ),
+        (
+            "report_exception_not_admissible",
+            lambda record: record["mutant_result"]["visibility_dump"]["reports"][0].__setitem__(
+                "exception_type", "NameError"
+            ),
+        ),
+        (
+            "baseline_exit_code_nonzero",
+            lambda record: record["baseline_result"].__setitem__("exit_code", 1),
+        ),
+    ]
+
+
+def test_parametrized_semantic_negatives_are_rejected(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    import dataclasses
+
+    for name, mutate in _parametrized_validator_negatives(campaign_artifact):
+        artifact = copy.deepcopy(campaign_artifact)
+        record = artifact["mutants"][0]
+        mutate(record)
+        record["record_digest"] = _record_digest(record)
+        artifact["summary"]["verdict"] = "FAILED"
+        verdict = validate_artifact(artifact)
+        assert verdict["verdict"] == "FAILED", f"{name}: verdict {verdict['verdict']}"
+        assert verdict["mandatory_killed"] < verdict["mandatory_total"], name
+    _ = dataclasses
+
+
+def test_parametrized_identity_negatives_at_aggregation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-F06 controls: identity mismatches fail at the aggregation boundary."""
+    run_dir, root = None, None
+    from tests.unit.test_capability_evidence import build_valid_run
+
+    run_dir, root = build_valid_run(tmp_path, monkeypatch)
+    payload = json.loads((run_dir / "mutation-campaign.json").read_text(encoding="utf-8"))
+
+    def rebuild_with(baseline_mutation) -> dict[str, Any]:
+        mutated = copy.deepcopy(payload)
+        baseline_mutation(mutated["baseline"])
+        (run_dir / "mutation-campaign.json").write_text(json.dumps(mutated), encoding="utf-8")
+        # Receipt hashes must match the new bytes so the integrity layer does
+        # not mask the semantic layer.
+        import hashlib as _hashlib
+
+        receipt_path = run_dir / "receipts" / "unit-tests.json"
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        for row in receipt.get("artifacts", []):
+            if row.get("path") == "mutation-campaign.json":
+                row["sha256"] = _hashlib.sha256(
+                    (run_dir / "mutation-campaign.json").read_bytes()
+                ).hexdigest()
+                row["bytes"] = (run_dir / "mutation-campaign.json").stat().st_size
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        return mutated
+
+    from scripts.evidence.aggregate import build_report
+
+    # Wrong tree SHA (commit intact)
+    rebuild_with(lambda baseline: baseline.__setitem__("tree_sha", "1" * 40))
+    report = build_report(run_dir, root)
+    assert any("tree does not match" in problem for problem in report["blocking_problems"])
+
+    # Wrong identity mode
+    rebuild_with(lambda baseline: baseline.__setitem__("source", "filesystem"))
+    report = build_report(run_dir, root)
+    assert any("identity source is not git" in problem for problem in report["blocking_problems"])
+
+    # Wrong git source digest
+    rebuild_with(lambda baseline: baseline.__setitem__("source_digest", "f" * 64))
+    report = build_report(run_dir, root)
+    assert any("source digest does not match" in problem for problem in report["blocking_problems"])

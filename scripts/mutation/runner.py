@@ -304,7 +304,9 @@ def _write_visibility_plugin(
         "        message = getattr(crash, 'message', '')\n"
         "        if isinstance(message, str) and message:\n"
         "            import re as _re\n"
-        "            _match = _re.match(r'([A-Za-z_][A-Za-z0-9_.]*): ', message)\n"
+        "            _match = _re.match(\n"
+        "                r'([A-Za-z_][A-Za-z0-9_.]*)(?:: |$)', message\n"
+        "            )\n"
         "            if _match:\n"
         "                exception_type = _match.group(1).rsplit('.', 1)[-1]\n"
         "    head = ''\n"
@@ -415,20 +417,12 @@ def _classify_from_reports(
         if isinstance(exception_type, str) and exception_type:
             terminal_types.append(exception_type)
         else:
-            # No captured exception identity: fall back to the rendered tail
-            # of THIS report only, and only for the assertion/Failed family.
-            head = failure.get("longrepr_head", "")
-            if ASSERT_LINE_PATTERN.search(head):
-                terminal_types.append("AssertionError")
-            else:
-                terminal_types.append("UNKNOWN")
+            # Unknown terminal identity (message-less exception etc.):
+            # never a kill.
+            terminal_types.append("UNKNOWN")
     if any(kind not in admissible_exceptions for kind in terminal_types):
         return OUTCOME_INVALID
-    if any(ASSERT_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures) or all(
-        failure.get("exception_type") == "Failed" for failure in target_failures
-    ):
-        return OUTCOME_KILLED
-    return OUTCOME_INVALID
+    return OUTCOME_KILLED
 
 
 def _classify_mutant_run(exit_code: int, tail: str, spec: MutantSpec) -> str:

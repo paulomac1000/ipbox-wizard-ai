@@ -139,6 +139,7 @@ def validate_artifact(
             raise ArtifactValidationError(
                 f"{mutant_id}: record integrity digest mismatch (tampered artifact)"
             )
+        problems_before_record = len(problems)
         # Catalog correspondence.
         for field in ("file", "detecting_test", "detecting_assertion", "title", "family"):
             if record.get(field) != getattr(spec, field):
@@ -184,8 +185,10 @@ def validate_artifact(
         outcome = mutant_result.get("outcome")
         exit_code = mutant_result.get("exit_code")
         failing_assertion = mutant_result.get("failing_assertion")
-        if failing_assertion is not None and not isinstance(failing_assertion, str):
-            problems.append(f"{mutant_id}: failing_assertion must be a string")
+        if not isinstance(failing_assertion, str):
+            problems.append(
+                f"{mutant_id}: failing_assertion must be a string, got {failing_assertion!r}"
+            )
             continue
         if mutant_result.get("visibility") is not None and not isinstance(
             mutant_result.get("visibility"), str
@@ -252,15 +255,23 @@ def validate_artifact(
                     )
                 loaded_file = dump.get("loaded_module_file")
                 workspace_path = dump.get("workspace_path")
+                expected_module_resolved = (
+                    Path(workspace_path, spec.file).resolve()
+                    if isinstance(workspace_path, str) and workspace_path
+                    else None
+                )
                 if (
                     not isinstance(loaded_file, str)
                     or not loaded_file
                     or not isinstance(workspace_path, str)
                     or not workspace_path
                     or not _resolved_inside(loaded_file, workspace_path)
+                    or expected_module_resolved is None
+                    or Path(loaded_file).resolve() != expected_module_resolved
                 ):
                     problems.append(
-                        f"{mutant_id}: loaded module is not inside the campaign workspace"
+                        f"{mutant_id}: loaded module does not correspond to the mutated "
+                        f"catalog file {spec.file!r}"
                     )
                 reports = dump.get("reports")
                 if not isinstance(reports, list) or not reports:
@@ -273,14 +284,18 @@ def validate_artifact(
                         for r in reports
                         if not isinstance(r, dict)
                         or not isinstance(r.get("nodeid"), str)
+                        or not isinstance(r.get("longrepr_head"), str)
                         or r.get("when") not in ("setup", "call", "teardown")
                         or r.get("outcome") not in ("passed", "failed", "skipped")
+                        or (
+                            r.get("outcome") == "failed"
+                            and not isinstance(r.get("exception_type"), str)
+                        )
                     ]
                     if malformed_reports:
                         problems.append(
                             f"{mutant_id}: malformed structured reports in the visibility dump"
                         )
-                        killed.discard(mutant_id)
                     else:
                         recomputed = _classify_from_reports(exit_code, reports, spec)
                         if recomputed != OUTCOME_KILLED:
@@ -298,6 +313,12 @@ def validate_artifact(
                                 f"{mutant_id}: call_phase_failures {call_failures!r} disagrees "
                                 f"with {len(report_call_failures)} captured call-phase failures"
                             )
+                        report_failed_nodes = sorted({r["nodeid"] for r in report_call_failures})
+                        if sorted(failed_nodes) != report_failed_nodes:
+                            problems.append(
+                                f"{mutant_id}: failed_nodes {sorted(failed_nodes)} do not match "
+                                f"the captured failures {report_failed_nodes}"
+                            )
                         report_setup = [
                             r
                             for r in reports
@@ -310,7 +331,27 @@ def validate_artifact(
                                 f"disagrees with {len(report_setup)} captured non-passed "
                                 "setup/teardown reports"
                             )
-            killed.add(mutant_id)
+                        # Successful setup/teardown must exist for the failed node.
+                        detecting_reports = [
+                            r
+                            for r in reports
+                            if _node_matches(r.get("nodeid", ""), spec.detecting_test)
+                        ]
+                        if not any(
+                            r.get("when") == "setup" and r.get("outcome") == "passed"
+                            for r in detecting_reports
+                        ) or not any(
+                            r.get("when") == "teardown" and r.get("outcome") == "passed"
+                            for r in detecting_reports
+                        ):
+                            problems.append(
+                                f"{mutant_id}: successful setup/teardown for the detecting "
+                                "test is missing from the structured reports"
+                            )
+            # Kill accounting: only records that introduced no semantic
+            # problems of their own count as substantiated kills.
+            if len(problems) == problems_before_record:
+                killed.add(mutant_id)
         elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
             problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
         # INVALID and INFRASTRUCTURE_ERROR are recorded failures, not kills.
