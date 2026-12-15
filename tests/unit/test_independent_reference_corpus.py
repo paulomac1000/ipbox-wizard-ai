@@ -362,7 +362,10 @@ def test_stop_zeroes_financial_outputs_contract() -> None:
 
 
 _RULES_DOC = Path(__file__).resolve().parents[2] / "docs" / "historical-tax-rules.md"
-_SOURCE_ID_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]+$")
+_SOURCE_ID_PATTERN = re.compile(r"[A-Z][A-Z0-9_]+")
+_REGISTERED_SOURCE_IDS = frozenset(
+    re.findall(r"`([A-Z][A-Z0-9_]+)`", _RULES_DOC.read_text(encoding="utf-8"))
+)
 
 
 def _assert_case_metadata(
@@ -377,8 +380,10 @@ def _assert_case_metadata(
     source_ids: Any,
 ) -> None:
     """Type-level contract: values must be the right shape, not merely present."""
+    # bool is an int subclass: it must never pose as a tax year in any branch.
+    assert not isinstance(year, bool), (case_id, "year")
     if source_type == "YEAR_SPECIFIC_LAW":
-        assert isinstance(year, int) and not isinstance(year, bool), (case_id, "year")
+        assert isinstance(year, int), (case_id, "year")
         assert 2019 <= year <= 2035, (case_id, "year")
     else:
         # Policy/internal cases may be year-independent, but then they must say
@@ -407,11 +412,19 @@ def _assert_case_metadata(
         # legitimately derive from the specification itself and may be empty.
         assert source_ids, (case_id, "law case without source_ids")
     # Provenance must be real: every declared source id is a well-formed
-    # identifier that the canonical rules document actually defines.
-    rules_text = _RULES_DOC.read_text(encoding="utf-8")
+    # identifier that the canonical rules document registers EXACTLY (no
+    # substring match: MF_LINEAR must not pass as MF_LINEAR_CURRENT).
     for source_id in source_ids:
-        assert _SOURCE_ID_PATTERN.match(source_id), (case_id, "malformed source id", source_id)
-        assert source_id in rules_text, (case_id, "source id absent from docs", source_id)
+        assert _SOURCE_ID_PATTERN.fullmatch(source_id), (
+            case_id,
+            "malformed source id",
+            source_id,
+        )
+        assert source_id in _REGISTERED_SOURCE_IDS, (
+            case_id,
+            "source id not registered in docs",
+            source_id,
+        )
 
 
 def test_every_reference_case_declares_required_metadata() -> None:

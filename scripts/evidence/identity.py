@@ -88,20 +88,33 @@ def _is_git_repository(root: Path) -> bool:
 
 
 def _digest_files(root: Path, relative_paths: list[str]) -> tuple[str, int]:
+    digest, used, _ = _digest_files_with_inventory(root, relative_paths)
+    return digest, used
+
+
+def _digest_files_with_inventory(
+    root: Path, relative_paths: list[str]
+) -> tuple[str, int, dict[str, str]]:
+    """One byte read per file: the digest and the per-file inventory come from
+    the SAME snapshot, so a manifest derived from it cannot describe different
+    bytes than the identity it is bound to."""
     digest = hashlib.sha256()
     used = 0
+    inventory: dict[str, str] = {}
     for relative in sorted(relative_paths):
         path = root / relative
         try:
             payload = path.read_bytes()
         except OSError as exc:
             raise IdentityError(f"cannot read source file {relative!r}: {exc}") from exc
+        file_digest = hashlib.sha256(payload).hexdigest()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
-        digest.update(hashlib.sha256(payload).hexdigest().encode("ascii"))
+        digest.update(file_digest.encode("ascii"))
         digest.update(b"\n")
+        inventory[relative] = file_digest
         used += 1
-    return digest.hexdigest(), used
+    return digest.hexdigest(), used, inventory
 
 
 def _git_relative_paths(root: Path) -> tuple[list[str], bool]:
@@ -209,6 +222,19 @@ def _git_worktree_matches_commit(root: Path) -> bool:
 
 def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:
     """Capture a deterministic identity, preferring Git over a filesystem walk."""
+    identity, _ = capture_identity_with_inventory(root, verify_tree=verify_tree)
+    return identity
+
+
+def capture_identity_with_inventory(
+    root: Path, *, verify_tree: bool = True
+) -> tuple[SourceIdentity, dict[str, str]]:
+    """Capture the identity AND the per-file inventory from one byte snapshot.
+
+    Consumers that execute the source tree (the mutation campaign) must derive
+    their executable manifest from this inventory: the hashes describe exactly
+    the bytes the identity digested, so no second capture can be raced.
+    """
     resolved = root.resolve()
     now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     if _is_git_repository(resolved):
@@ -216,33 +242,39 @@ def capture_identity(root: Path, *, verify_tree: bool = True) -> SourceIdentity:
         commit_sha = (_run_git(resolved, "rev-parse", "HEAD") or "").strip() or None
         tree_sha = (_run_git(resolved, "rev-parse", "HEAD^{tree}") or "").strip() or None
         branch_text = (_run_git(resolved, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
-        digest, count = _digest_files(resolved, paths)
+        digest, count, inventory = _digest_files_with_inventory(resolved, paths)
         matches = _git_worktree_matches_commit(resolved) if verify_tree else None
-        return SourceIdentity(
-            source="git",
-            commit_sha=commit_sha,
-            tree_sha=tree_sha,
-            branch=branch_text or None,
-            dirty=dirty,
-            worktree_matches_commit=matches,
-            source_digest=digest,
-            source_scope="tracked+untracked-not-ignored",
-            source_file_count=count,
-            captured_at=now,
+        return (
+            SourceIdentity(
+                source="git",
+                commit_sha=commit_sha,
+                tree_sha=tree_sha,
+                branch=branch_text or None,
+                dirty=dirty,
+                worktree_matches_commit=matches,
+                source_digest=digest,
+                source_scope="tracked+untracked-not-ignored",
+                source_file_count=count,
+                captured_at=now,
+            ),
+            inventory,
         )
     paths = _filesystem_relative_paths(resolved)
-    digest, count = _digest_files(resolved, paths)
-    return SourceIdentity(
-        source="filesystem",
-        commit_sha=None,
-        tree_sha=None,
-        branch=None,
-        dirty=None,
-        worktree_matches_commit=None,
-        source_digest=digest,
-        source_scope="filesystem-walk",
-        source_file_count=count,
-        captured_at=now,
+    digest, count, inventory = _digest_files_with_inventory(resolved, paths)
+    return (
+        SourceIdentity(
+            source="filesystem",
+            commit_sha=None,
+            tree_sha=None,
+            branch=None,
+            dirty=None,
+            worktree_matches_commit=None,
+            source_digest=digest,
+            source_scope="filesystem-walk",
+            source_file_count=count,
+            captured_at=now,
+        ),
+        inventory,
     )
 
 

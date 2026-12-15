@@ -16,6 +16,7 @@ evidence, and never lets ordinary unit-test results pose as a campaign.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import subprocess
@@ -51,6 +52,7 @@ from scripts.mutation.runner import (
     _restore_target,
     _run_detecting_test,
     _sha256_bytes,
+    _workspace_manifest,
     _workspace_sanity,
     run_campaign,
 )
@@ -138,7 +140,14 @@ def assert_campaign_acceptance(artifact: dict[str, Any]) -> None:
             assert outcome == OUTCOME_SURVIVED, (
                 f"{mutant_id}: non-kill outcome {outcome!r} is not admissible"
             )
-            assert record["mutant_result"]["exit_code"] == 0, mutant_id
+            result = record["mutant_result"]
+            assert result["exit_code"] == 0, mutant_id
+            # A survivor must be a CONSISTENT success record: no detecting
+            # failure may remain in it.
+            assert not result.get("failing_assertion"), mutant_id
+            assert not result.get("failed_nodes"), mutant_id
+            assert not result.get("call_phase_failures"), mutant_id
+            assert not result.get("setup_teardown_failures"), mutant_id
             assert mutant_id not in MANDATORY_MUTANT_IDS, f"mandatory mutant {mutant_id} survived"
     assert set(MANDATORY_MUTANT_IDS) <= seen
     assert set(MANDATORY_MUTANT_IDS) <= killed
@@ -173,7 +182,7 @@ def test_mandatory_mutation_catalog_is_substantively_killed(
 def test_git_free_source_archive_executes_the_campaign(tmp_path: Path) -> None:
     """F07 regression: the gate must work from an exported tree without .git."""
     export_root = tmp_path / "export"
-    _copy_workspace(ROOT, export_root)
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
     assert not (export_root / ".git").exists()
     artifact = run_campaign(export_root, None)
     assert artifact["baseline"]["source"] == "filesystem"
@@ -395,7 +404,7 @@ def test_single_mutation_isolation_is_enforced(tmp_path: Path) -> None:
 
 def test_workspace_copy_excludes_cassettes(tmp_path: Path) -> None:
     workspace = tmp_path / "copy"
-    _copy_workspace(ROOT, workspace)
+    _copy_workspace(ROOT, workspace, _workspace_manifest(ROOT))
     assert not (workspace / "tests" / "llm" / "vcr" / "cassettes").exists()
     assert (workspace / "python_helper" / "ipbox_calculator.py").is_file()
     assert (workspace / "scripts" / "mutation" / "runner.py").is_file()
@@ -786,7 +795,7 @@ def test_production_plugin_chained_messageless_exception_is_invalid(
 def test_campaign_refuses_dirty_git_tree(tmp_path: Path) -> None:
     """F05 control: a dirty worktree is never mislabeled with the HEAD identity."""
     repo = tmp_path / "repo"
-    _copy_workspace(ROOT, repo)
+    _copy_workspace(ROOT, repo, _workspace_manifest(ROOT))
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
     subprocess.run(
         ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "add", "."],
@@ -1346,6 +1355,9 @@ def test_release_acceptance_admits_admissible_optional_survivor(
         "call_phase_failures": 0,
         "setup_teardown_failures": 0,
         "visibility": "OK",
+        # The kill's structured dump would contradict a survivor record.
+        "visibility_dump": {"visibility": "OK", "reports": []},
+        "target_report_failure_detail": "",
     }
     record["record_digest"] = _record_digest(record)
     assert_campaign_acceptance(artifact)
@@ -1372,6 +1384,45 @@ def test_release_acceptance_rejects_optional_non_survivor_outcomes(
             assert_campaign_acceptance(artifact)
 
 
+def test_optional_failure_evidence_never_yields_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """R14-N02: INVALID/INFRASTRUCTURE on an optional mutant stays diagnostic
+    evidence; it must never produce a COMPLETE campaign, in the validator or in
+    the release-acceptance contract."""
+    for outcome in (OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE):
+        artifact = copy.deepcopy(campaign_artifact)
+        record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+        record["mutant_result"] = {**record["mutant_result"], "outcome": outcome}
+        record["record_digest"] = _record_digest(record)
+        artifact["summary"]["verdict"] = "FAILED"
+        verdict = validate_artifact(artifact)
+        assert verdict["verdict"] == "FAILED", outcome
+        assert any("recorded failure evidence" in p for p in verdict["problems"]), (
+            outcome,
+            verdict["problems"],
+        )
+        with pytest.raises(AssertionError):
+            assert_campaign_acceptance(artifact)
+
+
+def test_record_without_outcome_key_is_rejected(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """F01: a missing outcome key is never admissible evidence."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+    record["mutant_result"] = {
+        key: value for key, value in record["mutant_result"].items() if key != "outcome"
+    }
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    with pytest.raises(AssertionError):
+        assert_campaign_acceptance(artifact)
+
+
 def test_survivor_with_nonzero_exit_is_contradictory(
     campaign_artifact: dict[str, Any],
 ) -> None:
@@ -1389,28 +1440,50 @@ def test_survivor_with_nonzero_exit_is_contradictory(
     assert any("SURVIVED outcome contradicts exit code" in p for p in verdict["problems"])
 
 
-def test_workspace_manifest_is_bound_to_identity_capture(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """F02a production path: a source edit while capturing the manifest must
-    abort before any baseline/mutant run and before any artifact is COMPLETE."""
+def test_executable_file_outside_identity_snapshot_is_rejected(tmp_path: Path) -> None:
+    """F02a: the manifest must be a subset of the identity snapshot. An
+    executable file the identity excludes (here a .log suffix) cannot be bound,
+    so the campaign aborts instead of copying unrecorded bytes."""
     export_root = tmp_path / "export"
-    _copy_workspace(ROOT, export_root)
-    real_manifest = runner_module._workspace_manifest
-
-    def racing_manifest(root: Path) -> dict[str, str]:
-        manifest = real_manifest(root)
-        # Non-target edit AFTER the manifest is captured but BEFORE the
-        # identity is re-captured: revision binding must fail closed.
-        target = export_root / "tests" / "fixtures" / "reference_corpus.py"
-        target.write_text(target.read_text(encoding="utf-8") + "\n# drift\n", encoding="utf-8")
-        return manifest
-
-    monkeypatch.setattr(runner_module, "_workspace_manifest", racing_manifest)
-    with pytest.raises(CampaignError, match="manifest"):
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    probe = export_root / "tests" / "fixture_scope_probe.log"
+    probe.write_text("outside the identity walk\n", encoding="utf-8")
+    with pytest.raises(CampaignError, match="outside the recorded identity snapshot"):
         run_campaign(export_root, None)
-    # No campaign artifact may be produced by the aborted run.
     assert not (export_root / "reports" / "mutation").exists()
+
+
+def test_identity_inventory_matches_its_own_digest(tmp_path: Path) -> None:
+    """F02a: digest and inventory come from ONE byte snapshot, so the digest is
+    exactly reproducible from the inventory (no second capture to race)."""
+    from scripts.evidence.identity import capture_identity_with_inventory
+
+    root = tmp_path / "src"
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "b.txt").write_text("b\n", encoding="utf-8")
+    identity, inventory = capture_identity_with_inventory(root)
+    recomputed = hashlib.sha256()
+    for relative in sorted(inventory):
+        recomputed.update(relative.encode("utf-8"))
+        recomputed.update(b"\0")
+        recomputed.update(inventory[relative].encode("ascii"))
+        recomputed.update(b"\n")
+    assert recomputed.hexdigest() == identity.source_digest
+    assert len(inventory) == identity.source_file_count
+
+
+def test_symlinked_directory_in_source_tree_is_rejected(tmp_path: Path) -> None:
+    """F02b: a directory symlink could expose mutable files outside the verified
+    inventory, so the campaign refuses to copy at all."""
+    export_root = tmp_path / "export"
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "mutable.py").write_text("MUTABLE = True\n", encoding="utf-8")
+    (export_root / "tests" / "linked").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(CampaignError, match="symbolic links"):
+        run_campaign(export_root, None)
 
 
 def test_unexpected_workspace_file_fails_file_set_equality(
@@ -1418,11 +1491,11 @@ def test_unexpected_workspace_file_fails_file_set_equality(
 ) -> None:
     """F02b production path: a file appearing during the copy must be rejected."""
     export_root = tmp_path / "export"
-    _copy_workspace(ROOT, export_root)
+    _copy_workspace(ROOT, export_root, _workspace_manifest(ROOT))
     real_copy = runner_module._copy_workspace
 
-    def copy_with_extra(root: Path, destination: Path) -> None:
-        real_copy(root, destination)
+    def copy_with_extra(root: Path, destination: Path, manifest: dict[str, str]) -> None:
+        real_copy(root, destination, manifest)
         # A genuinely NEW file (not present in the manifest) changes fixture
         # behavior/collection if accepted.
         (destination / "tests" / "extra_probe.py").write_text("x = 1\n", encoding="utf-8")

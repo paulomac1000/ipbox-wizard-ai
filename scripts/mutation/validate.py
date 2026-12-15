@@ -409,18 +409,33 @@ def validate_artifact(
             if len(problems) == problems_before_record:
                 killed.add(mutant_id)
         elif outcome == OUTCOME_SURVIVED:
-            # Documented rule: only a surviving MANDATORY mutant blocks
-            # acceptance. Additional catalog mutants (e.g. M13) may survive
-            # with valid survivor evidence without invalidating the verdict.
+            # Documented rule: only a surviving MANDATORY mutant invalidates
+            # the verdict. Optional mutants (e.g. M13) may survive, but only
+            # with a CONSISTENT successful execution record: survivor evidence
+            # that still carries detecting failures is contradictory and is not
+            # admissible for any mutant.
             if mutant_id in MANDATORY_MUTANT_IDS:
                 problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
             if exit_code != 0:
                 problems.append(
                     f"{mutant_id}: SURVIVED outcome contradicts exit code {exit_code!r}"
                 )
+            if mutant_result.get("failing_assertion"):
+                problems.append(f"{mutant_id}: SURVIVED record carries a failing assertion")
+            if mutant_result.get("failed_nodes"):
+                problems.append(f"{mutant_id}: SURVIVED record carries failed nodes")
+            if mutant_result.get("call_phase_failures"):
+                problems.append(f"{mutant_id}: SURVIVED record carries call-phase failures")
+            if mutant_result.get("setup_teardown_failures"):
+                problems.append(f"{mutant_id}: SURVIVED record carries setup/teardown failures")
         elif outcome in {OUTCOME_INVALID, OUTCOME_INFRASTRUCTURE}:
-            # Recorded failures: admissible evidence, never kills.
-            pass
+            # Recorded failure evidence may stay in the artifact for
+            # diagnostics, but it can never produce a COMPLETE campaign — for
+            # mandatory and optional mutants alike.
+            problems.append(
+                f"{mutant_id}: outcome {outcome!r} is recorded failure evidence, "
+                "not admissible campaign evidence"
+            )
         else:
             # NOT_RUN, missing, null or unknown outcomes are never admissible
             # evidence for any mutant, optional included.
