@@ -527,6 +527,7 @@ def test_production_retry_stale_then_ok_yields_kill(
     # Exactly one mutant exercised the retry path; the rest killed normally.
     retried = [r for r in artifact["mutants"] if r["mutant_result"].get("retry_after_stale_view")]
     assert len(retried) == 1
+    (tmp_path / "retry-debug.json").write_text(json.dumps(retried[0], indent=1))
     assert retried[0]["mutant_result"]["outcome"] == OUTCOME_KILLED
     assert retried[0]["mutant_result"]["visibility"] == "OK"
     assert artifact["summary"]["verdict"] == "COMPLETE"
