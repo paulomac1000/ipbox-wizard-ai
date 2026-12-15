@@ -44,6 +44,7 @@ from scripts.mutation.runner import (
     _classify_mutant_run,
     _copy_workspace,
     _exercise_probe,
+    _failing_assertion_line,
     _MutationNotApplicableError,
     _record_digest,
     _restore_target,
@@ -589,6 +590,18 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
     )
     (workspace / "tests").mkdir()
     (workspace / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    (workspace / "tests" / "test_toy.py").write_text(
+        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 2\n",
+        encoding="utf-8",
+    )
+    (workspace / "pyproject.toml").write_text("", encoding="utf-8")
+    spec = _toy_spec(
+        "T91", "return left + right", "return left - right", "tests/test_toy.py::test_add"
+    )
+    # R9-F03: execute the UNPOISONED baseline first and verify it passes.
+    baseline_proc, baseline_tail = _run_detecting_test(workspace, spec.detecting_test, None)
+    assert baseline_proc.returncode == 0, baseline_tail
+    # THEN poison sys.modules with the OUTSIDE mutated module.
     outside_calc_path = str(outside / "toy" / "calc.py")
     conftest_content = (
         "import importlib.util\n"
@@ -601,14 +614,6 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
         "sys.modules['toy.calc'] = _module\n"
     )
     (workspace / "conftest.py").write_text(conftest_content, encoding="utf-8")
-    (workspace / "tests" / "test_toy.py").write_text(
-        "from toy.calc import add\n\n\ndef test_add() -> None:\n    assert add(1, 1) == 2\n",
-        encoding="utf-8",
-    )
-    (workspace / "pyproject.toml").write_text("", encoding="utf-8")
-    spec = _toy_spec(
-        "T91", "return left + right", "return left - right", "tests/test_toy.py::test_add"
-    )
     marker = workspace / "_mutation_visibility_marker"
     dump = workspace / "_mutation_visibility_dump.json"
     plugin_module = runner_module._write_visibility_plugin(workspace, spec, marker, dump)
@@ -620,11 +625,23 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
     assert visibility == "STALE", tail
     report_dump = json.loads(dump.read_text(encoding="utf-8"))
     assert report_dump["workspace_origin_ok"] is False
+    # The mutated OUTSIDE implementation must be visible to the subprocess's
+    # import machinery (mutated source served, baseline snippet absent).
+    assert report_dump["mutated_source_visible"] is True
     # Admissible kill evidence IS present in the captured reports...
     assert (
         _classify_from_reports(mutant_proc.returncode, report_dump["reports"], spec)
         == OUTCOME_KILLED
     )
+    # Derive the failure detail from the CAPTURED report, not synthetic text.
+    call_failures = [
+        r
+        for r in report_dump["reports"]
+        if r.get("when") == "call" and r.get("outcome") == "failed"
+    ]
+    assert call_failures, "expected a captured call-phase failure"
+    captured_detail = call_failures[0].get("longrepr_head", "")
+    assert "assert" in captured_detail
     # ...but the production visibility-to-outcome decision must still refuse
     # the kill because the loaded module origin is outside the workspace.
     record = runner_module._mutant_record(
@@ -636,14 +653,18 @@ def test_production_plugin_rejects_outside_loaded_module(tmp_path: Path) -> None
             "file_changed_vs_baseline": True,
         },
         {"toy": _workspace_sanity(workspace, "toy")},
-        {"passed": True, "exit_code": 0},
+        {
+            "passed": True,
+            "exit_code": 0,
+            "stdout_tail": baseline_tail,
+        },
         {
             "command": "toy",
             "exit_code": mutant_proc.returncode,
             "outcome": OUTCOME_KILLED,
-            "failing_assertion": "E   assert 0 == 2",
-            "failed_nodes": ["tests/test_toy.py::test_add"],
-            "call_phase_failures": 1,
+            "failing_assertion": _failing_assertion_line(captured_detail),
+            "failed_nodes": [r.get("nodeid") for r in call_failures],
+            "call_phase_failures": len(call_failures),
             "setup_teardown_failures": 0,
             "visibility": visibility,
             "visibility_dump": report_dump,
