@@ -487,6 +487,9 @@ def test_validator_rejects_kill_without_assertion_evidence(
     record = artifact["mutants"][0]
     record["mutant_result"]["failing_assertion"] = ""
     record["record_digest"] = _record_digest(record)
+    with pytest.raises(ArtifactValidationError, match="disagrees"):
+        validate_artifact(artifact)
+    artifact["summary"]["verdict"] = "FAILED"
     verdict = validate_artifact(artifact)
     assert verdict["verdict"] == "FAILED"
     assert any("without a recorded failing assertion" in p for p in verdict["problems"])
