@@ -196,12 +196,16 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
             "detecting_assertion": spec.detecting_assertion,
             "rationale": spec.rationale,
             "patch": {
-                "find_sha256": "0" * 64,
-                "replace_sha256": "1" * 64,
+                "find_sha256": hashlib.sha256(spec.find.encode()).hexdigest(),
+                "replace_sha256": (
+                    hashlib.sha256(spec.replace.encode()).hexdigest() if spec.replace else None
+                ),
                 "applied": True,
                 "mutated_file_sha256": "2" * 64,
             },
             "exercise": {
+                # Deletion mutants have no replacement marker: the bytes-level
+                # change is the proof.
                 "mutated_snippet_present": True,
                 "baseline_snippet_absent": True,
                 "file_changed_vs_baseline": True,
@@ -214,6 +218,8 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
                 "outcome": OUTCOME_KILLED,
                 "failing_assertion": "E   assert 390 == 325",
                 "failed_nodes": [spec.detecting_test],
+                "call_phase_failures": 1,
+                "setup_teardown_failures": 0,
                 "visibility": "OK",
                 "stdout_tail": "1 failed",
                 "duration_ms": 1,

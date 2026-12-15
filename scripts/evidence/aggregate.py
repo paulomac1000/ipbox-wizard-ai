@@ -805,7 +805,11 @@ def _validate_mutation_campaign(
         problems.integrity.append(f"unit-tests: mutation campaign artifact rejected: {exc}")
         return None
     baseline = payload.get("baseline") or {}
+    if not isinstance(baseline, dict):
+        problems.integrity.append("unit-tests: mutation campaign baseline is not an object")
+        return None
     baseline_commit = baseline.get("commit_sha")
+    run_digest = getattr(run_identity, "source_digest", None)
     if run_identity.source == "git":
         if baseline.get("source") != "git":
             problems.integrity.append(
@@ -823,18 +827,24 @@ def _validate_mutation_campaign(
             )
     else:
         # Filesystem identity (git-free archive): the campaign must also be
-        # filesystem-based and its digest must match the run digest.
+        # filesystem-based.
         if baseline.get("source") != "filesystem":
             problems.integrity.append(
                 "unit-tests: mutation campaign identity source is not filesystem while "
                 "the run identity is filesystem"
             )
-        run_digest = getattr(run_identity, "source_digest", None)
-        if run_digest and baseline.get("source_digest") != run_digest:
-            problems.integrity.append(
-                "unit-tests: mutation campaign baseline source digest does not match "
-                "the run source digest"
-            )
+    # Source digest binding applies to BOTH identity modes: #19 captures the
+    # digest over tracked + non-ignored untracked content in git mode and over
+    # the filesystem walk in archive mode.
+    if run_digest and baseline.get("source_digest") != run_digest:
+        problems.integrity.append(
+            "unit-tests: mutation campaign baseline source digest does not match "
+            "the run source digest"
+        )
+    if not baseline.get("source_digest"):
+        problems.integrity.append(
+            "unit-tests: mutation campaign baseline is missing the source digest"
+        )
     if verdict["verdict"] != "COMPLETE":
         problems.integrity.append(
             f"unit-tests: mutation campaign verdict is {verdict['verdict']!r} "

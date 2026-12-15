@@ -170,7 +170,7 @@ ENGINE_CASES: tuple[ReferenceCase, ...] = (
         invariant=(
             "ordinary taxation of the non-qualified IP remainder (IP 5% + ordinary remainder)"
         ),
-        source_ids=("MF_IPBOX_2019",),
+        source_ids=("MF_IPBOX_2019", "MF_LINEAR_CURRENT"),
         source_type=SOURCE_TYPE_LAW,
     ),
     ReferenceCase(
@@ -206,7 +206,7 @@ ENGINE_CASES: tuple[ReferenceCase, ...] = (
             "total_tax": 950,
         },
         invariant="NEXUS zero: no artificial IP tax, full ordinary taxation",
-        source_ids=("MF_IPBOX_2019",),
+        source_ids=("MF_IPBOX_2019", "MF_LINEAR_CURRENT"),
         source_type=SOURCE_TYPE_LAW,
     ),
     ReferenceCase(
@@ -262,7 +262,7 @@ ENGINE_CASES: tuple[ReferenceCase, ...] = (
         ),
         expected={"nexus_two_cases": 0.65, "nexus_capped_case": 1.0},
         invariant="NEXUS = min(1, ((A+B) x 1,3) / (A+B+C+D))",
-        source_ids=("MF_IPBOX_2019",),
+        source_ids=("MF_IPBOX_2019", "MF_LINEAR_CURRENT"),
         source_type=SOURCE_TYPE_LAW,
     ),
     ReferenceCase(

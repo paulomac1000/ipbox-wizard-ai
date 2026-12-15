@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from scripts.evidence.identity import capture_identity
 from scripts.mutation import runner as runner_module
 from scripts.mutation.catalog import (
     MANDATORY_MUTANT_IDS,
@@ -65,18 +66,17 @@ def _artifact_target() -> Path:
     return ROOT / "reports" / "mutation" / "mutation-campaign.json"
 
 
-def _independent_commit_sha() -> str:
-    """Establish the expected revision independently of the campaign artifact."""
-    result = subprocess.run(
-        ["/usr/bin/git", "rev-parse", "HEAD"]
-        if Path("/usr/bin/git").exists()
-        else ["git", "rev-parse", "HEAD"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return result.stdout.strip()
+def _independent_commit_sha() -> str | None:
+    """Establish the expected revision independently via the #19 identity.
+
+    Returns None for a git-free source archive; validate_artifact then skips
+    the commit binding, exactly as the aggregated evidence path does.
+    """
+    identity = capture_identity(ROOT, verify_tree=True)
+    if identity.source == "git":
+        assert identity.commit_sha, "git identity without commit SHA"
+        return identity.commit_sha
+    return None
 
 
 @pytest.fixture(scope="module")

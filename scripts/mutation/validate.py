@@ -38,6 +38,7 @@ from .runner import (
     OUTCOME_NOT_RUN,
     OUTCOME_SURVIVED,
     SCHEMA_VERSION,
+    _node_matches,
     _record_digest,
 )
 
@@ -94,6 +95,20 @@ def validate_artifact(
     mutants = artifact.get("mutants")
     if not isinstance(mutants, list) or not mutants:
         raise ArtifactValidationError("mutants list is missing or empty")
+    for position, entry in enumerate(mutants):
+        if not isinstance(entry, dict):
+            raise ArtifactValidationError(
+                f"mutants[{position}] is not an object: {type(entry).__name__}"
+            )
+        for field in ("patch", "exercise", "baseline_result", "mutant_result"):
+            value = entry.get(field)
+            if value is not None and not isinstance(value, dict):
+                raise ArtifactValidationError(
+                    f"mutants[{position}].{field} is not an object: {type(value).__name__}"
+                )
+        sanity = entry.get("workspace_sanity")
+        if sanity is not None and not isinstance(sanity, dict):
+            raise ArtifactValidationError(f"mutants[{position}].workspace_sanity is not an object")
 
     specs = _spec_by_id(catalog)
     seen: set[str] = set()
@@ -119,10 +134,22 @@ def validate_artifact(
         if patch.get("applied") is not True:
             problems.append(f"{mutant_id}: mutation was not applied")
             continue
+        if patch.get("find_sha256") != _sha256_bytes(spec.find.encode("utf-8")):
+            problems.append(f"{mutant_id}: find digest does not match the catalog snippet")
+        if spec.replace:
+            expected_replace_digest = _sha256_bytes(spec.replace.encode("utf-8"))
+            if patch.get("replace_sha256") != expected_replace_digest:
+                problems.append(f"{mutant_id}: replace digest does not match the catalog snippet")
         exercise = record.get("exercise") or {}
+        # Deletion mutants (replace == "") have no snippet to look for: the
+        # exercise proof is the changed bytes, not a replacement marker.
+        mutated_expected = (
+            True if spec.replace else exercise.get("file_changed_vs_baseline") is True
+        )
         if not (
             exercise.get("baseline_snippet_absent") is True
             and exercise.get("file_changed_vs_baseline") is True
+            and exercise.get("mutated_snippet_present") is mutated_expected
         ):
             problems.append(f"{mutant_id}: proof-of-exercise is missing or contradictory")
             continue
@@ -131,23 +158,46 @@ def validate_artifact(
             not isinstance(sanity, dict)
             or not sanity
             or not all(
-                entry.get("module_resolves_inside_workspace") is True for entry in sanity.values()
+                isinstance(entry, dict) and entry.get("module_resolves_inside_workspace") is True
+                for entry in sanity.values()
             )
         ):
             problems.append(f"{mutant_id}: workspace did not provide the exercised module")
             continue
         baseline_result = record.get("baseline_result") or {}
-        if baseline_result.get("passed") is not True:
-            problems.append(f"{mutant_id}: baseline run did not pass")
-        outcome = (record.get("mutant_result") or {}).get("outcome")
-        exit_code = (record.get("mutant_result") or {}).get("exit_code")
+        if baseline_result.get("passed") is not True or baseline_result.get("exit_code") != 0:
+            problems.append(f"{mutant_id}: baseline run did not pass cleanly")
+        mutant_result = record.get("mutant_result") or {}
+        outcome = mutant_result.get("outcome")
+        exit_code = mutant_result.get("exit_code")
         if outcome == OUTCOME_KILLED:
             if exit_code != 1:
                 problems.append(f"{mutant_id}: KILLED outcome contradicts exit code {exit_code!r}")
             # The runner's classifier only emits KILLED with a recorded
             # assertion/failure line; require it here as well.
-            if not (record["mutant_result"].get("failing_assertion") or "").strip():
+            if not (mutant_result.get("failing_assertion") or "").strip():
                 problems.append(f"{mutant_id}: KILLED outcome without a recorded failing assertion")
+            failed_nodes = mutant_result.get("failed_nodes") or []
+            if not failed_nodes or not any(
+                _node_matches(node, spec.detecting_test) for node in failed_nodes
+            ):
+                problems.append(
+                    f"{mutant_id}: KILLED outcome without a failing report for the detecting test"
+                )
+            if mutant_result.get("visibility") != "OK":
+                problems.append(
+                    f"{mutant_id}: KILLED outcome without in-process visibility of the "
+                    "mutated source"
+                )
+            if (mutant_result.get("call_phase_failures") or 0) < 1:
+                problems.append(
+                    f"{mutant_id}: KILLED outcome without a call-phase failure of the "
+                    "detecting test"
+                )
+            if (mutant_result.get("setup_teardown_failures") or 0) > 0:
+                problems.append(
+                    f"{mutant_id}: fixture/teardown failures contradict a substantive kill"
+                )
             killed.add(mutant_id)
         elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
             problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")

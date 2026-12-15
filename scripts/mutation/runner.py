@@ -282,6 +282,7 @@ def _write_visibility_plugin(
         "import importlib.util\n"
         "import json\n"
         "import os\n"
+        "import sys\n"
         "\n"
         "reports = []\n"
         "\n"
@@ -310,6 +311,9 @@ def _write_visibility_plugin(
         f"    dump_path = {str(dump_path)!r}\n"
         "    spec_obj = importlib.util.find_spec(module_name)\n"
         "    origin = spec_obj.origin if spec_obj else ''\n"
+        "    loaded = sys.modules.get(module_name)\n"
+        "    loaded_file = getattr(loaded, '__file__', '') or ''\n"
+        "    origin = loaded_file or origin\n"
         "    source = ''\n"
         "    if origin and os.path.exists(origin):\n"
         "        with open(origin, 'rb') as handle:\n"
@@ -320,9 +324,10 @@ def _write_visibility_plugin(
         "    dump = {\n"
         "        'workspace_origin_ok': origin_ok,\n"
         "        'mutated_source_visible': mutated and baseline_absent,\n"
+        "        'loaded_module_file': loaded_file,\n"
         "        'reports': reports,\n"
         "    }\n"
-        "    ok = origin_ok and mutated and baseline_absent\n"
+        "    ok = origin_ok and mutated and baseline_absent and bool(loaded_file)\n"
         "    with open(marker_path, 'w', encoding='utf-8') as handle:\n"
         "        handle.write('OK' if ok else 'STALE')\n"
         "    with open(dump_path, 'w', encoding='utf-8') as handle:\n"
@@ -332,27 +337,31 @@ def _write_visibility_plugin(
     return "mutation_visibility_probe"
 
 
+def _node_matches(nodeid: str, detecting_test: str) -> bool:
+    """Exact or delimiter-aware parametrized node identity match."""
+    if nodeid == detecting_test:
+        return True
+    return nodeid.startswith(detecting_test + "[") or nodeid.startswith(detecting_test + " ")
+
+
 def _classify_from_reports(
     exit_code: int, target_reports: list[dict[str, Any]], spec: MutantSpec
 ) -> str | None:
-    """Structured classification from pytest reports (preferred). Returns None
-    when no reports were captured (plugin missing) so the textual fallback
-    still applies."""
+    """Structured classification from pytest reports (authoritative when the
+    in-process plugin captured reports for the exact detecting node). Returns
+    None when no reports were captured so the textual fallback still applies."""
     if not target_reports:
         return None
     if exit_code == 0:
         return OUTCOME_SURVIVED
     if exit_code != 1:
         return None
-    base_name = spec.detecting_test.split("::", 1)[-1].split("[", 1)[0]
     target_failures = [
         r
         for r in target_reports
         if r.get("when") == "call"
         and r.get("outcome") == "failed"
-        and (
-            r.get("nodeid", "").startswith(spec.detecting_test) or base_name in r.get("nodeid", "")
-        )
+        and _node_matches(r.get("nodeid", ""), spec.detecting_test)
     ]
     infrastructure = [
         r
@@ -360,12 +369,14 @@ def _classify_from_reports(
         if r.get("outcome") not in ("passed", "failed")
         or (r.get("when") in ("setup", "teardown") and r.get("outcome") != "passed")
     ]
-    detail = "".join(r.get("longrepr_head", "") for r in target_failures)
-    if EXCEPTION_LINE_PATTERN.search(detail):
+    # Per-report failure detail (never concatenated across reports).
+    if any(EXCEPTION_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures):
         return OUTCOME_INVALID
     if infrastructure:
         return OUTCOME_INFRASTRUCTURE
-    if target_failures and ASSERT_LINE_PATTERN.search(detail):
+    if target_failures and any(
+        ASSERT_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures
+    ):
         return OUTCOME_KILLED
     return OUTCOME_INVALID
 
@@ -481,8 +492,8 @@ def _run_single_mutant(
     """Apply, exercise, run and classify one mutant in the prepared workspace."""
     applied: dict[str, Any] = _apply_mutation(workspace, spec)
     exercise = _exercise_probe(workspace, spec, baseline_targets[spec.file])
-    marker_path = workspace.parent / f"_mutation_marker_{spec.mutant_id}"
-    dump_path = workspace.parent / f"_mutation_dump_{spec.mutant_id}.json"
+    marker_path = workspace / "_mutation_visibility_marker"
+    dump_path = workspace / "_mutation_visibility_dump.json"
     plugin_module = _write_visibility_plugin(workspace, spec, marker_path, dump_path)
     marker_path.unlink(missing_ok=True)
     dump_path.unlink(missing_ok=True)
@@ -491,8 +502,22 @@ def _run_single_mutant(
     if marker_path.is_file():
         visibility = marker_path.read_text(encoding="utf-8").strip() or "MISSING"
     duration_ms = 0
-    outcome = _classify_mutant_run(mutant_proc.returncode, mutant_tail, spec)
-    failed_nodes = sorted(set(FAILED_SUMMARY_PATTERN.findall(mutant_tail)))
+    probe_dump = _read_json_if_exists(dump_path) or {}
+    target_reports = probe_dump.get("reports") or []
+    outcome = _classify_from_reports(
+        mutant_proc.returncode, target_reports, spec
+    ) or _classify_mutant_run(mutant_proc.returncode, mutant_tail, spec)
+    failed_nodes = sorted(
+        {r.get("nodeid") for r in target_reports if r.get("outcome") == "failed"}
+    ) or sorted(set(FAILED_SUMMARY_PATTERN.findall(mutant_tail)))
+    call_failures = [
+        r for r in target_reports if r.get("when") == "call" and r.get("outcome") == "failed"
+    ]
+    setup_errors = [
+        r
+        for r in target_reports
+        if r.get("when") in ("setup", "teardown") and r.get("outcome") != "passed"
+    ]
     baseline_proc, baseline_tail = baseline_cache[spec.detecting_test]
     record = _mutant_record(
         spec,
@@ -508,10 +533,18 @@ def _run_single_mutant(
             "command": " ".join(_pytest_command(spec.detecting_test, plugin_module)),
             "exit_code": mutant_proc.returncode,
             "outcome": outcome,
-            "failing_assertion": _failing_assertion_line(mutant_tail),
+            "failing_assertion": _failing_assertion_line(mutant_tail)
+            or _failing_assertion_line(
+                "\n".join(r.get("longrepr_head", "") for r in call_failures)
+            ),
             "failed_nodes": failed_nodes,
+            "call_phase_failures": len(call_failures),
+            "setup_teardown_failures": len(setup_errors),
+            "target_report_failure_detail": (
+                call_failures[0].get("longrepr_head", "")[:400] if call_failures else ""
+            ),
             "visibility": visibility,
-            "visibility_dump": _read_json_if_exists(dump_path),
+            "visibility_dump": probe_dump,
             "stdout_tail": mutant_tail,
             "duration_ms": duration_ms,
         },
