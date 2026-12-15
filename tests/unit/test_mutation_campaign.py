@@ -127,8 +127,10 @@ def assert_campaign_acceptance(artifact: dict[str, Any]) -> None:
         ), mutant_id
         # The baseline must pass for every record.
         assert record["baseline_result"]["passed"] is True, mutant_id
-        outcome = record["mutant_result"]["outcome"]
-        assert record["mutant_result"]["visibility"] == "OK", mutant_id
+        # Missing keys are inadmissible evidence, not a crash: use .get so the
+        # contract fails as an assertion.
+        outcome = record["mutant_result"].get("outcome")
+        assert record["mutant_result"].get("visibility") == "OK", mutant_id
         if outcome == OUTCOME_KILLED:
             # Substantive kill evidence: exit 1 + the exact detecting test
             # failed with an assertion, on a baseline that passed.
