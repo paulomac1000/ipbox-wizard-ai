@@ -215,30 +215,56 @@ def _iter_tree_files(root: Path) -> list[str]:
     return sorted(found)
 
 
+def _executable_projection(inventory: dict[str, str]) -> set[str]:
+    """Expected executable file set, derived from the identity inventory ONLY.
+
+    Applying the workspace inclusion policy to inventory keys (never to a disk
+    walk) binds the manifest to the captured snapshot: a file the identity
+    recorded cannot silently vanish from the manifest just because it was
+    missing during a later traversal.
+    """
+    projected: set[str] = set()
+    if "pyproject.toml" in inventory:
+        projected.add("pyproject.toml")
+    for relative in inventory:
+        parts = Path(relative).parts
+        if not parts or parts[0] not in _SOURCE_TREES:
+            continue
+        if _COPY_IGNORE_PARTS & set(parts[:-1]):
+            continue
+        if parts[-1].endswith(".pyc"):
+            continue
+        projected.add(relative)
+    return projected
+
+
 def _workspace_manifest_from_inventory(inventory: dict[str, str], root: Path) -> dict[str, str]:
     """Derive the executable manifest from the identity snapshot inventory.
 
-    Every executable file must be part of the recorded identity; a file outside
-    that snapshot makes the campaign unverifiable, so it aborts instead of
-    teaching the copy to include unrecorded bytes.
+    Membership comes from the inventory projection; the disk walk is compared
+    against it in BOTH directions so neither an inventory file missing on disk
+    nor an unrecorded disk file can be executed under the captured identity.
     """
-    executable = set(_iter_tree_files(root))
-    executable.add("pyproject.toml")
-    missing = sorted(executable - set(inventory))
-    if missing:
+    expected = _executable_projection(inventory)
+    observed = set(_iter_tree_files(root))
+    if (root / "pyproject.toml").is_file():
+        observed.add("pyproject.toml")
+    missing = sorted(expected - observed)
+    unexpected = sorted(observed - expected)
+    if missing or unexpected:
         raise CampaignError(
-            "executable source files are outside the recorded identity snapshot; "
-            f"the campaign cannot bind them: {missing[:10]}"
+            "executable file set differs from the recorded identity snapshot; "
+            f"missing on disk: {missing[:10]}, outside the snapshot: {unexpected[:10]}"
         )
-    return {relative: inventory[relative] for relative in sorted(executable)}
+    return {relative: inventory[relative] for relative in sorted(expected)}
 
 
 def _workspace_manifest(root: Path) -> dict[str, str]:
-    """Hash every file the workspace copy will contain, BEFORE the copy.
+    """Hash every executable file on disk (convenience for tests/verification).
 
-    run_campaign binds this manifest to the captured source identity (two
-    identity captures around the manifest) and the copy is then verified
-    against it, including file-set equality.
+    run_campaign itself derives its manifest from the identity inventory
+    (``_workspace_manifest_from_inventory``) so the manifest and the recorded
+    identity share one byte snapshot.
     """
     manifest = {relative: _sha256_file(root / relative) for relative in _iter_tree_files(root)}
     manifest["pyproject.toml"] = _sha256_file(root / "pyproject.toml")
