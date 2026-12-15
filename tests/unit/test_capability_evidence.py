@@ -243,6 +243,8 @@ def _synthetic_mutation_campaign(identity: dict) -> dict:
             "mandatory_killed": 12,
             "verdict": "COMPLETE",
             "abort_note": None,
+            "unaccounted_mutants": [],
+            "cleanup_ok": True,
             "main_tree_unchanged": True,
             "workspace_disposition": "removed",
             "workspace_removed": True,
