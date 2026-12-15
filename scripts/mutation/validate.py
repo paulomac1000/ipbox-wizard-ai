@@ -260,19 +260,25 @@ def validate_artifact(
                     )
                 loaded_file = dump.get("loaded_module_file")
                 workspace_path = dump.get("workspace_path")
-                expected_module_resolved = (
-                    Path(workspace_path, spec.file).resolve()
-                    if isinstance(workspace_path, str) and workspace_path
-                    else None
-                )
+                expected_module_resolved = None
+                loaded_resolved = None
+                if isinstance(workspace_path, str) and workspace_path:
+                    try:
+                        expected_module_resolved = Path(workspace_path, spec.file).resolve()
+                    except (OSError, ValueError):
+                        expected_module_resolved = None
+                if isinstance(loaded_file, str) and loaded_file:
+                    try:
+                        loaded_resolved = Path(loaded_file).resolve()
+                    except (OSError, ValueError):
+                        loaded_resolved = None
                 if (
-                    not isinstance(loaded_file, str)
-                    or not loaded_file
+                    loaded_resolved is None
                     or not isinstance(workspace_path, str)
                     or not workspace_path
                     or not _resolved_inside(loaded_file, workspace_path)
                     or expected_module_resolved is None
-                    or Path(loaded_file).resolve() != expected_module_resolved
+                    or loaded_resolved != expected_module_resolved
                 ):
                     problems.append(
                         f"{mutant_id}: loaded module does not correspond to the mutated "
@@ -402,7 +408,11 @@ def validate_artifact(
             if len(problems) == problems_before_record:
                 killed.add(mutant_id)
         elif outcome in {OUTCOME_SURVIVED, OUTCOME_NOT_RUN, None}:
-            problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
+            # Documented rule: only a surviving MANDATORY mutant blocks
+            # acceptance. Additional catalog mutants (e.g. M13) may survive
+            # without invalidating the campaign verdict.
+            if mutant_id in MANDATORY_MUTANT_IDS:
+                problems.append(f"{mutant_id}: outcome {outcome!r} is not a substantive kill")
         # INVALID and INFRASTRUCTURE_ERROR are recorded failures, not kills.
     missing = [mid for mid in MANDATORY_MUTANT_IDS if mid not in seen]
     if missing:

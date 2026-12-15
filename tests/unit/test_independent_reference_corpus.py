@@ -352,3 +352,42 @@ def test_stop_zeroes_financial_outputs_contract() -> None:
         assert podatek.get(field) == 0
     assert reference["result"].get("dochód_IP") == 0.0
     assert reference["classifications"] == []
+
+
+# ---------------------------------------------------------------------------
+# Corpus metadata and derivation/input consistency (round-11 repair)
+# ---------------------------------------------------------------------------
+
+
+def test_every_reference_case_declares_required_metadata() -> None:
+    """Each corpus case states year/form applicability, rounding policy, STOP/
+    REVIEW expectations and source/review metadata (issue #15 acceptance)."""
+    from tests.fixtures.reference_corpus import MULTI_IP_CONSERVATION_CASES
+
+    required = (
+        "year",
+        "tax_form",
+        "rounding_policy",
+        "expected_stops",
+        "expected_reviews",
+        "source_type",
+        "review_status",
+    )
+    for case in ENGINE_CASES + REPORT_CASES:
+        for key in required:
+            assert hasattr(case, key) and getattr(case, key) != "", (case.case_id, key)
+    for entry in (MIX_POLICY_CASE, *MULTI_IP_CONSERVATION_CASES):
+        for key in required:
+            assert key in entry, (entry["case_id"], key)
+
+
+def test_ref08_input_matches_its_derivation() -> None:
+    """The REF08 fixture input must be the exact boundary its derivation states."""
+    case = next(c for c in REPORT_CASES if c.case_id == "REF08_STOP_ZEROES_FINALS")
+    ikze = case.inputs["scenario"]["input"]["ulgi"]["ikze"]
+    assert ikze == 15611.41
+    derivation = " ".join(case.derivation)
+    assert "15611,41" in derivation
+    assert "0,01" in derivation
+    limit = 15611.40
+    assert round(ikze - limit, 2) == 0.01

@@ -86,7 +86,9 @@ def _clean_env() -> dict[str, str]:
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("COV_CORE", "BASH_FUNC_"))
+        # PYTEST_* is stripped so an inherited PYTEST_ADDOPTS (e.g. --setup-only)
+        # can never suppress the detecting test's call phase.
+        if not key.startswith(("COV_CORE", "BASH_FUNC_", "PYTEST_"))
         and key not in {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"}
     }
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -166,6 +168,42 @@ def _copy_workspace(root: Path, destination: Path) -> None:
         copy_function=shutil.copy,
     )
     shutil.copy(root / "pyproject.toml", destination / "pyproject.toml")
+
+
+_COPY_IGNORE_PARTS = frozenset({"__pycache__", "cassettes"})
+
+
+def _workspace_manifest(root: Path) -> dict[str, str]:
+    """Hash every file the workspace copy will contain, BEFORE the copy.
+
+    This is the identity the campaign will actually test; the copy is verified
+    against it so a non-target edit inside the capture->copy window can never
+    be executed under the captured baseline label.
+    """
+    manifest: dict[str, str] = {}
+    for base in ("python_helper", "tests", "scripts"):
+        for path in sorted((root / base).rglob("*")):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(root)
+            if _COPY_IGNORE_PARTS & set(relative.parts) or path.suffix == ".pyc":
+                continue
+            manifest[relative.as_posix()] = _sha256_file(path)
+    manifest["pyproject.toml"] = _sha256_file(root / "pyproject.toml")
+    return manifest
+
+
+def _verify_workspace_copy(workspace: Path, manifest: dict[str, str]) -> None:
+    drift = [
+        relative
+        for relative, digest in manifest.items()
+        if not (workspace / relative).is_file() or _sha256_file(workspace / relative) != digest
+    ]
+    if drift:
+        raise CampaignError(
+            "copied workspace does not match the captured source identity; "
+            f"drifted files: {drift[:10]}"
+        )
 
 
 def _pytest_command(node_id: str, plugin_module: str | None = None) -> list[str]:
@@ -615,9 +653,11 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
     records: list[dict[str, Any]] = []
     workspace_removed = False
     abort_note: str | None = None
+    workspace_manifest = _workspace_manifest(root)
     try:
         workspace_root = Path(tempfile.mkdtemp(prefix="ipbox-mutation-"))
         _copy_workspace(root, workspace_root)
+        _verify_workspace_copy(workspace_root, workspace_manifest)
 
         packages = sorted({spec.file.split("/")[0] for spec in MUTANT_CATALOG if "/" in spec.file})
         sanity: dict[str, Any] = {}
@@ -763,6 +803,10 @@ def run_campaign(root: Path, artifact_path: Path | None = None) -> dict[str, Any
         "baseline": identity,
         "catalog_digest": catalog_digest(),
         "catalog_size": len(MUTANT_CATALOG),
+        "workspace_manifest_digest": _sha256_bytes(
+            json.dumps(workspace_manifest, sort_keys=True, separators=(",", ":")).encode()
+        ),
+        "workspace_manifest_files": len(workspace_manifest),
         "mutants": records,
         "summary": {
             **counts,

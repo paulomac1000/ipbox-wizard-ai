@@ -1212,3 +1212,88 @@ def test_parametrized_identity_negatives_at_aggregation(
     rebuild_with(lambda baseline: baseline.__setitem__("source_digest", "f" * 64))
     report = build_report(run_dir, root)
     assert any("source digest does not match" in problem for problem in report["blocking_problems"])
+
+
+# ---------------------------------------------------------------------------
+# Round-11 evidence-contract regressions
+# ---------------------------------------------------------------------------
+
+
+def test_optional_mutant_survivor_does_not_block_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """Documented rule: only a surviving MANDATORY mutant blocks acceptance.
+
+    A surviving additional mutant (M13) must not make the validator reject a
+    campaign the runner correctly reports as COMPLETE.
+    """
+    artifact = copy.deepcopy(campaign_artifact)
+    record = next(r for r in artifact["mutants"] if r["id"] == "M13")
+    record["mutant_result"] = {
+        **record["mutant_result"],
+        "outcome": OUTCOME_SURVIVED,
+        "exit_code": 0,
+        "failing_assertion": "",
+        "failed_nodes": [],
+        "call_phase_failures": 0,
+        "setup_teardown_failures": 0,
+        "visibility": "OK",
+    }
+    record["record_digest"] = _record_digest(record)
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "COMPLETE", verdict["problems"]
+    assert verdict["mandatory_killed"] == verdict["mandatory_total"]
+
+
+def test_mandatory_mutant_survivor_blocks_complete(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    assert record["id"] in MANDATORY_MUTANT_IDS
+    record["mutant_result"] = {
+        **record["mutant_result"],
+        "outcome": OUTCOME_SURVIVED,
+        "exit_code": 0,
+        "failing_assertion": "",
+        "failed_nodes": [],
+        "call_phase_failures": 0,
+    }
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert verdict["mandatory_killed"] < verdict["mandatory_total"]
+
+
+def test_nul_workspace_path_is_structured_rejection(
+    campaign_artifact: dict[str, Any],
+) -> None:
+    """A NUL byte in workspace_path must be a validation error, not ValueError."""
+    artifact = copy.deepcopy(campaign_artifact)
+    record = artifact["mutants"][0]
+    record["mutant_result"]["visibility_dump"]["workspace_path"] = "/tmp/evil\x00path"
+    record["record_digest"] = _record_digest(record)
+    artifact["summary"]["verdict"] = "FAILED"
+    verdict = validate_artifact(artifact)
+    assert verdict["verdict"] == "FAILED"
+    assert any("loaded module does not correspond" in problem for problem in verdict["problems"])
+
+
+def test_clean_env_strips_pytest_addopts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PYTEST_ADDOPTS=--setup-only must not reach the detecting subprocess."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "--setup-only")
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "x")
+    env = runner_module._clean_env()
+    assert "PYTEST_ADDOPTS" not in env
+    assert "PYTEST_CURRENT_TEST" not in env
+
+
+def test_workspace_copy_drift_is_campaign_error(tmp_path: Path) -> None:
+    """A non-target edit between identity capture and copy must fail closed."""
+    manifest = {"tests/__init__.py": _sha256_bytes(b"original")}
+    workspace = tmp_path / "ws"
+    (workspace / "tests").mkdir(parents=True)
+    (workspace / "tests" / "__init__.py").write_bytes(b"drifted")
+    with pytest.raises(CampaignError, match="does not match the captured source identity"):
+        runner_module._verify_workspace_copy(workspace, manifest)
