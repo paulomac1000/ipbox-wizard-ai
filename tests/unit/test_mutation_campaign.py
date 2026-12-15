@@ -546,11 +546,13 @@ def test_production_retry_stale_then_stale_is_infrastructure(
     _install_sequenced_visibility(monkeypatch, tmp_path, ["STALE", "STALE"])
     artifact = run_campaign(ROOT, None)
     assert artifact["summary"]["verdict"] == "FAILED"
+    # The exhausted sequence sticks at STALE, so every mutant is retried once
+    # and every retry is INFRASTRUCTURE_ERROR — never a kill.
     stale = [r for r in artifact["mutants"] if r["mutant_result"].get("retry_after_stale_view")]
-    assert len(stale) == 1
-    assert stale[0]["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE
-    # Every remaining mutant is accounted for as NOT_RUN.
-    assert artifact["summary"]["NOT_RUN"] == artifact["summary"]["total"] - 1
+    assert len(stale) == len(MUTANT_CATALOG)
+    assert all(r["mutant_result"]["outcome"] == OUTCOME_INFRASTRUCTURE for r in stale)
+    assert artifact["summary"]["KILLED"] == 0
+    assert artifact["summary"]["NOT_RUN"] == 0
     assert artifact["summary"]["main_tree_unchanged"] is True
     assert artifact["summary"]["workspace_removed"] is True
 
