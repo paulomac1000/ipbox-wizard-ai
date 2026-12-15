@@ -814,8 +814,7 @@ def _validate_mutation_campaign(
             )
         if run_identity.commit_sha and baseline_commit != run_identity.commit_sha:
             problems.integrity.append(
-                "unit-tests: mutation campaign baseline commit does not match the "
-                "run revision"
+                "unit-tests: mutation campaign baseline commit does not match the run revision"
             )
         run_tree = getattr(run_identity, "tree_sha", None)
         if run_tree and baseline.get("tree_sha") != run_tree:
