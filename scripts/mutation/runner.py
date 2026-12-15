@@ -284,24 +284,37 @@ def _write_visibility_plugin(
         "import os\n"
         "import sys\n"
         "\n"
+        "import pytest\n"
+        "\n"
         "reports = []\n"
         "\n"
-        "def pytest_runtest_logreport(report):\n"
+        "\n"
+        "def pytest_runtest_makereport(item, call):\n"
+        "    outcome = yield\n"
+        "    rep = outcome.get_result()\n"
+        "    nodeid = item.nodeid\n"
         f"    target = {spec.detecting_test!r}\n"
-        "    nodeid = report.nodeid\n"
-        "    matched = nodeid == target or nodeid.startswith(target + '[') "
-        "or nodeid.startswith(target + ' ')\n"
-        "    if matched:\n"
-        "        head = ''\n"
+        "    matched = (\n"
+        "        nodeid == target\n"
+        "        or nodeid.startswith(target + '[')\n"
+        "        or nodeid.startswith(target + ' ')\n"
+        "    )\n"
+        "    if not matched:\n"
+        "        return\n"
+        "    exception_type = None\n"
+        "    if call.excinfo is not None:\n"
+        "        exception_type = call.excinfo.typename\n"
+        "    head = ''\n"
+        "    if rep.longrepr is not None:\n"
         "        try:\n"
-        "            text = report.longreprtext or ''\n"
-        "            head = text[-1500:]\n"
+        "            head = str(rep.longrepr)[-1500:]\n"
         "        except Exception:\n"
         "            head = ''\n"
-        "        reports.append(\n"
-        "            {'nodeid': report.nodeid, 'when': report.when,\n"
-        "             'outcome': report.outcome, 'longrepr_head': head}\n"
-        "        )\n"
+        "    reports.append(\n"
+        "        {'nodeid': nodeid, 'when': rep.when, 'outcome': rep.outcome,\n"
+        "         'exception_type': exception_type, 'longrepr_head': head}\n"
+        "    )\n"
+        "\n"
         "\n"
         "def pytest_sessionfinish(session, exitstatus):\n"
         f"    module_name = {module_name!r}\n"
@@ -312,10 +325,9 @@ def _write_visibility_plugin(
         f"    marker_path = {str(marker_path)!r}\n"
         f"    dump_path = {str(dump_path)!r}\n"
         "    spec_obj = importlib.util.find_spec(module_name)\n"
-        "    origin = spec_obj.origin if spec_obj else ''\n"
         "    loaded = sys.modules.get(module_name)\n"
         "    loaded_file = getattr(loaded, '__file__', '') or ''\n"
-        "    origin = loaded_file or origin\n"
+        "    origin = loaded_file or (spec_obj.origin if spec_obj else '')\n"
         "    source = ''\n"
         "    if origin and os.path.exists(origin):\n"
         "        with open(origin, 'rb') as handle:\n"
@@ -328,7 +340,7 @@ def _write_visibility_plugin(
         "    origin_ok = (\n"
         "        bool(origin_real)\n"
         "        and origin_real.is_relative_to(workspace_real)\n"
-        "        and (loaded_file != '' or bool(spec_obj))\n"
+        "        and loaded_file != ''\n"
         "    )\n"
         "    dump = {\n"
         "        'workspace_origin_ok': origin_ok,\n"
@@ -337,11 +349,11 @@ def _write_visibility_plugin(
         "        'workspace_path': str(workspace_real),\n"
         "        'reports': reports,\n"
         "    }\n"
-        "    ok = origin_ok and mutated and baseline_absent and bool(loaded_file)\n"
+        "    payload = json.dumps(dump, indent=1)\n"
         "    with open(marker_path, 'w', encoding='utf-8') as handle:\n"
         "        handle.write('OK' if ok else 'STALE')\n"
         "    with open(dump_path, 'w', encoding='utf-8') as handle:\n"
-        "        handle.write(json.dumps(dump, indent=1))\n",
+        "        handle.write(payload)\n",
         encoding="utf-8",
     )
     return "mutation_visibility_probe"
@@ -379,13 +391,31 @@ def _classify_from_reports(
         if r.get("outcome") not in ("passed", "failed")
         or (r.get("when") in ("setup", "teardown") and r.get("outcome") != "passed")
     ]
-    # Per-report failure detail (never concatenated across reports).
-    if any(EXCEPTION_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures):
-        return OUTCOME_INVALID
     if infrastructure:
         return OUTCOME_INFRASTRUCTURE
-    if target_failures and any(
-        ASSERT_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures
+    if not target_failures:
+        return OUTCOME_INVALID
+    # Terminal exception identity comes from pytest's excinfo (captured by the
+    # plugin), NOT from rendered traceback text — a chained exception whose
+    # intermediate frame contains an assert never counts as an assertion kill.
+    admissible_exceptions = {"AssertionError", "Failed"}
+    terminal_types = []
+    for failure in target_failures:
+        exception_type = failure.get("exception_type")
+        if isinstance(exception_type, str) and exception_type:
+            terminal_types.append(exception_type)
+        else:
+            # No captured exception identity: fall back to the rendered tail
+            # of THIS report only, and only for the assertion/Failed family.
+            head = failure.get("longrepr_head", "")
+            if ASSERT_LINE_PATTERN.search(head):
+                terminal_types.append("AssertionError")
+            else:
+                terminal_types.append("UNKNOWN")
+    if any(kind not in admissible_exceptions for kind in terminal_types):
+        return OUTCOME_INVALID
+    if any(ASSERT_LINE_PATTERN.search(r.get("longrepr_head", "")) for r in target_failures) or all(
+        failure.get("exception_type") == "Failed" for failure in target_failures
     ):
         return OUTCOME_KILLED
     return OUTCOME_INVALID
