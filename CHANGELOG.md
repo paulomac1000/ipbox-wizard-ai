@@ -2,6 +2,16 @@
 
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
+## 0.5.1 — 15 grudnia 2026
+
+### Poprawka kontraktu dowodów po przeglądzie wydania (#15)
+
+- Corpus: wejście REF08 wyrównane z własnym wyprowadzeniem (`ikze=15611.41`, nadwyżka 0,01 zł); REF04/REF07 deklarują jawną niezależność od roku; rejestr źródeł jest zamrożony i dokładnie zsynchronizowany z listą źródeł w `docs/historical-tax-rules.md`.
+- Walidator: tylko SURVIVED obowiązkowego mutanta blokuje akceptację; `NOT_RUN`, brak wyniku, `INVALID` i `INFRASTRUCTURE_ERROR` nigdy nie dają `COMPLETE`; SURVIVED opcjonalnego (M13) wymaga spójnego, zaliczonego przebiegu testu wykrywającego w zmutowanym workspace i nie może zawierać raportów obcych węzłów.
+- Runner: manifest workspace jest wyprowadzany z inwentarza tożsamości (jedno odczytanie bajtów: digest, hashe plików, OID blobów Git), zbiór plików jest porównywany w obie strony, dowiązania symboliczne są odrzucane przed kopiowaniem, a kopia powstaje dokładnie z manifestu; `PYTEST_*` jest usuwane z podprocesu wykrywającego.
+- Dokumentacja: działający link do opodatkowania liniowego (`https://www.gov.pl/web/finanse/podatek-liniowy`, HTTP 200).
+- Bramki: `make full` → `COMPLETE`, `release_admissible=true`, 368/368 playback, 12/12 obowiązkowych mutantów, pokrycie 91,21%, 796 testów; hosted CI zielone; niezależny review PR zatwierdził zmiany.
+
 ## 0.5.0 — 15 grudnia 2026
 
 ### Niezależny corpus referencyjny i kampania mutacji (#15)

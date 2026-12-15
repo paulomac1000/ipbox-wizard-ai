@@ -311,15 +311,21 @@ python -m pytest tests/unit/test_tax_reference_invariants.py -q
 
 ### Kampania mutacji
 
-`scripts/mutation/catalog.py` zamraża katalog 12 domenowych mutantów (M01–M12)
-przed wykonaniem: dokładny plik, unikalny fragment baseline, minimalną
-zmianę semantyczną, test wykrywający i asercję biznesową.
+`scripts/mutation/catalog.py` zamraża katalog 12 obowiązkowych domenowych
+mutantów (M01–M12) oraz jeden dodatkowy, opcjonalny mutant (M13): dokładny
+plik, unikalny fragment baseline, minimalną zmianę semantyczną, test
+wykrywający i asercję biznesową.
 `scripts/mutation/runner.py` wykonuje każdą mutację osobno w jednorazowej kopii
 drzewa (bez kaset VCR), dowodzi wykonania zmienionego źródła (bytes + import z
 workspace), uruchamia test wykrywający i klasyfikuje wynik jako `KILLED`,
 `SURVIVED`, `INVALID` albo `INFRASTRUCTURE_ERROR`. Błędy składni, importu,
 konfiguracji i timeouty nigdy nie są zaliczane jako kill. Współdzielone drzewo
 jest weryfikowane bajtowo przed i po kampanii, a workspace jest usuwany.
+Kopia workspace powstaje wyłącznie z manifestu wyprowadzonego z inwentarza
+tożsamości (jedno odczytanie bajtów: digest, hashe plików i OID blobów Git);
+zbiór plików jest porównywany w obie strony, a dowiązania symboliczne w
+drzewach wykonywalnych są odrzucane przed kopiowaniem. Podproces wykrywający
+dostaje środowisko bez `PYTEST_*`.
 
 Reprodukcja:
 
@@ -331,15 +337,21 @@ Wynik kampanii jest zapisywany jako
 `reports/mutation/mutation-campaign.json` (`mutation-campaign/1`) z tożsamością
 baseline (commit SHA, tree SHA, SHA-256 plików docelowych), digestem katalogu,
 komendami, wynikiem baseline, dowodem zastosowania mutacji, wykrytą asercją,
-exit code i rozliczeniem workspace. `scripts/mutation/validate.py` przelicza
+exit code, digestem i liczbą plików manifestu workspace oraz rozliczeniem
+workspace. `scripts/mutation/validate.py` przelicza
 digesty, kompletność katalogu i werdykt; odrzuca artefakty z innej rewizji,
 zmienione rekordy, duplikaty mutantów, niekompletny katalog oraz wyniki
 zwykłych testów jednostkowych udające kampanię.
 
 Znaczenie substancyjnego killa: test domenowy przechodzi na baseline i wykrywa
 rzeczywisto zmienione zachowanie na mutancie. Błąd infrastruktury nie jest
-kille. SURVIVED obowiązkowego, nieekwiwalentnego mutanta blokuje akceptację do
-czasie kwalifikowanego testu albo jawnej decyzji zakresowej.
+kille. SURVIVED obowiązkowego mutanta blokuje akceptację do czasu
+kwalifikowanego testu albo jawnej decyzji zakresowej. SURVIVED mutanta
+opcjonalnego (M13) jest dopuszczalny tylko ze spójnym dowodem: exit 0, zerowe
+liczniki fazowe, pusty `failed_nodes` i dump widoczności z zaliczonym
+przebiegiem testu wykrywającego w zmutowanym workspace, bez raportów obcych
+węzłów. `INVALID`, `INFRASTRUCTURE_ERROR` i `NOT_RUN` nigdy nie dają
+`COMPLETE`, także dla mutantów opcjonalnych.
 
 Model zaufania: hash wiąże artefakt z runem i rewizją, ale nie jest podpisem
 zaufanego buildera ani niezależną atestacją. Kampania działa offline, w
