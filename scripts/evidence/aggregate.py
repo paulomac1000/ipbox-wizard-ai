@@ -83,7 +83,7 @@ CLAIM_BOUNDARIES = (
     "Reported cost covers accepted cassettes only, not every billed transport attempt.",
     "External agent platforms remain unverified; API-harness replay does not certify them.",
     "Evidence binds artifacts to a revision by hash; it is not a signed build attestation.",
-    "Durable request provenance and a durable attempt ledger remain owned by #12 and #13.",
+    "Recording provenance is delivered by #12; a durable attempt ledger remains owned by #13.",
 )
 
 

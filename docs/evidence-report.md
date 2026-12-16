@@ -251,7 +251,7 @@ Raport nigdy nie twierdzi, że:
 | Issue | Producer |
 |---|---|
 | #11 | Security boundary i adversarial intake |
-| #12 | Immutable request/response provenance |
+| #12 | **Dostarczone**: niezmienne provenance nagrania (`llm.recording.provenance.durable`) z rozdzieloną rewalidacją offline wewnątrz `deterministic.unit` |
 | #13 | HTTP admission i trwały attempt ledger |
 | #14 | Publication generations i promotion receipts |
 | #15 | **Dostarczone**: niezależny corpus referencyjny (`tax.reference.independent_oracle`) i bounded kampania mutacji (`tax.reference.mutation_testing`) wewnątrz `deterministic.unit` |

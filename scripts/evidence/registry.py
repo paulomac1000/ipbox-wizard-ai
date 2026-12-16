@@ -241,7 +241,8 @@ CAPABILITIES: tuple[Capability, ...] = (
         limitations=(
             "Replay proves protocol portability, not current live model quality.",
             "It does not evaluate document extraction, agent behaviour or prompt-injection safety.",
-            "A passing cassette is not evidence of a truthful historical producer (owner #12).",
+            "A passing cassette is still not evidence of live provider behaviour; recording "
+            "provenance is delivered separately by llm.recording.provenance.durable (#12).",
         ),
     ),
     Capability(
@@ -257,7 +258,9 @@ CAPABILITIES: tuple[Capability, ...] = (
         evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
         limitations=(
             "Integrity of supplied data is not proof of a trustworthy producer.",
-            "Durable immutable request/response provenance remains owned by issue #12.",
+            "Durable request/response provenance is delivered by "
+            "llm.recording.provenance.durable (#12); this capability covers local tamper "
+            "detection only.",
         ),
         future_owner_issue=12,
     ),
