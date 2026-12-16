@@ -25,7 +25,7 @@ from scripts.migrate_vcr_provenance import (
 from scripts.refresh_vcr_metadata import refresh_model
 from scripts.vcr_precommit import validate_model
 from tests.llm.client import LLMClient, LLMResponse, TransportAttempt
-from tests.llm.models import model_slug
+from tests.llm.models import BENCHMARK_MODELS, model_slug
 from tests.llm.oracle import compute_reference
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.runner import LLMTestRunner, build_tool_context
@@ -44,6 +44,7 @@ from tests.llm.vcr.provenance import (
 from tests.llm.vcr.recorder import RecordingRejectedError, VCRRecorder
 
 ROOT = Path(__file__).resolve().parents[2]
+TEST_ENGINE_HASH = "a" * 64
 MODEL = "openai/gpt-5-mini"
 SCENARIO_ID = "01_basic_linear"
 
@@ -137,14 +138,10 @@ def _recorded_fingerprint(root: Path, model: str) -> dict[str, dict]:
         if path.name == "_manifest.yaml":
             continue
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        meta = data["meta"]
         out[path.stem] = {
             "raw_response": hashlib.sha256(data["response"].encode()).hexdigest(),
-            "spec_hash": data["recording"]["spec_hash"],
-            "response_content_sha256": data["recording"]["response_content_sha256"],
-            "recorded_at": meta["recorded_at"],
-            "cost": meta["cost"],
-            "request_id": meta["request_id"],
+            "meta": data["meta"],
+            "recording": data["recording"],
         }
     return out
 
@@ -668,14 +665,12 @@ def test_migration_accepts_evidence_bound_to_the_same_request_hash() -> None:
     assert _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64) == "a" * 40
 
 
-def test_migration_refuses_to_fabricate_transport_identity_when_requests_differ() -> None:
-    """F03: a recorded request that differs from the current one cannot be reconstructed."""
+def test_migration_requires_the_historical_transport_identity() -> None:
+    """R2-F01: the recorded transport identity must come from historical evidence."""
     from scripts.migrate_vcr_provenance import migrate_cassette
 
     scenario_path = ROOT / "tests/llm/scenarios" / f"{SCENARIO_ID}.yaml"
     scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
-    runner = LLMTestRunner(None)
-    config = VCRConfig()
     legacy_meta = {
         "scenario_id": SCENARIO_ID,
         "scenario_name": str(scenario["meta"]["name"]),
@@ -693,7 +688,7 @@ def test_migration_refuses_to_fabricate_transport_identity_when_requests_differ(
         "cost": 0.01,
         "recording_duration_seconds": 1.0,
     }
-    with pytest.raises(MigrationError, match="cannot be reconstructed"):
+    with pytest.raises(MigrationError, match="no qualified historical transport payload"):
         migrate_cassette(
             model=MODEL,
             scenario_id=SCENARIO_ID,
@@ -702,28 +697,75 @@ def test_migration_refuses_to_fabricate_transport_identity_when_requests_differ(
             response='{"status":"FINAL","stops":[],"reviews":[]}',
             legacy_meta=legacy_meta,
             recorded_spec_hash="d" * 64,
-            runner=runner,
-            config=config,
+            recorded_transport_hash=None,
+            runner=LLMTestRunner(None),
+            config=VCRConfig(),
             algorithm=(ROOT / "ipbox_algorytm.md").read_text(encoding="utf-8"),
             earliest_commit="a" * 40,
         )
 
 
+def _rewrite_as_legacy_v1(root: Path, model: str) -> int:
+    """Produce genuine cassette/v1 fixtures from the migrated records (no Git needed)."""
+    directory = root / model_slug(model)
+    count = 0
+    for path in sorted(directory.glob("*.yaml")):
+        if path.name == "_manifest.yaml":
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if "recording" not in data:
+            continue
+        legacy = {
+            "meta": {
+                **data["meta"],
+                "fingerprint": data["validation"]["fingerprint"],
+                "request_hash": data["recording"]["spec_hash"],
+            },
+            "response": data["response"],
+            "parsed_response": data["parsed_response"],
+        }
+        path.write_text(yaml.safe_dump(legacy, sort_keys=False), encoding="utf-8")
+        count += 1
+    manifest = directory / "_manifest.yaml"
+    if manifest.exists():
+        manifest.unlink()
+    return count
+
+
 def test_migration_failure_writes_nothing_across_the_whole_selection(tmp_path) -> None:
-    """F04: preparation is global; a failure in a later model must write zero files."""
+    """R2-F02: an earlier model with pending writes must stay untouched when a
+    later model fails, because preparation is global.
+
+    The staged tree is genuine legacy/v1 data for the FIRST selected model, so the
+    first model really prepares pending migrations before the later-model failure.
+    If publication were per model, the byte-equality assertion below would fail.
+    """
     import sys as _sys
 
     from scripts.migrate_vcr_provenance import main as migrate_main
+    from scripts.migrate_vcr_provenance import prepare_model
+    from scripts.vcr_precommit import validate_model as _validate
 
     root = tmp_path / "cassettes"
     root.mkdir()
-    shutil.copytree(ROOT / "tests/llm/vcr/cassettes" / model_slug(MODEL), root / model_slug(MODEL))
+    first_model = BENCHMARK_MODELS[0]
+    shutil.copytree(
+        ROOT / "tests/llm/vcr/cassettes" / model_slug(first_model),
+        root / model_slug(first_model),
+    )
+    legacy_count = _rewrite_as_legacy_v1(root, first_model)
+    assert legacy_count == 46
+
+    audit = load_audit(ROOT / "tests/llm/vcr/provenance-evidence/legacy-reconstruction.json")
+    plan = prepare_model(first_model, cassette_root=root, audit=audit)
+    assert len(plan.pending) == 46, "the first model must really have pending migrations"
+
     before = {
         path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(root.rglob("*.yaml"))
     }
     argv = _sys.argv
-    # --all-models selects models that are absent from this staging root.
+    # --all-models selects models absent from this staging root: the failure is real.
     _sys.argv = ["migrate", "--all-models", "--write", "--cassette-root", str(root)]
     try:
         assert migrate_main() == 1
@@ -734,6 +776,8 @@ def test_migration_failure_writes_nothing_across_the_whole_selection(tmp_path) -
         for path in sorted(root.rglob("*.yaml"))
     }
     assert after == before
+    assert _validate(first_model, cassette_root=root), "legacy fixtures should still be unmigrated"
+    del _validate
 
 
 def _set_provenance(path: Path, fields: dict) -> None:
@@ -757,12 +801,26 @@ def test_unknown_provenance_is_rejected_by_playback_and_precommit(monkeypatch, t
     # The manifest projection is internally consistent with the cassette.
     assert Cassette.load(cassette_path).recording.provenance_status.value == "UNKNOWN"
 
+    # Pre-commit uses the same canonical admission policy over the same record.
+    from scripts.vcr_precommit import cassette_provenance_errors
+
+    unknown = Cassette.load(cassette_path)
+    request = _base_spec()
+    precommit_errors = cassette_provenance_errors(
+        unknown,
+        current_spec_hash=request.request_hash(),
+        current_transport_hash=transport_identity(request.api_payload()),
+        expected_engine_hash=TEST_ENGINE_HASH,
+        expected_fingerprint=unknown.validation.fingerprint,
+    )
+    assert any("UNKNOWN" in error for error in precommit_errors)
+
     _env(monkeypatch, tmp_path, "playback")
     with pytest.raises(CassetteStaleError, match="UNKNOWN"):
         VCRRecorder(VCRConfig()).get_or_record(
             scenario={"meta": {"id": "s", "name": "S"}},
             scenario_path=path,
-            request=_base_spec(),
+            request=request,
             api_call=None,
             validate_response=_validated,
         )
@@ -829,3 +887,68 @@ def test_engine_change_invalidates_then_refresh_restores_without_touching_proven
     assert counts["exact"] == 46
     assert validate_model(MODEL, cassette_root=root) == []
     assert _recorded_fingerprint(root, MODEL) == before
+
+
+def test_migration_does_not_manufacture_exact_request_when_only_transport_changes(
+    monkeypatch,
+) -> None:
+    """R2-F01: a transport-only change (spec hash unchanged) must not be exact-request.
+
+    The recorded transport identity always comes from the historical audit, so a
+    current payload that differs from the historical one downgrades the cassette
+    to historical-only instead of being stamped as an exact-request recording.
+    """
+    from scripts.migrate_vcr_provenance import migrate_cassette
+
+    scenario_path = ROOT / "tests/llm/scenarios" / f"{SCENARIO_ID}.yaml"
+    scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
+    committed = Cassette.load(
+        ROOT / "tests/llm/vcr/cassettes" / model_slug(MODEL) / f"{SCENARIO_ID}.yaml"
+    )
+    audit = load_audit(ROOT / "tests/llm/vcr/provenance-evidence/legacy-reconstruction.json")
+    record = audit["records"][f"{MODEL}/{SCENARIO_ID}"]
+    historical_transport = record["historical_transport_payload_hash"]
+
+    original_api_payload = LLMRequestSpec.api_payload
+
+    def transport_only_change(self):
+        payload = original_api_payload(self)
+        payload["extra_transport_field"] = "changed"
+        return payload
+
+    monkeypatch.setattr(LLMRequestSpec, "api_payload", transport_only_change)
+
+    legacy_meta = {
+        "scenario_id": SCENARIO_ID,
+        "scenario_name": committed.meta.scenario_name,
+        "provider": committed.meta.provider,
+        "requested_model": committed.meta.requested_model,
+        "returned_model": committed.meta.returned_model,
+        "recorded_at": committed.meta.recorded_at,
+        "request_id": committed.meta.request_id,
+        "finish_reason": committed.meta.finish_reason,
+        "native_finish_reason": committed.meta.native_finish_reason,
+        "system_fingerprint": committed.meta.system_fingerprint,
+        "prompt_tokens": committed.meta.prompt_tokens,
+        "completion_tokens": committed.meta.completion_tokens,
+        "total_tokens": committed.meta.total_tokens,
+        "cost": committed.meta.cost,
+        "recording_duration_seconds": committed.meta.recording_duration_seconds,
+    }
+    cassette = migrate_cassette(
+        model=MODEL,
+        scenario_id=SCENARIO_ID,
+        scenario=scenario,
+        scenario_path=scenario_path,
+        response=committed.response,
+        legacy_meta=legacy_meta,
+        recorded_spec_hash=committed.recording.spec_hash,
+        recorded_transport_hash=historical_transport,
+        runner=LLMTestRunner(None),
+        config=VCRConfig(),
+        algorithm=(ROOT / "ipbox_algorytm.md").read_text(encoding="utf-8"),
+        earliest_commit=record["earliest_commit"],
+    )
+    assert cassette.recording.transport_payload_hash == historical_transport
+    assert cassette.validation.compatibility is Compatibility.HISTORICAL_ONLY
+    assert cassette.validation.transport_payload_hash != historical_transport

@@ -46,7 +46,7 @@ from tests.llm.vcr.cassette import (  # noqa: E402
 from tests.llm.vcr.config import VCRConfig  # noqa: E402
 from tests.llm.vcr.fingerprint import compute_fingerprint  # noqa: E402
 from tests.llm.vcr.provenance import (  # noqa: E402
-    PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
+    PAYLOAD_SOURCE_RECONSTRUCTED,
     VALIDATOR_IDENTITY,
     ProvenanceStatus,
     RecordingEvidence,
@@ -213,6 +213,7 @@ def migrate_cassette(
     response: str,
     legacy_meta: dict[str, Any],
     recorded_spec_hash: str,
+    recorded_transport_hash: str,
     runner: LLMTestRunner,
     config: VCRConfig,
     algorithm: str,
@@ -229,14 +230,11 @@ def migrate_cassette(
     current_spec_hash = request.request_hash()
     current_transport_hash = transport_identity(request.api_payload())
 
-    # F03: never fabricate a historical transport identity. A v1 cassette stores no
-    # transport payload identity, so reconstruction is only justified while the
-    # recorded request identity still equals the reconstruction revision's request.
-    if recorded_spec_hash != current_spec_hash:
+    # The recorded transport identity comes from the historical audit's own
+    # reconstruction of that revision's payload, never from the current code.
+    if not _valid_digest(recorded_transport_hash):
         raise MigrationError(
-            f"{model}/{scenario_id}: recorded request identity differs from the current "
-            "request, so the persisted transport payload identity cannot be reconstructed; "
-            "refusing to fabricate recording provenance"
+            f"{model}/{scenario_id}: no qualified historical transport payload identity"
         )
 
     parsed = runner.validate_semantics(response, scenario)
@@ -245,8 +243,8 @@ def migrate_cassette(
     meta = CassetteMeta(**{field: legacy_meta[field] for field in PRESERVED_FIELDS})
     recording = RecordingProvenance(
         spec_hash=recorded_spec_hash,
-        transport_payload_hash=current_transport_hash,
-        payload_identity_source=PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
+        transport_payload_hash=recorded_transport_hash,
+        payload_identity_source=PAYLOAD_SOURCE_RECONSTRUCTED,
         response_content_sha256=response_identity(response),
         provenance_status=ProvenanceStatus.VERIFIED,
         evidence=RecordingEvidence(
@@ -254,9 +252,8 @@ def migrate_cassette(
             earliest_commit=earliest_commit,
             code_revision_evidence=(f"committed spec hash reproduced at {earliest_commit}"),
             reconstruction=(
-                "recorded spec hash reproduced by the recording generation's own code; "
-                "transport payload identity reconstructed from the recording revision's "
-                "request specification"
+                "recorded spec hash and transport payload identity both reproduced by the "
+                "recording generation's own code at its earliest committed revision"
             ),
         ),
     )
@@ -268,7 +265,7 @@ def migrate_cassette(
         compatibility=classify_compatibility(
             recorded_spec_hash,
             current_spec_hash,
-            current_transport_hash,
+            recorded_transport_hash,
             current_transport_hash,
         ),
         validated_at=datetime.now(UTC).isoformat(),
@@ -399,6 +396,7 @@ def prepare_model(
             response=legacy["response"],
             legacy_meta=legacy["meta"],
             recorded_spec_hash=recorded_spec_hash,
+            recorded_transport_hash=record["historical_transport_payload_hash"],
             runner=runner,
             config=config,
             algorithm=algorithm,

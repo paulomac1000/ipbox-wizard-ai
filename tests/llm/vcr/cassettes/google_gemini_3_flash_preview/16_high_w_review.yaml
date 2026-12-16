@@ -35,7 +35,7 @@ validation:
   fingerprint: canonical-source_ba5a1c9ab6324c62aed61c246ef85bb192d22517ebd701585c7b0710f0abdaaf
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-16T01:24:54.330294+00:00'
+  validated_at: '2026-12-16T01:36:21.773833+00:00'
 response: "{\n  \"status\": \"FINAL\",\n  \"stops\": [],\n  \"reviews\": [\n    \"REVIEW_01\",\n    \"REVIEW_09\"\n  ]\n}"
 parsed_response:
   status: FINAL

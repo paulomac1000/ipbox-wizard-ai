@@ -35,7 +35,7 @@ validation:
   fingerprint: canonical-source_496eeaf70b0af43000cefd726b8a24ee093e03c266c0f773b9763fab16ea527c
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-16T01:24:59.396968+00:00'
+  validated_at: '2026-12-16T01:36:27.004075+00:00'
 response: "{\n    \"status\": \"STOPPED\",\n    \"stops\": [\"STOP_04\"],\n    \"reviews\": [\"REVIEW_09\"]\n}"
 parsed_response:
   status: STOPPED

@@ -35,7 +35,7 @@ validation:
   fingerprint: canonical-source_61e50667a1a076d0cb867e283e82187577ca7e80fba3123523a62b9644a9b773
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-16T01:24:55.273390+00:00'
+  validated_at: '2026-12-16T01:36:22.470229+00:00'
 response: "{\n  \"status\": \"STOPPED\",\n  \"stops\": [\n    \"SOURCE_KPIR_REQUIRES_CORRECTION\",\n    \"STOP_12\"\n  ],\n\
   \  \"reviews\": [\n    \"REVIEW_09\",\n    \"REVIEW_22\"\n  ]\n}"
 parsed_response:

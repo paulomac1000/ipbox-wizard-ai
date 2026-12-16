@@ -43,7 +43,7 @@ ANCHORS: tuple[tuple[str, str], ...] = (
 )
 
 _RECOMPUTE_SCRIPT = r"""
-import json, os, sys, yaml
+import hashlib, json, os, sys, yaml
 from pathlib import Path
 sys.path.insert(0, ".")
 ROOT = Path(".").resolve()
@@ -67,8 +67,18 @@ for model in BENCHMARK_MODELS:
         c = Cassette.load(p)
         prev = (c.parsed_response.get("calculation_meta") or {})
         os.environ["IPBOX_CALCULATED_AT"] = str(prev.get("calculated_at") or c.meta.recorded_at)
-        hashed = runner.request_spec(runner.build_prompt(alg, sc), cfg).request_hash()
-        out[f"{model}/{sid}"] = {"committed": c.meta.request_hash, "recomputed": hashed}
+        spec = runner.request_spec(runner.build_prompt(alg, sc), cfg)
+        payload = spec.api_payload()
+        transport = hashlib.sha256(
+            ("ipbox.vcr.transport-payload/v1\0" + json.dumps(
+                payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )).encode("utf-8")
+        ).hexdigest()
+        out[f"{model}/{sid}"] = {
+            "committed": c.meta.request_hash,
+            "recomputed": spec.request_hash(),
+            "historical_transport_payload_hash": transport,
+        }
 print(json.dumps(out))
 """
 
@@ -208,6 +218,9 @@ def build_audit(python: str) -> dict:
                         "label": label,
                         "matches": value["committed"] == value["recomputed"],
                         "committed_spec_hash": value["committed"],
+                        "historical_transport_payload_hash": value[
+                            "historical_transport_payload_hash"
+                        ],
                     }
                 )
 
@@ -220,6 +233,17 @@ def build_audit(python: str) -> dict:
         per_record[key]["earliest_commit"] = earliest
         per_record[key]["historical_response_sha256"] = (
             _historical_response_digest(earliest, relative) if earliest else None
+        )
+        matching = next(
+            (
+                r
+                for r in per_record[key]["reconstructions"]
+                if r["commit"] == earliest and r["matches"]
+            ),
+            None,
+        )
+        per_record[key]["historical_transport_payload_hash"] = (
+            matching["historical_transport_payload_hash"] if matching else None
         )
 
     digest = hashlib.sha256(
