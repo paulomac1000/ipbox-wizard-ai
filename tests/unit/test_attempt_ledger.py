@@ -150,6 +150,7 @@ def test_retry_attempts_are_counted_separately(tmp_path: Path) -> None:
 
     ledger = _ledger(tmp_path, "retry-scope")
     client = LLMClient(require_api_key=False)
+    client.api_key = "test-key"
     client.ledger = ledger
     from tests.llm.client import PaidCostGuard
 
