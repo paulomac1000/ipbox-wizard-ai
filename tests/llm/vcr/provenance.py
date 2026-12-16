@@ -396,3 +396,39 @@ def recording_identity_errors(cassette: Any, manifest_entry: Any) -> list[str]:
         if recorded != projected:
             errors.append(f"manifest {name} mismatch")
     return errors
+
+
+def exact_request_admission_errors(
+    recording: RecordingProvenance,
+    validation: ValidationRecord,
+    *,
+    current_spec_hash: str,
+    current_transport_hash: str,
+) -> list[str]:
+    """Canonical exact-request admission policy shared by every consumer.
+
+    A recording is exact-request eligible only when its *origin* is VERIFIED and
+    both recorded identities equal the current ones and the derived validation
+    record certifies the same thing. Possessing a matching hash is not enough:
+    UNKNOWN provenance can never satisfy the required gate.
+    """
+    errors: list[str] = []
+    if recording.provenance_status is not ProvenanceStatus.VERIFIED:
+        errors.append(
+            f"provenance_status is {recording.provenance_status.value}; "
+            "not eligible for the exact-request recording gate"
+        )
+    if recording.spec_hash != current_spec_hash:
+        errors.append("recorded request spec hash does not match the exact current request")
+    if recording.transport_payload_hash != current_transport_hash:
+        errors.append("recorded transport payload hash does not match the current payload")
+    if validation.compatibility is not Compatibility.EXACT_REQUEST:
+        errors.append(
+            f"validation compatibility is {validation.compatibility.value}; "
+            "not an exact-request recording"
+        )
+    if validation.spec_hash != current_spec_hash:
+        errors.append("validation request spec hash is stale")
+    if validation.transport_payload_hash != current_transport_hash:
+        errors.append("validation transport payload hash is stale")
+    return errors

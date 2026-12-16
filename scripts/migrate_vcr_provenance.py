@@ -2,12 +2,16 @@
 """Migrate legacy cassette/v1 recordings to the immutable cassette/v2 provenance contract.
 
 Guarantees:
-* recorded identity is bound to the committed value, never to a freshly derived one;
+* recorded identity is bound to the committed historical value, never to a freshly
+  derived one, and is required to equal the reconstruction evidence for that
+  exact hash — possessing evidence about a different identity is rejected;
+* the historical transport identity is never fabricated when the recorded request
+  differs from the current request (that case fails closed);
 * the raw response, ``recorded_at``, cost, ``request_id`` and provider metadata are
   preserved byte-for-byte;
-* every record must have qualified reconstruction evidence before any write;
-* all new cassettes are built and validated in memory first, then written -- a
-  validation failure anywhere aborts the whole run with zero writes;
+* preparation and publication are separated across the WHOLE selected model set:
+  every record of every selected model is built and validated in memory before a
+  single file is written, so a failure anywhere leaves the tree untouched;
 * a rerun over an already-migrated tree performs no writes (idempotent).
 """
 
@@ -18,6 +22,7 @@ import hashlib
 import json
 import os
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -43,7 +48,6 @@ from tests.llm.vcr.fingerprint import compute_fingerprint  # noqa: E402
 from tests.llm.vcr.provenance import (  # noqa: E402
     PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
     VALIDATOR_IDENTITY,
-    Compatibility,
     ProvenanceStatus,
     RecordingEvidence,
     RecordingProvenance,
@@ -103,8 +107,14 @@ class MigrationError(RuntimeError):
     pass
 
 
-def _sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+@dataclass
+class ModelPlan:
+    model: str
+    manifest: CassetteManifest
+    manifest_path: Path
+    pending: list[tuple[Path, Cassette]]
+    records: list[dict[str, Any]]
+    skipped: int
 
 
 def load_audit(path: Path) -> dict[str, Any]:
@@ -124,15 +134,31 @@ def load_audit(path: Path) -> dict[str, Any]:
     return audit
 
 
-def _qualifying_reconstruction(record: dict[str, Any], model: str, scenario_id: str) -> str:
+def _qualifying_reconstruction(
+    record: dict[str, Any],
+    model: str,
+    scenario_id: str,
+    recorded_spec_hash: str,
+) -> str:
+    """Return the earliest commit whose reconstruction proves THIS recorded hash.
+
+    Evidence about some other request identity is not evidence for this cassette:
+    possessing a valid reconstruction of request A must never qualify a cassette
+    whose stored request hash is B.
+    """
     earliest = record.get("earliest_commit")
     if not isinstance(earliest, str) or len(earliest) != 40:
         raise MigrationError(f"{model}/{scenario_id}: no earliest-commit evidence")
     for reconstruction in record.get("reconstructions") or []:
-        if reconstruction.get("commit") == earliest and reconstruction.get("matches") is True:
+        if (
+            reconstruction.get("commit") == earliest
+            and reconstruction.get("matches") is True
+            and reconstruction.get("committed_spec_hash") == recorded_spec_hash
+        ):
             return earliest
     raise MigrationError(
-        f"{model}/{scenario_id}: committed spec hash was not reproduced at its earliest commit"
+        f"{model}/{scenario_id}: recorded request hash is not bound to a qualifying "
+        "reconstruction at its earliest commit"
     )
 
 
@@ -152,30 +178,31 @@ def _load_v1(path: Path) -> dict[str, Any]:
     return data
 
 
+def _valid_digest(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
 def migrate_cassette(
     *,
-    path: Path,
-    data: dict[str, Any],
     model: str,
     scenario_id: str,
     scenario: dict[str, Any],
     scenario_path: Path,
+    response: str,
+    legacy_meta: dict[str, Any],
+    recorded_spec_hash: str,
     runner: LLMTestRunner,
     config: VCRConfig,
     algorithm: str,
     earliest_commit: str,
-) -> tuple[Cassette, dict[str, Any]]:
-    legacy_meta = data["meta"]
-    response = data["response"]
+) -> Cassette:
     if not isinstance(response, str) or not response.strip():
         raise MigrationError(f"{model}/{scenario_id}: empty raw response")
-
-    recorded_spec_hash = legacy_meta["request_hash"]
-    if (
-        not isinstance(recorded_spec_hash, str)
-        or len(recorded_spec_hash) != 64
-        or any(character not in "0123456789abcdef" for character in recorded_spec_hash)
-    ):
+    if not _valid_digest(recorded_spec_hash):
         raise MigrationError(f"{model}/{scenario_id}: malformed recorded request hash")
 
     calculated_at = (legacy_meta.get("recorded_at") or "").replace("+00:00", "Z")
@@ -183,16 +210,16 @@ def migrate_cassette(
     request = runner.request_spec(runner.build_prompt(algorithm, scenario), config)
     current_spec_hash = request.request_hash()
     current_transport_hash = transport_identity(request.api_payload())
-    compatibility = classify_compatibility(
-        recorded_spec_hash, current_spec_hash, current_transport_hash, current_transport_hash
-    )
-    # The recorded transport identity cannot be recovered independently for v1
-    # cassettes; it is reconstructed from the current recorder revision and,
-    # when the spec identity already agrees, is exact for the current request.
-    recorded_transport_hash = current_transport_hash
-    if compatibility is Compatibility.HISTORICAL_ONLY:
-        # spec differs: payload identity is a reconstruction, not a record.
-        pass
+
+    # F03: never fabricate a historical transport identity. A v1 cassette stores no
+    # transport payload identity, so reconstruction is only justified while the
+    # recorded request identity still equals the reconstruction revision's request.
+    if recorded_spec_hash != current_spec_hash:
+        raise MigrationError(
+            f"{model}/{scenario_id}: recorded request identity differs from the current "
+            "request, so the persisted transport payload identity cannot be reconstructed; "
+            "refusing to fabricate recording provenance"
+        )
 
     parsed = runner.validate_semantics(response, scenario)
     engine_hash = parsed["calculation_meta"]["engine_source_hash"]
@@ -200,7 +227,7 @@ def migrate_cassette(
     meta = CassetteMeta(**{field: legacy_meta[field] for field in PRESERVED_FIELDS})
     recording = RecordingProvenance(
         spec_hash=recorded_spec_hash,
-        transport_payload_hash=recorded_transport_hash,
+        transport_payload_hash=current_transport_hash,
         payload_identity_source=PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
         response_content_sha256=response_identity(response),
         provenance_status=ProvenanceStatus.VERIFIED,
@@ -208,7 +235,11 @@ def migrate_cassette(
             recording_revision="legacy-cassette/v1",
             earliest_commit=earliest_commit,
             code_revision_evidence=(f"committed spec hash reproduced at {earliest_commit}"),
-            reconstruction=("recorded spec hash reproduced by the recording generation's own code"),
+            reconstruction=(
+                "recorded spec hash reproduced by the recording generation's own code; "
+                "transport payload identity reconstructed from the recording revision's "
+                "request specification"
+            ),
         ),
     )
     validation = ValidationRecord(
@@ -216,7 +247,12 @@ def migrate_cassette(
         transport_payload_hash=current_transport_hash,
         engine_source_hash=engine_hash,
         fingerprint=compute_fingerprint(scenario_path, current_spec_hash),
-        compatibility=compatibility,
+        compatibility=classify_compatibility(
+            recorded_spec_hash,
+            current_spec_hash,
+            current_transport_hash,
+            current_transport_hash,
+        ),
         validated_at=datetime.now(UTC).isoformat(),
         validator=VALIDATOR_IDENTITY,
     )
@@ -227,52 +263,47 @@ def migrate_cassette(
         response=response,
         parsed_response=parsed,
     )
-
-    # Preservation proof: recorded facts must survive migration unchanged.
     for field in PRESERVED_FIELDS:
         if getattr(cassette.meta, field) != legacy_meta[field]:
             raise MigrationError(f"{model}/{scenario_id}: recorded field {field} changed")
     if response_identity(cassette.response) != response_identity(response):
         raise MigrationError(f"{model}/{scenario_id}: raw response changed")
+    return cassette
 
-    binding = {
+
+def _binding_record(
+    model: str,
+    scenario_id: str,
+    cassette: Cassette,
+    earliest_commit: str,
+    action: str,
+) -> dict[str, Any]:
+    return {
         "model": model,
         "scenario_id": scenario_id,
-        "old_request_hash": recorded_spec_hash,
-        "new_spec_hash": recording.spec_hash,
-        "response_content_sha256": recording.response_content_sha256,
-        "transport_payload_hash": recording.transport_payload_hash,
-        "payload_identity_source": recording.payload_identity_source,
-        "provenance_status": recording.provenance_status.value,
-        "compatibility": validation.compatibility.value,
+        "old_request_hash": cassette.recording.spec_hash,
+        "new_spec_hash": cassette.recording.spec_hash,
+        "response_content_sha256": cassette.recording.response_content_sha256,
+        "transport_payload_hash": cassette.recording.transport_payload_hash,
+        "payload_identity_source": cassette.recording.payload_identity_source,
+        "provenance_status": cassette.recording.provenance_status.value,
+        "compatibility": cassette.validation.compatibility.value,
         "earliest_commit": earliest_commit,
-        "recorded_at": meta.recorded_at,
-        "cost": meta.cost,
-        "request_id": meta.request_id,
+        "recorded_at": cassette.meta.recorded_at,
+        "cost": cassette.meta.cost,
+        "request_id": cassette.meta.request_id,
         "raw_response_preserved": True,
+        "action": action,
     }
-    return cassette, binding
 
 
-def _unused_equivalent(existing: dict[str, Any], candidate: dict[str, Any]) -> bool:
-    left = json.loads(json.dumps(existing, sort_keys=True))
-    right = json.loads(json.dumps(candidate, sort_keys=True))
-    for payload in (left, right):
-        validation = payload.get("validation")
-        if isinstance(validation, dict):
-            validation.pop("validated_at", None)
-    return left == right
-
-
-def migrate_model(
+def prepare_model(
     model: str,
     *,
-    write: bool,
     cassette_root: Path,
     audit: dict[str, Any],
-    inventory: list[dict[str, Any]],
-    counters: dict[str, int],
-) -> None:
+) -> ModelPlan:
+    """Build and validate every record for one model without writing anything."""
     os.environ.update(
         {
             "LLM_PROVIDER": "openrouter",
@@ -286,8 +317,10 @@ def migrate_model(
     runner = LLMTestRunner(None)
     algorithm = (ROOT / "ipbox_algorytm.md").read_text(encoding="utf-8")
     manifest = CassetteManifest(model=model)
-
     pending: list[tuple[Path, Cassette]] = []
+    records: list[dict[str, Any]] = []
+    skipped = 0
+
     for scenario_path in sorted(SCENARIO_ROOT.glob("*.yaml")):
         scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
         validate_scenario(scenario)
@@ -298,79 +331,67 @@ def migrate_model(
         record = audit["records"].get(f"{model}/{scenario_id}")
         if record is None:
             raise MigrationError(f"{model}/{scenario_id}: missing from legacy audit")
-        earliest = _qualifying_reconstruction(record, model, scenario_id)
 
         existing = yaml.safe_load(path.read_text(encoding="utf-8"))
         if existing.get("schema") == CASSETTE_SCHEMA_VERSION:
             cassette = Cassette.load(path)
-            if cassette.recording.evidence.earliest_commit != earliest:
+            _qualifying_reconstruction(record, model, scenario_id, cassette.recording.spec_hash)
+            if cassette.recording.evidence.earliest_commit != record["earliest_commit"]:
                 raise MigrationError(
                     f"{model}/{scenario_id}: recorded evidence disagrees with the audit"
                 )
-            os.environ["IPBOX_CALCULATED_AT"] = str(
-                (cassette.parsed_response.get("calculation_meta") or {}).get("calculated_at")
-                or cassette.meta.recorded_at
-            )
-            request = runner.request_spec(runner.build_prompt(algorithm, scenario), config)
-            current_spec_hash = request.request_hash()
-            current_transport_hash = transport_identity(request.api_payload())
+            current_request = runner.request_spec(runner.build_prompt(algorithm, scenario), config)
             compatibility = classify_compatibility(
                 cassette.recording.spec_hash,
-                current_spec_hash,
+                current_request.request_hash(),
                 cassette.recording.transport_payload_hash,
-                current_transport_hash,
+                transport_identity(current_request.api_payload()),
             )
             if compatibility is not cassette.validation.compatibility:
                 raise MigrationError(
                     f"{model}/{scenario_id}: already-migrated compatibility is not idempotent"
                 )
-            counters["skipped"] += 1
-            inventory.append(
-                {
-                    "model": model,
-                    "scenario_id": scenario_id,
-                    "old_request_hash": cassette.recording.spec_hash,
-                    "new_spec_hash": cassette.recording.spec_hash,
-                    "response_content_sha256": cassette.recording.response_content_sha256,
-                    "transport_payload_hash": cassette.recording.transport_payload_hash,
-                    "payload_identity_source": cassette.recording.payload_identity_source,
-                    "provenance_status": cassette.recording.provenance_status.value,
-                    "compatibility": compatibility.value,
-                    "earliest_commit": earliest,
-                    "recorded_at": cassette.meta.recorded_at,
-                    "cost": cassette.meta.cost,
-                    "request_id": cassette.meta.request_id,
-                    "raw_response_preserved": True,
-                    "action": "skipped-idempotent",
-                }
+            skipped += 1
+            records.append(
+                _binding_record(
+                    model,
+                    scenario_id,
+                    cassette,
+                    record["earliest_commit"],
+                    "skipped-idempotent",
+                )
             )
             manifest.update(cassette, path.name)
             continue
 
-        cassette, binding = migrate_cassette(
-            path=path,
-            data=_load_v1(path),
+        legacy = _load_v1(path)
+        recorded_spec_hash = legacy["meta"]["request_hash"]
+        earliest = _qualifying_reconstruction(record, model, scenario_id, recorded_spec_hash)
+        cassette = migrate_cassette(
             model=model,
             scenario_id=scenario_id,
             scenario=scenario,
             scenario_path=scenario_path,
+            response=legacy["response"],
+            legacy_meta=legacy["meta"],
+            recorded_spec_hash=recorded_spec_hash,
             runner=runner,
             config=config,
             algorithm=algorithm,
             earliest_commit=earliest,
         )
         pending.append((path, cassette))
-        binding["action"] = "migrated"
-        inventory.append(binding)
+        records.append(_binding_record(model, scenario_id, cassette, earliest, "migrated"))
         manifest.update(cassette, path.name)
 
-    if write and pending:
-        # Write only when at least one cassette actually needs migration, so a
-        # rerun over an already-migrated tree performs zero writes.
-        for path, cassette in pending:
-            cassette.save(path)
-        manifest.save(config.manifest_path)
-    counters["migrated"] += len(pending)
+    return ModelPlan(
+        model=model,
+        manifest=manifest,
+        manifest_path=config.manifest_path,
+        pending=pending,
+        records=records,
+        skipped=skipped,
+    )
 
 
 def main() -> int:
@@ -391,21 +412,28 @@ def main() -> int:
     audit = load_audit(Path(args.audit))
     models = BENCHMARK_MODELS if args.all_models else (args.model,)
 
+    plans: list[ModelPlan] = []
     inventory: list[dict[str, Any]] = []
-    counters = {"migrated": 0, "skipped": 0}
     try:
+        # Phase 1: prepare and validate EVERY selected record before any write.
         for model in models:
-            migrate_model(
-                model,
-                write=args.write,
-                cassette_root=cassette_root,
-                audit=audit,
-                inventory=inventory,
-                counters=counters,
-            )
+            plan = prepare_model(model, cassette_root=cassette_root, audit=audit)
+            plans.append(plan)
+            inventory.extend(plan.records)
     except MigrationError as exc:
         print(f"migration refused (no partial write): {exc}", file=sys.stderr)
         return 1
+
+    # Phase 2: publish only after the whole selection validated.
+    migrated = sum(len(plan.pending) for plan in plans)
+    skipped = sum(plan.skipped for plan in plans)
+    if args.write:
+        for plan in plans:
+            if not plan.pending:
+                continue
+            for path, cassette in plan.pending:
+                cassette.save(path)
+            plan.manifest.save(plan.manifest_path)
 
     payload = {
         "schema_version": INVENTORY_SCHEMA_VERSION,
@@ -416,8 +444,8 @@ def main() -> int:
         "records": sorted(inventory, key=lambda item: (item["model"], item["scenario_id"])),
         "summary": {
             "records": len(inventory),
-            "migrated": counters["migrated"],
-            "skipped": counters["skipped"],
+            "migrated": migrated,
+            "skipped": skipped,
             "verified": sum(1 for item in inventory if item["provenance_status"] == "VERIFIED"),
             "exact_request": sum(
                 1 for item in inventory if item["compatibility"] == "exact-request"

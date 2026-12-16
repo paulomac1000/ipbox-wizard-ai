@@ -31,7 +31,7 @@ from .provenance import (
     RecordingEvidence,
     RecordingProvenance,
     ValidationRecord,
-    classify_compatibility,
+    exact_request_admission_errors,
     response_identity,
     transport_identity,
 )
@@ -139,23 +139,14 @@ class VCRRecorder:
 
         current_spec_hash = request.request_hash()
         current_transport_hash = transport_identity(request.api_payload())
-        compatibility = classify_compatibility(
-            cassette.recording.spec_hash,
-            current_spec_hash,
-            cassette.recording.transport_payload_hash,
-            current_transport_hash,
+        admission_errors = exact_request_admission_errors(
+            cassette.recording,
+            cassette.validation,
+            current_spec_hash=current_spec_hash,
+            current_transport_hash=current_transport_hash,
         )
-        if compatibility is not Compatibility.EXACT_REQUEST:
-            raise CassetteStaleError(
-                "Cassette is not an exact-request recording for the current request "
-                f"(compatibility={compatibility.value}); it is historical evidence only"
-            )
-        if cassette.validation.compatibility is not Compatibility.EXACT_REQUEST:
-            raise CassetteStaleError(
-                "Cassette validation record does not certify the current exact request"
-            )
-        if cassette.validation.spec_hash != current_spec_hash:
-            raise CassetteStaleError("Cassette validation spec hash is stale")
+        if admission_errors:
+            raise CassetteStaleError("; ".join(admission_errors))
         fingerprint = compute_fingerprint(scenario_path, current_spec_hash)
         if cassette.validation.fingerprint != fingerprint:
             raise CassetteStaleError("Cassette validation fingerprint is stale")

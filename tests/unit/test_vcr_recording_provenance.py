@@ -471,15 +471,15 @@ def test_load_audit_rejects_a_tampered_records_digest(tmp_path) -> None:
 def test_migration_requires_reconstruction_at_the_earliest_commit() -> None:
     record = {
         "earliest_commit": "a" * 40,
-        "reconstructions": [{"commit": "b" * 40, "matches": True}],
+        "reconstructions": [{"commit": "b" * 40, "matches": True, "committed_spec_hash": "c" * 64}],
     }
-    with pytest.raises(MigrationError, match="not reproduced"):
-        _qualifying_reconstruction(record, MODEL, SCENARIO_ID)
+    with pytest.raises(MigrationError, match="not bound to a qualifying reconstruction"):
+        _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
 
 
 def test_migration_requires_earliest_commit_evidence() -> None:
     with pytest.raises(MigrationError, match="no earliest-commit evidence"):
-        _qualifying_reconstruction({"reconstructions": []}, MODEL, SCENARIO_ID)
+        _qualifying_reconstruction({"reconstructions": []}, MODEL, SCENARIO_ID, "c" * 64)
 
 
 def test_dry_run_migration_has_no_side_effects(tmp_path) -> None:
@@ -637,3 +637,190 @@ def test_playback_never_calls_the_transport(monkeypatch, tmp_path) -> None:
     result = runner.run_scenario(scenario_path)
     assert result["scenario_id"] == SCENARIO_ID
     assert called is False
+
+
+# =====================================================================
+# Review remediation regressions (F01-F06)
+# =====================================================================
+def _reconstruction_record(spec_hash: str, earliest: str = "a" * 40) -> dict:
+    return {
+        "earliest_commit": earliest,
+        "reconstructions": [
+            {"commit": earliest, "matches": True, "committed_spec_hash": spec_hash}
+        ],
+    }
+
+
+def test_migration_rejects_evidence_bound_to_a_different_request_hash() -> None:
+    """F01: possessing evidence for request A must not qualify a cassette storing B."""
+    record = _reconstruction_record("a" * 64)
+    with pytest.raises(MigrationError, match="not bound to a qualifying reconstruction"):
+        _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "b" * 64)
+
+
+def test_migration_accepts_evidence_bound_to_the_same_request_hash() -> None:
+    record = _reconstruction_record("c" * 64)
+    assert _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64) == "a" * 40
+
+
+def test_migration_refuses_to_fabricate_transport_identity_when_requests_differ() -> None:
+    """F03: a recorded request that differs from the current one cannot be reconstructed."""
+    from scripts.migrate_vcr_provenance import migrate_cassette
+
+    scenario_path = ROOT / "tests/llm/scenarios" / f"{SCENARIO_ID}.yaml"
+    scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
+    runner = LLMTestRunner(None)
+    config = VCRConfig()
+    legacy_meta = {
+        "scenario_id": SCENARIO_ID,
+        "scenario_name": str(scenario["meta"]["name"]),
+        "provider": "openrouter",
+        "requested_model": MODEL,
+        "returned_model": MODEL,
+        "recorded_at": "2026-07-27T22:29:24.795159+00:00",
+        "request_id": "gen-x",
+        "finish_reason": "stop",
+        "native_finish_reason": "completed",
+        "system_fingerprint": None,
+        "prompt_tokens": 1,
+        "completion_tokens": 1,
+        "total_tokens": 2,
+        "cost": 0.01,
+        "recording_duration_seconds": 1.0,
+    }
+    with pytest.raises(MigrationError, match="cannot be reconstructed"):
+        migrate_cassette(
+            model=MODEL,
+            scenario_id=SCENARIO_ID,
+            scenario=scenario,
+            scenario_path=scenario_path,
+            response='{"status":"FINAL","stops":[],"reviews":[]}',
+            legacy_meta=legacy_meta,
+            recorded_spec_hash="d" * 64,
+            runner=runner,
+            config=config,
+            algorithm=(ROOT / "ipbox_algorytm.md").read_text(encoding="utf-8"),
+            earliest_commit="a" * 40,
+        )
+
+
+def test_migration_failure_writes_nothing_across_the_whole_selection(tmp_path) -> None:
+    """F04: preparation is global; a failure in a later model must write zero files."""
+    import sys as _sys
+
+    from scripts.migrate_vcr_provenance import main as migrate_main
+
+    root = tmp_path / "cassettes"
+    root.mkdir()
+    shutil.copytree(ROOT / "tests/llm/vcr/cassettes" / model_slug(MODEL), root / model_slug(MODEL))
+    before = {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*.yaml"))
+    }
+    argv = _sys.argv
+    # --all-models selects models that are absent from this staging root.
+    _sys.argv = ["migrate", "--all-models", "--write", "--cassette-root", str(root)]
+    try:
+        assert migrate_main() == 1
+    finally:
+        _sys.argv = argv
+    after = {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*.yaml"))
+    }
+    assert after == before
+
+
+def _set_provenance(path: Path, fields: dict) -> None:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["recording"].update(fields)
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def test_unknown_provenance_is_rejected_by_playback_and_precommit(monkeypatch, tmp_path) -> None:
+    """F02: UNKNOWN origin with matching hashes must fail the gate in every consumer."""
+    from tests.llm.vcr.recorder import CassetteStaleError
+
+    scenario, path, recorder = _record_cassette(monkeypatch, tmp_path)
+    cassette_path = recorder.config.cassette_path("s")
+    _set_provenance(cassette_path, {"provenance_status": "UNKNOWN"})
+    manifest_path = recorder.config.manifest_path
+    payload = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    payload["entries"]["s"]["provenance_status"] = "UNKNOWN"
+    manifest_path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+
+    # The manifest projection is internally consistent with the cassette.
+    assert Cassette.load(cassette_path).recording.provenance_status.value == "UNKNOWN"
+
+    _env(monkeypatch, tmp_path, "playback")
+    with pytest.raises(CassetteStaleError, match="UNKNOWN"):
+        VCRRecorder(VCRConfig()).get_or_record(
+            scenario={"meta": {"id": "s", "name": "S"}},
+            scenario_path=path,
+            request=_base_spec(),
+            api_call=None,
+            validate_response=_validated,
+        )
+
+
+def test_report_reports_zero_current_eligibility_before_refresh(tmp_path, monkeypatch) -> None:
+    """F05: stored compatibility must not be reported as current eligibility."""
+    from scripts.benchmark_report import summarize_model
+
+    root = _copy_matrix(tmp_path)
+    import tests.llm.runner as runner_module
+
+    monkeypatch.setattr(
+        runner_module,
+        "SYSTEM_PROMPT",
+        "MATERIAL PROMPT CHANGE. " + runner_module.SYSTEM_PROMPT,
+    )
+    row = summarize_model(MODEL, {SCENARIO_ID}, cassette_root=root)
+    provenance = row["recording_provenance"]
+    assert provenance["stored_exact_compatibility"] == 1
+    assert provenance["current_exact_request_eligible"] == 0
+    assert provenance["blocking"] == [SCENARIO_ID]
+    assert row["complete_and_valid"] is False
+
+
+def test_report_counts_each_blocking_recording_once(tmp_path) -> None:
+    """F05: UNKNOWN + historical-only is one blocking identity, not two."""
+    from scripts.benchmark_report import summarize_model
+
+    root = _copy_matrix(tmp_path)
+    refresh_model(MODEL, write=True, cassette_root=root)
+    target = root / model_slug(MODEL) / f"{SCENARIO_ID}.yaml"
+    data = yaml.safe_load(target.read_text(encoding="utf-8"))
+    data["recording"]["provenance_status"] = "UNKNOWN"
+    data["validation"]["compatibility"] = "historical-only"
+    target.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    row = summarize_model(MODEL, {SCENARIO_ID}, cassette_root=root)
+    provenance = row["recording_provenance"]
+    assert provenance["unknown"] == 1
+    assert provenance["blocking"] == [SCENARIO_ID]
+    assert provenance["current_exact_request_eligible"] == 0
+
+
+def test_engine_change_invalidates_then_refresh_restores_without_touching_provenance(
+    tmp_path, monkeypatch
+) -> None:
+    """F06: a request-preserving engine change must fail the gate, then revalidate."""
+    import python_helper.report_metadata as report_metadata
+    import scripts.refresh_vcr_metadata as refresh_module
+    import scripts.vcr_precommit as precommit_module
+    import tests.llm.vcr.fingerprint as fingerprint_module
+
+    root = _copy_matrix(tmp_path)
+    before = _recorded_fingerprint(root, MODEL)
+    fake_engine_hash = "e" * 64
+    for module in (report_metadata, fingerprint_module, precommit_module, refresh_module):
+        monkeypatch.setattr(module, "engine_source_hash", lambda *a, **kw: fake_engine_hash)
+
+    errors = validate_model(MODEL, cassette_root=root)
+    assert errors, "engine change did not invalidate the cassette gate"
+
+    counts = refresh_model(MODEL, write=True, cassette_root=root)
+    assert counts["exact"] == 46
+    assert validate_model(MODEL, cassette_root=root) == []
+    assert _recorded_fingerprint(root, MODEL) == before
