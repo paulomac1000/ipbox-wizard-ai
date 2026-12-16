@@ -1,4 +1,4 @@
-"""Canonical cassette and per-model manifest schemas."""
+"""Canonical cassette and per-model manifest schemas (cassette/v2)."""
 
 from __future__ import annotations
 
@@ -11,13 +11,28 @@ from typing import Any
 
 import yaml
 
-CASSETTE_TOP_LEVEL_FIELDS = frozenset({"meta", "response", "parsed_response"})
+from .provenance import (
+    CASSETTE_SCHEMA_VERSION,
+    Compatibility,
+    ProvenanceStatus,
+    RecordingProvenance,
+    ValidationRecord,
+    recording_identity_errors,
+    response_identity,
+)
+
+CASSETTE_TOP_LEVEL_FIELDS = frozenset(
+    {"schema", "meta", "recording", "validation", "response", "parsed_response"}
+)
 MANIFEST_TOP_LEVEL_FIELDS = frozenset({"model", "generated_at", "entries"})
 MANIFEST_ENTRY_FIELDS = frozenset(
     {
         "file",
+        "spec_hash",
+        "transport_payload_hash",
+        "response_content_sha256",
+        "provenance_status",
         "fingerprint",
-        "request_hash",
         "engine_source_hash",
         "recorded_at",
         "returned_model",
@@ -122,13 +137,13 @@ def _require_nonnegative_finite_number(name: str, value: Any) -> float:
 
 @dataclass(frozen=True, slots=True)
 class CassetteMeta:
+    """Immutable recording metadata written once by the controlled recorder."""
+
     scenario_id: str
     scenario_name: str
     provider: str
     requested_model: str
     returned_model: str
-    fingerprint: str
-    request_hash: str
     recorded_at: str
     request_id: str | None
     finish_reason: str
@@ -149,8 +164,6 @@ class CassetteMeta:
             "returned_model",
         ):
             _require_nonempty_text(name, getattr(self, name))
-        _require_fingerprint(self.fingerprint)
-        _require_sha256("request_hash", self.request_hash)
         _require_timestamp("recorded_at", self.recorded_at)
         for name in ("request_id", "native_finish_reason", "system_fingerprint"):
             _require_optional_text(name, getattr(self, name))
@@ -171,22 +184,57 @@ class CassetteMeta:
 @dataclass(frozen=True, slots=True)
 class Cassette:
     meta: CassetteMeta
+    recording: RecordingProvenance
+    validation: ValidationRecord
     response: str
     parsed_response: dict[str, Any]
+    schema: str = CASSETTE_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
+        if self.schema != CASSETTE_SCHEMA_VERSION:
+            raise ValueError(f"cassette schema must equal {CASSETTE_SCHEMA_VERSION!r}")
+        if not isinstance(self.meta, CassetteMeta):
+            raise ValueError("cassette meta must be CassetteMeta")
+        if not isinstance(self.recording, RecordingProvenance):
+            raise ValueError("cassette recording must be RecordingProvenance")
+        if not isinstance(self.validation, ValidationRecord):
+            raise ValueError("cassette validation must be ValidationRecord")
         if not isinstance(self.response, str) or not self.response.strip():
             raise ValueError("cassette response must be a non-empty string")
         if not isinstance(self.parsed_response, dict):
             raise ValueError("cassette parsed_response must be a mapping")
 
+        # The persisted original response identity must match the recorded bytes.
+        if self.recording.response_content_sha256 != response_identity(self.response):
+            raise ValueError("recording response_content_sha256 does not match the raw response")
+
+        # Cross-block invariants: derived validation may never claim a stronger
+        # relationship than the recorded identity permits.
+        if self.validation.compatibility is Compatibility.EXACT_REQUEST:
+            if self.validation.spec_hash != self.recording.spec_hash:
+                raise ValueError("exact-request validation disagrees with the recorded spec hash")
+            if self.validation.transport_payload_hash != self.recording.transport_payload_hash:
+                raise ValueError(
+                    "exact-request validation disagrees with the recorded transport payload"
+                )
+        if self.recording.provenance_status is ProvenanceStatus.INVALID and (
+            self.validation.compatibility is not Compatibility.INCOMPATIBLE
+        ):
+            raise ValueError("INVALID provenance cannot be compatible with the current request")
+
+    def to_mapping(self) -> dict[str, Any]:
+        return {
+            "schema": self.schema,
+            "meta": asdict(self.meta),
+            "recording": self.recording.to_mapping(),
+            "validation": self.validation.to_mapping(),
+            "response": self.response,
+            "parsed_response": self.parsed_response,
+        }
+
     def to_yaml(self) -> str:
         return yaml.safe_dump(
-            {
-                "meta": asdict(self.meta),
-                "response": self.response,
-                "parsed_response": self.parsed_response,
-            },
+            self.to_mapping(),
             allow_unicode=True,
             sort_keys=False,
             width=120,
@@ -204,13 +252,21 @@ class Cassette:
         if not isinstance(data, dict):
             raise ValueError(f"Cassette {path} must be a mapping")
         _require_exact_fields(f"Cassette {path}", data, CASSETTE_TOP_LEVEL_FIELDS)
+        if data["schema"] != CASSETTE_SCHEMA_VERSION:
+            raise ValueError(
+                f"Cassette {path} schema must equal {CASSETTE_SCHEMA_VERSION!r}; "
+                "run scripts/migrate_vcr_provenance.py"
+            )
         meta_data = data["meta"]
         if not isinstance(meta_data, dict):
             raise ValueError(f"Cassette {path} meta must be a mapping")
         expected_meta_fields = frozenset(CassetteMeta.__dataclass_fields__)
         _require_exact_fields(f"Cassette {path} meta", meta_data, expected_meta_fields)
         return cls(
+            schema=data["schema"],
             meta=CassetteMeta(**meta_data),
+            recording=RecordingProvenance.from_mapping(data["recording"]),
+            validation=ValidationRecord.from_mapping(data["validation"]),
             response=data["response"],
             parsed_response=data["parsed_response"],
         )
@@ -219,8 +275,11 @@ class Cassette:
 @dataclass(frozen=True, slots=True)
 class ManifestEntry:
     file: str
+    spec_hash: str
+    transport_payload_hash: str
+    response_content_sha256: str
+    provenance_status: str
     fingerprint: str
-    request_hash: str
     engine_source_hash: str
     recorded_at: str
     returned_model: str
@@ -232,8 +291,16 @@ class ManifestEntry:
             raise ValueError("manifest entry file must be a local YAML filename")
         if filename == "_manifest.yaml":
             raise ValueError("manifest entry cannot point to the manifest itself")
+        _require_sha256("manifest entry spec_hash", self.spec_hash)
+        _require_sha256("manifest entry transport_payload_hash", self.transport_payload_hash)
+        _require_sha256("manifest entry response_content_sha256", self.response_content_sha256)
+        try:
+            ProvenanceStatus(self.provenance_status)
+        except ValueError as exc:
+            raise ValueError(
+                "manifest entry provenance_status must be VERIFIED, UNKNOWN or INVALID"
+            ) from exc
         _require_fingerprint(self.fingerprint)
-        _require_sha256("manifest entry request_hash", self.request_hash)
         _require_sha256("manifest entry engine_source_hash", self.engine_source_hash)
         _require_timestamp("manifest entry recorded_at", self.recorded_at)
         _require_nonempty_text("manifest entry returned_model", self.returned_model)
@@ -305,10 +372,17 @@ class CassetteManifest:
             raise ValueError("cassette parsed_response requires calculation_meta")
         engine_hash = calculation_meta.get("engine_source_hash")
         _require_sha256("cassette calculation_meta engine_source_hash", engine_hash)
+        if engine_hash != cassette.validation.engine_source_hash:
+            raise ValueError(
+                "cassette validation engine_source_hash disagrees with the derived response"
+            )
         self.entries[cassette.meta.scenario_id] = ManifestEntry(
             file=filename,
-            fingerprint=cassette.meta.fingerprint,
-            request_hash=cassette.meta.request_hash,
+            spec_hash=cassette.recording.spec_hash,
+            transport_payload_hash=cassette.recording.transport_payload_hash,
+            response_content_sha256=cassette.recording.response_content_sha256,
+            provenance_status=cassette.recording.provenance_status.value,
+            fingerprint=cassette.validation.fingerprint,
             engine_source_hash=engine_hash,
             recorded_at=cassette.meta.recorded_at,
             returned_model=cassette.meta.returned_model,
@@ -339,20 +413,20 @@ def manifest_entry_errors(
     cassette: Cassette,
     *,
     expected_file: str,
-    expected_request_hash: str,
     expected_fingerprint: str,
     expected_engine_hash: str,
 ) -> list[str]:
     """Return every mismatch between one manifest entry and its cassette."""
+    errors = recording_identity_errors(cassette, entry)
     comparisons = (
         ("filename", entry.file, expected_file),
-        ("request_hash", entry.request_hash, expected_request_hash),
         ("fingerprint", entry.fingerprint, expected_fingerprint),
         ("engine_source_hash", entry.engine_source_hash, expected_engine_hash),
         ("returned_model", entry.returned_model, cassette.meta.returned_model),
         ("recorded_at", entry.recorded_at, cassette.meta.recorded_at),
         ("cost", entry.cost, cassette.meta.cost),
     )
-    return [
+    errors.extend(
         f"manifest {name} mismatch" for name, actual, expected in comparisons if actual != expected
-    ]
+    )
+    return errors

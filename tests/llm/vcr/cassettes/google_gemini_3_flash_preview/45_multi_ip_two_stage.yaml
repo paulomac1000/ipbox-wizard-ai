@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 45_multi_ip_two_stage
   scenario_name: Dwustopniowa alokacja wielu IP
   provider: openrouter
   requested_model: google/gemini-3-flash-preview
   returned_model: google/gemini-3-flash-preview
-  fingerprint: canonical-source_1bdfc1fc365de623d1ce065abdfbb8d52dc871e21608abe9caa0cae4d992a828
-  request_hash: 4f5296a2069b955b3ee5759d037f4b5f5b52009f0e9e40ccf0f631f529a765f9
   recorded_at: '2026-07-25T23:22:36.377425+00:00'
   request_id: gen-1785021754-HOG9B7qjarvrzQxuOjZM
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 639
   cost: 0.000427
   recording_duration_seconds: 1.425
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 4f5296a2069b955b3ee5759d037f4b5f5b52009f0e9e40ccf0f631f529a765f9
+  transport_payload_hash: 18f0b1f0cea35031e2b6a0fff50756967b47af3a24014197234a3470e1b065e4
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 6046ea8ce483a1ca66437d6996737a4acf1a547f22656bf1d5301fd7f03a66fb
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 4f5296a2069b955b3ee5759d037f4b5f5b52009f0e9e40ccf0f631f529a765f9
+  transport_payload_hash: 18f0b1f0cea35031e2b6a0fff50756967b47af3a24014197234a3470e1b065e4
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_b3b47e60f5b309d8e6013ecaadab4f11ea981d0924a046f4487d83329c640ec8
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:49.233577+00:00'
 response: '{
 
   "status": "FINAL",
@@ -45,9 +65,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 8a7c620229cce403d72e69502e0e0508afac3b0d0fcef41983a6a03af37669be
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:22:36Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:22:36.377425Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

@@ -1,371 +1,509 @@
 model: mistralai/mistral-small-24b-instruct-2501
-generated_at: '2026-08-02T22:46:54.629558+00:00'
+generated_at: '2026-12-16T00:05:05.917374+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
-    fingerprint: canonical-source_8b0a87e9c58a0b93de79651166e8a7c21e5fe42fc7b14350cf1d58770f2f85b7
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_b724d0e8a2fb90a4ad2d0fa99b6b3c0fc6b025dee3e1972e15775802a27cda33
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:45.488982+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   02_basic_scale_single_client:
     file: 02_basic_scale_single_client.yaml
-    fingerprint: canonical-source_fabd898d9d4bf27c4e88b2ceca2d2beb3a962499f7bf9222dcec97f749cad1bb
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_bebae36d49550102484859a3ce6eb535573912957fb68b8af5e15df20104b7c8
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:47.257652+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   03_fx_usd_single_client:
     file: 03_fx_usd_single_client.yaml
-    fingerprint: canonical-source_cf8a516a8530237b1c9cc091f0dd7468ccf72e6541da1aa5d490c7590e6be118
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_8b2ef554a4b642faade833fb546ff1e589f6c40919822a4b5a95df65f6b4eb69
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:49.330803+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   11_multi_client_mixed_currencies:
     file: 11_multi_client_mixed_currencies.yaml
-    fingerprint: canonical-source_4abb703f047585435e9a4b8e94b6936a158e7fbfadc721d84fb5dd65a9948b40
-    request_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
+    transport_payload_hash: a35bbfeb1d37e5f2a3ff3d732ef44edccb81bb63279eec320575ed2076ae1d0a
+    response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_f17b5811c03627c530f270e71b93530cbafb17a6f527c5a6b1bf3bddd2e963e7
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:50.829431+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   12_zus_in_pit_path:
     file: 12_zus_in_pit_path.yaml
-    fingerprint: canonical-source_111cee3a67e4427e049ff91f3959a02ca6c6744d22d0e7610a55ca04829fdd6e
-    request_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
+    transport_payload_hash: a35bbfeb1d37e5f2a3ff3d732ef44edccb81bb63279eec320575ed2076ae1d0a
+    response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_2cf5dfe5cfa4cd9a6748d2aba13e726f34a6140105f83ec311dbf4ddf3e9ce50
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:52.271497+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   13_income_from_employment_impact:
     file: 13_income_from_employment_impact.yaml
-    fingerprint: canonical-source_e698a579e8b2a56e92e3d02ae1f5e37cef7e3f192cf3e60b9fef6832f2e8faa4
-    request_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
+    transport_payload_hash: a35bbfeb1d37e5f2a3ff3d732ef44edccb81bb63279eec320575ed2076ae1d0a
+    response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_a3819d228cecf2f23848c28342c217d87f20237df7201442a6fda827a54b4c04
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:54.005108+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   14_lump_sum_ineligible_check:
     file: 14_lump_sum_ineligible_check.yaml
-    fingerprint: canonical-source_d98923afb29ab2d6694a45f9d9c9179055508f6167345ce7577dd21a8af8a7c2
-    request_hash: 09c2e9230cb444c6fb3f4f2684bc4b88c1b034e4a1501d799f119b1923ea1b1c
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 09c2e9230cb444c6fb3f4f2684bc4b88c1b034e4a1501d799f119b1923ea1b1c
+    transport_payload_hash: cc176c5d9635c62da62a672088577876ee5a8bf539a9909a8628c4606d3a261e
+    response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_8adec40fe2877bbc76dd519864bfc7d19c4e1505f2d106807d2c3b6754061231
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:56.197538+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.467e-05
   15_vacation_sick_mix:
     file: 15_vacation_sick_mix.yaml
-    fingerprint: canonical-source_da081fc11da261b34040f7746ffe24411ec89f02ecf3d9f6f3cdcde2ec643061
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_59731449531150674d14c5b6befcaa5291a2d6eae78eccf6c0169a6f13495931
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:03:58.409488+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   16_high_w_review:
     file: 16_high_w_review.yaml
-    fingerprint: canonical-source_53ea200d82accb718400cd6355de4000fad8a4639e46564ff30497e3d41cd534
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_96d91645a17dfec72042790cedbe35bab15ea9b749bc75d8da9a1a187a5ccea9
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:00.209586+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   17_low_w_review:
     file: 17_low_w_review.yaml
-    fingerprint: canonical-source_124d5912a2ac66532b9ed88761c4d1181d6a689ff0eba1e5eca0e6d314303498
-    request_hash: 92ac3bbe967452f6257f38bdc68d188a0448a0b1db23f236830d98be85061560
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 92ac3bbe967452f6257f38bdc68d188a0448a0b1db23f236830d98be85061560
+    transport_payload_hash: c9d858b1d40d683adedc948d28218fc8b80c11894395ca56975e30c6d22746e7
+    response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_1d11fcdd0131cea457e405f566773e243e2ff1cfca657bf32c192e97a3db9a27
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:03.119335+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   18_logic_zero_work_hours:
     file: 18_logic_zero_work_hours.yaml
-    fingerprint: canonical-source_bb93c9811648b07641c254b72b9fdd044e51ed02512b9149855893589922d0f8
-    request_hash: c3063da7d69c34575d51ecf852a91de3413bc84522b6469c889af9b81119344e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: c3063da7d69c34575d51ecf852a91de3413bc84522b6469c889af9b81119344e
+    transport_payload_hash: 3579535d33f4e1e7636e61e43a5a36e91d12519597a39905595959e0db81197d
+    response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_4301d70fd1a68d6839212b1b2a065654787a9c7ad0f843320eb7d1f55dca4aa4
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:04.939779+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   21_monthly_loss_impact:
     file: 21_monthly_loss_impact.yaml
-    fingerprint: canonical-source_2aa67988510b46a1c247f0532f74b2bf4c66c65726942c5ad38947952bd9c83f
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_694bfffec1b7196a11c97d7a8d317f17a1ac911ca168ca089aef9015c07c84a5
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:07.536427+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   22_related_parties_nexus_reduction:
     file: 22_related_parties_nexus_reduction.yaml
-    fingerprint: canonical-source_f92a4cc45a205e562fcd3e483c5304aa02d725c4a1a4ed703fe2976ac92aef31
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_9c3a75ec5dc9bc63b5bf1ccde3d8bfd1ff144fc40ec03b332bb64c699cb2512b
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:09.340293+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   23_loss_carry_forward:
     file: 23_loss_carry_forward.yaml
-    fingerprint: canonical-source_c4342e3b72b64bf4c9601fa4852d937448d9d2d083df078b0124eef914324027
-    request_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+    transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+    response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_f97562b02805a55875ffe57f60425f639110d01da122aacb1fd5490ba2ae0d28
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:11.131384+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.363e-05
   24_donations_relief:
     file: 24_donations_relief.yaml
-    fingerprint: canonical-source_c55fc0b308d34ae381b9c36872941755842d2d92f09c5f4af1305cd2e14da8a0
-    request_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+    transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+    response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_912e2e4301c81d470c4adb8dca3a0e49820b3a6f60652f31cb622f109793f382
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:13.211388+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.363e-05
   25_rehab_relief:
     file: 25_rehab_relief.yaml
-    fingerprint: canonical-source_f1d2c35ac17bc42c6df88aa3874a406bb393a8e6f6dea346916bfa82a681d34a
-    request_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+    transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+    response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_3a67b510b6a6d8b8f3907ad807c6304376848cb70bda4dd2bfbb8a9f49e36f9f
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:15.141177+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.363e-05
   26_rd_relief_nexus:
     file: 26_rd_relief_nexus.yaml
-    fingerprint: canonical-source_7155431e81b5a40af365572a07cf2650c99eb7276d448aebb65532429b7e82e0
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_915c7a5f5fa9432e94a59f8d2c4240ad90afde641deda0e3cb9769e706f10762
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:18.590080+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   27_termomodernizacja_full:
     file: 27_termomodernizacja_full.yaml
-    fingerprint: canonical-source_ef5972397075edf1625eaa22ee39c74a5383c2dae2e3ca25c8b02e5590b75964
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_b115f3d630ad1605a295db1416456d1e1ed2784cf6d169e62fcb1eca5e0202c1
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:20.719659+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   28_edge_multiple_carry-overs:
     file: 28_edge_multiple_carry-overs.yaml
-    fingerprint: canonical-source_954b318326e7b82fb6ebb7a0645b41f2fdf33f9fe71bc94679a3b4efd9ddd0dc
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_096c207d936bb915b8d604d8b03fad74942eebce157572ae8822c69eaaabbcb3
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:25.014389+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   29_edge_related_parties_nexus_0:
     file: 29_edge_related_parties_nexus_0.yaml
-    fingerprint: canonical-source_683c4fe2e6caa0e2d2bf1e08479b36861ffd9e393de61314021f6749c7e424b3
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_eccaa4d6311e96cfab3ac63d1d5d1d3c9504af11db9851a964b50a0eab15bd55
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:27.203331+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   30_edge_related_parties_nexus_mixed:
     file: 30_edge_related_parties_nexus_mixed.yaml
-    fingerprint: canonical-source_562f776a7a925c87e89cf134a865c9e70005fa5abd74075fb889a69dd0291ef6
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_93c0181fe4e91f2702268d8d4efd11013b5910ec5ba92b5e253a294ccdfb4726
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:29.386458+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   31_zus_double_dip_fail:
     file: 31_zus_double_dip_fail.yaml
-    fingerprint: canonical-source_6700a7299e271e5d4adb54232660461207a5e7a3448b516fe5eea8aec01f0781
-    request_hash: c7003e2eed6cdd96ba90052659dac325c79e8e0b262e5c914a4934c14ae7f216
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: c7003e2eed6cdd96ba90052659dac325c79e8e0b262e5c914a4934c14ae7f216
+    transport_payload_hash: d704970110da2cdb791d503ebc93c72e76b7854b2c7000bfe5e162239df85b2c
+    response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_7b697e92f3c1444719ea6314b5b360f8f31762b6f37adf09279af71a6cfa89af
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:31.863327+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.636e-05
   32_private_costs_ip_fail:
     file: 32_private_costs_ip_fail.yaml
-    fingerprint: canonical-source_d422ef7cf35469f6540822361566205792b1a4220035891a9254636029f4968a
-    request_hash: 9d9762485b44a44199ba2fccfece441ec2443eb8c4460b697a39a0865e5c0dad
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9d9762485b44a44199ba2fccfece441ec2443eb8c4460b697a39a0865e5c0dad
+    transport_payload_hash: da258891be0c9e9f6d3cd23952edc700ce7685c46cf8d4470eb579c49c24fe29
+    response_content_sha256: 26568a8359646f5c4248ffc913a1268086355d720891d404ef4fc6d704d27c6e
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_76840b3089f1c46b26df8b7cd9562eeca9615aa88ae93c132020c8180a2fae6f
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:34.608308+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.779e-05
   33_kpir_balance_fail:
     file: 33_kpir_balance_fail.yaml
-    fingerprint: canonical-source_f8f7dcb5af2ce69d9be24a659d6c14547e8aeeae99ecab11f062970e4bd7e10e
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_ecec94ecd00c46f35728212c49d6fb4787844865298071a47251b3f88e85cdda
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:37.039156+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   34_verify_fixed_asset_threshold_fail:
     file: 34_verify_fixed_asset_threshold_fail.yaml
-    fingerprint: canonical-source_36e0e0e166241c9c056f54250a9fa6359fd6833a8e6b58f1265ce36170dd1ade
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_44addd703f033df96623b992e6563da9f14cc3443bf36e2a3e12cb99afd695f5
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:39.507260+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   35_verify_monthly_w_jump_inconsistency:
     file: 35_verify_monthly_w_jump_inconsistency.yaml
-    fingerprint: canonical-source_4f205be307f65a66b0b5c6779d74a1cfcaa1042f2de9e301c51e7ba3a366d4b0
-    request_hash: 77b3b499158862afd14d2c62575710e6c5926295f1039b64c3c36b1a01c7dc26
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 77b3b499158862afd14d2c62575710e6c5926295f1039b64c3c36b1a01c7dc26
+    transport_payload_hash: ef038dd9128dd7c40d4fe949aeddeee88683e4c4e5ab8795d0157e2f54289cf2
+    response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_8d963cc301181467dabf37cf9667f0e492e208004c79ffe14b36e0d689fa881f
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:42.614553+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.597e-05
   36_verify_negative_income_error:
     file: 36_verify_negative_income_error.yaml
-    fingerprint: canonical-source_ec7a0b5ec85443b1e206eaab242272a62b8325e12c3a0c7cd5b8a6970ef98360
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_8dbb768d434fe8e6c968b428885827af631b313d2b5b1d3240d881593ac79adc
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:45.630546+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   37_verify_invalid_tax_form_stop:
     file: 37_verify_invalid_tax_form_stop.yaml
-    fingerprint: canonical-source_ff69bb7584fcd5409704aec3d0937f77c40c2ae954fd3df15d9a5cd2134a8498
-    request_hash: f3fdb1f0d5a1c493d1f856abbe9e5e07ad154c1f7278b5ea56deafc0790e61e8
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: f3fdb1f0d5a1c493d1f856abbe9e5e07ad154c1f7278b5ea56deafc0790e61e8
+    transport_payload_hash: 98c48c0be0d41901f123de261b45eda7116f65d692891ff33f838244a60f3ce6
+    response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_7e90bdcc7d0d673a7cbef46dae4a04bc20b0d17c890914ce519c7d7783391790
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:48.377499+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.623e-05
   38_verify_missing_kpir_data:
     file: 38_verify_missing_kpir_data.yaml
-    fingerprint: canonical-source_11c7d9e34e49e1bba76d3c6909d1818964c7ba782e772020cfbe3a7597dff053
-    request_hash: d77f1675e541d21e75bc3714f0a86524e208e3402c08ea2cd68f36e7e52053fc
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: d77f1675e541d21e75bc3714f0a86524e208e3402c08ea2cd68f36e7e52053fc
+    transport_payload_hash: 20b2dbc2761ad8423b71d83fffa123d40e146a826b03ca7f94ffeee2a0eaa2ab
+    response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_72bd1e92fdf1ddbcf1e9e41d6c025352d4434b4f386958171f8a7849432230c5
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:52.006062+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   39_multi_project_weighted_W:
     file: 39_multi_project_weighted_W.yaml
-    fingerprint: canonical-source_711c66c9df10fca531b17a2ddb1429f3d436433d27922cd0bb14e1aed4ce0af6
-    request_hash: 08efd4103e14f20ca382312ea3279338c16104ede4cd6eb47dd4d49630374c37
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 08efd4103e14f20ca382312ea3279338c16104ede4cd6eb47dd4d49630374c37
+    transport_payload_hash: d439194663ea8058193507e06efb454d5a57bd6311dd87adcdcffcd525158964
+    response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_36a0cb99ee08a09f4e9ddd7c53701c4952fd2964448679ce40464b5d5bc79f5e
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:54.564396+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   40_mixed_ip_clause:
     file: 40_mixed_ip_clause.yaml
-    fingerprint: canonical-source_fd4b2bade2aa3e5703925e98ccd63b322cb6d88c543cd416713812d75625ba69
-    request_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 266ed25cdfa54ec9292e170c13b953813cc71ee1e2390f441f35570966c66e5d
+    transport_payload_hash: a35bbfeb1d37e5f2a3ff3d732ef44edccb81bb63279eec320575ed2076ae1d0a
+    response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_d01f0455a086329872656dbf9879f8ecb91b8dc6887cf447fd32ef789028fad7
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:04:57.423797+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   41_ikze_cascade:
     file: 41_ikze_cascade.yaml
-    fingerprint: canonical-source_8b5e2a4b8915b5663babe5a9fcb0c41942268e3d64c3b2d02638383a5a11fea7
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_1bd3bc6766b530c13ee3d655969307bed40d2dc402907c140d6ace3f22785ae6
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:00.400461+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   42_stop_08_no_documentation:
     file: 42_stop_08_no_documentation.yaml
-    fingerprint: canonical-source_dbae81eee9bedc9e0ea9c4e2f6224b8fb867d54625b55b371b9518c795d36de3
-    request_hash: d77f1675e541d21e75bc3714f0a86524e208e3402c08ea2cd68f36e7e52053fc
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: d77f1675e541d21e75bc3714f0a86524e208e3402c08ea2cd68f36e7e52053fc
+    transport_payload_hash: 20b2dbc2761ad8423b71d83fffa123d40e146a826b03ca7f94ffeee2a0eaa2ab
+    response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_f9ac85b8e81ec9264c6b6434afac5b420138f6b8258d7a87fe1c562ce3ab271a
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:03.387503+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   43_review_09_single_client_100pct:
     file: 43_review_09_single_client_100pct.yaml
-    fingerprint: canonical-source_d42279f22213469b7a45557e1eb2d98fffcace0754d81516bc60506ebfd65066
-    request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+    transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+    response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_2069ea0bf8f08af15480d1ade1fd1f416125d402122b80f0298de9c5ab2a0e21
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:06.425536+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.519e-05
   44_mix_revenue_key_kis:
     file: 44_mix_revenue_key_kis.yaml
-    fingerprint: canonical-source_189999248de54f9adfcda9fc0c464d5a0c6d1d1dcc19d9f7f16e9d79f0171560
-    request_hash: 4fe52067843ff2a32cb968534ffd5bc928b7dfb0bb87b6b6632e8c117c189d56
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 4fe52067843ff2a32cb968534ffd5bc928b7dfb0bb87b6b6632e8c117c189d56
+    transport_payload_hash: 4f30af59f8ed2154b3a80dd9d1955defe1692919522361a220b4c1e3e555b79a
+    response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_5d5f63497a890ded55038dc98839b611aa0f3ba84706b487e53b4f814f4f7375
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:09.506561+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.597e-05
   45_multi_ip_two_stage:
     file: 45_multi_ip_two_stage.yaml
-    fingerprint: canonical-source_7b8777f62352ac525ff72a4708b97ffc9573c52f105273032d5beffbea61a7ef
-    request_hash: 9d874a9bf01441bb19b099707ff69d64185a5c542534d93efbd67c896168aa55
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9d874a9bf01441bb19b099707ff69d64185a5c542534d93efbd67c896168aa55
+    transport_payload_hash: 5801d004273b8a7373f3444265477444abe0b3c3c7c99beb6d9c9fea9958b19e
+    response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_ff3c98775ff47e84a8b1fa1466965080f28ab2be3598ac04bc07e06a43a5a066
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:12.998219+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.597e-05
   46_historical_2019_health_credit:
     file: 46_historical_2019_health_credit.yaml
-    fingerprint: canonical-source_e1f76156e7b55f73c62b6385501dfeadd850d620251acd1a88a5889e5b57e0e5
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_0e6311b39581b778a36f1501e5f225e25374910c7c88f1d93c852f1c1ffc25c4
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:15.941201+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   47_historical_2021_br_ipbox_stop:
     file: 47_historical_2021_br_ipbox_stop.yaml
-    fingerprint: canonical-source_d5ee8f85c4df2ee8c455c7d6c141a200a656f70cecd5c8feded538c33dee7efa
-    request_hash: 2aefd1009416c0c6bb2f5ce6785501b502b18d3eda419960d578833f2522589a
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 2aefd1009416c0c6bb2f5ce6785501b502b18d3eda419960d578833f2522589a
+    transport_payload_hash: e1d889794dc739d62536c13d464260ee911e1fccbcc1bafc8a0affb2f4f607b2
+    response_content_sha256: 400479067616e53ac649b16b704ac4f6e741bfd7c7ee8c9c1f106bb109af9276
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_a64b432746d2897e6a7c1694c6626d51f86a44cbb5f90b2b935f36b3d1cc70bb
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:19.118884+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   48_historical_2024_pit_like_cascade:
     file: 48_historical_2024_pit_like_cascade.yaml
-    fingerprint: canonical-source_384da57fdcfd8f9442187377edf8233d8cc443fecb85d72f32a9e37b73c1c930
-    request_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 76e4162102258765235dc9f7247201b88f73e11a2d2936e75bd43c130dabcfc3
+    transport_payload_hash: c51130857a846b0ca704c9f0d327a9b4645f9231bdabf555d829d15e7d5e6dcc
+    response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_1eda3bade6479dafb4ce366aa9452808af42b067e938c02369bae519d1e88d38
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:22.864198+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.441e-05
   49_double_invoice_percentage_stop:
     file: 49_double_invoice_percentage_stop.yaml
-    fingerprint: canonical-source_643cb6c2ac144ace10728d079362d71368f90e3d5dd548696257475d918cea0d
-    request_hash: 5a2fa9cd77d27465cb4551de0e27e6d897d2eea8349127ccea0c2300bfdee8e9
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 5a2fa9cd77d27465cb4551de0e27e6d897d2eea8349127ccea0c2300bfdee8e9
+    transport_payload_hash: 5ff33489f34cdfbb6bd8f9fe9d9e11ffbdfbd12d155ca5c86043d9732d5329c3
+    response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_cc517832ee0978ce983fcdab01af7a1ffe3a604f64ce8aebc0b24e09f070509f
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:26.664086+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.623e-05
   50_silent_allocation_method_switch_stop:
     file: 50_silent_allocation_method_switch_stop.yaml
-    fingerprint: canonical-source_614fcf4b91ceea051ac2ec713732e4e57a00ef37b062cc566031cdebeaa486e1
-    request_hash: f688452815015a0367118bd9a919799b861761a18de39e924cc869b4d90b8e5c
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: f688452815015a0367118bd9a919799b861761a18de39e924cc869b4d90b8e5c
+    transport_payload_hash: 6d781abc0000c08a75f1491a737156f4c4aa60201e47ae9e5b95b1eb6e4c29f2
+    response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_f2f0d9b47b911284ddd9de4790dba55789d22d11d6e1c9cce793f04e7c57b2c3
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:29.962712+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.701e-05
   51_return_ledger_classification_shift_stop:
     file: 51_return_ledger_classification_shift_stop.yaml
-    fingerprint: canonical-source_89541df12dce52438e63e0e6c7752b36779f673a99cffff4b9df74f744841c81
-    request_hash: 20110b0ab0e752a98caa9071ac0b3879cf973404a966b403fd6e5882b8a57eea
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 20110b0ab0e752a98caa9071ac0b3879cf973404a966b403fd6e5882b8a57eea
+    transport_payload_hash: bb003f01c6e03dd50d7a9545765a482621bed6c7fb3f9eacf45ebcdb08e2c919
+    response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_e43701d9ee1e5ee5f10863419430c89cc411672b2c4f1b113b82f50b4e88db81
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:33.024627+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   52_cost_date_revenue_mix_policy:
     file: 52_cost_date_revenue_mix_policy.yaml
-    fingerprint: canonical-source_e6cdaeaf511b5a02abb9e5335253e6e92108fa8c358cafffd79ff5a74e42dc6e
-    request_hash: 4fe52067843ff2a32cb968534ffd5bc928b7dfb0bb87b6b6632e8c117c189d56
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 4fe52067843ff2a32cb968534ffd5bc928b7dfb0bb87b6b6632e8c117c189d56
+    transport_payload_hash: 4f30af59f8ed2154b3a80dd9d1955defe1692919522361a220b4c1e3e555b79a
+    response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_da6913ed3d699afe61959fcb3e4ae0056e0e8cc26cfbb24904e93a08840e7302
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:36.516225+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.597e-05
   53_historical_ikze_limit_exceeded_stop:
     file: 53_historical_ikze_limit_exceeded_stop.yaml
-    fingerprint: canonical-source_c050d1ad63a23f60007a1d5ccef4850566029271c44d4eabc4b37e2a9c751614
-    request_hash: c9d4dd0f0f338871aec22cbade78001c39c66383d51f762b212da3fb19d11a24
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: c9d4dd0f0f338871aec22cbade78001c39c66383d51f762b212da3fb19d11a24
+    transport_payload_hash: 743673e10d35624d0bf239cf701976dc443c8ff9701920ca36ee3b5939162608
+    response_content_sha256: 5f94439c056ff1dbd18538f654bd9094b121802083d74735ec323ba3b0a4504d
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_fcaae423593cf67f2b6a500b9306be815889473ad4a08ac242dd9ee54d5c9e09
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:39.953586+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   54_pre_ipbox_year_stop:
     file: 54_pre_ipbox_year_stop.yaml
-    fingerprint: canonical-source_35ccdab041a3d14aacdd0ec2e06d3175e7086ac464986a16867583f32bf9f303
-    request_hash: 2557dc7521df248e66b867ff300895043245d700ce141909eb0457be03713725
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 2557dc7521df248e66b867ff300895043245d700ce141909eb0457be03713725
+    transport_payload_hash: f59081cf305b492c9b5551dd8e91b7676cfc70d5279feaa8f5b4b55a4057a4f4
+    response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_a81642cd019b4bd4384fc24822b5ee61f557bf267d7d109acee37dc146d46b3f
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:43.235929+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.545e-05
   55_disjoint_w_semantics_clean:
     file: 55_disjoint_w_semantics_clean.yaml
-    fingerprint: canonical-source_e0e23bc42590a3f4ec389f1b2b27dd96477115c3c9c4826081b3c894e616bf20
-    request_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+    transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+    response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+    provenance_status: VERIFIED
+    fingerprint: canonical-source_1c6b52b6b189beab4c1e4e65f16004688139aa006ab17243120386f01b8c406c
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-26T00:05:46.720616+00:00'
     returned_model: mistralai/mistral-small-24b-instruct-2501
     cost: 1.363e-05

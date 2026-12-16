@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 46_historical_2019_health_credit
   scenario_name: Rok 2019 — liniowy, IKZE i historyczne odliczenie zdrowotne od podatku
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_0cbd79284f0bcab3b474353d32734cd891bdca38bdd11fbe9acbbe00e38462d3
-  request_hash: a4cb669e641a583cd5691cb8f81b1976e7ff9da75b84a8decee5ad5926d3b2ee
   recorded_at: '2026-07-25T23:30:16.997755+00:00'
   request_id: gen-1785022212-gbp4HM9NPU4tbr5L2nWh
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 268
   cost: 5.792e-05
   recording_duration_seconds: 4.927
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: a4cb669e641a583cd5691cb8f81b1976e7ff9da75b84a8decee5ad5926d3b2ee
+  transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: a4cb669e641a583cd5691cb8f81b1976e7ff9da75b84a8decee5ad5926d3b2ee
+  transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_adc3bc6ed26c41fc8d5ccbd2c7d0a4a5c7f09b0a28246c876a02dacf1bbca593
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:54.462664+00:00'
 response: "{\n  \"status\": \"FINAL\",\n  \"stops\": [],\n  \"reviews\": [\"REVIEW_09\"]\n}"
 parsed_response:
   status: FINAL
@@ -28,9 +48,9 @@ parsed_response:
     - MF_SCALE_HISTORY
     - MF_HEALTH_HISTORY
     input_hash: de034efaa0aaf39de9c2e44686bcad76cb3cf8ccc0357b1a1b07496c3c9941f1
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:30:16Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:30:16.997755Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2019
     przychody_roczne:

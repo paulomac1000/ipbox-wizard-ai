@@ -459,6 +459,8 @@ def test_playback_rejects_tampered_parsed_response(monkeypatch, tmp_path) -> Non
     cassette = Cassette.load(cassette_path)
     Cassette(
         meta=cassette.meta,
+        recording=cassette.recording,
+        validation=cassette.validation,
         response=cassette.response,
         parsed_response=validated('{"ok":false}'),
     ).save(cassette_path)
@@ -559,6 +561,8 @@ def test_vcr_precommit_rejects_incomplete_or_tampered_payload(monkeypatch, tmp_p
     )
     substituted = Cassette(
         meta=replace(cassette.meta, returned_model="provider/substituted-model"),
+        recording=cassette.recording,
+        validation=cassette.validation,
         response=cassette.response,
         parsed_response=cassette.parsed_response,
     )
@@ -717,30 +721,12 @@ def test_runner_rejects_markdown_fenced_json() -> None:
         )
 
 
-def test_cassette_rejects_missing_canonical_metadata(tmp_path) -> None:
+def test_cassette_rejects_missing_canonical_metadata(monkeypatch, tmp_path) -> None:
+    _, _, recorder = record_valid_cassette(monkeypatch, tmp_path)
+    source = recorder.config.cassette_path("s")
+    payload = yaml.safe_load(source.read_text(encoding="utf-8"))
+    payload["meta"].pop("cost")
     path = tmp_path / "invalid.yaml"
-    payload = {
-        "meta": {
-            "scenario_id": "s",
-            "scenario_name": "S",
-            "provider": "openrouter",
-            "requested_model": "google/gemini-3-flash-preview",
-            "returned_model": "google/gemini-3-flash-preview",
-            "fingerprint": "canonical-source_" + "a" * 64,
-            "request_hash": "b" * 64,
-            "recorded_at": "2026-01-01T00:00:00+00:00",
-            "request_id": "r",
-            "finish_reason": "stop",
-            "native_finish_reason": "STOP",
-            "system_fingerprint": None,
-            "prompt_tokens": 1,
-            "completion_tokens": 1,
-            "total_tokens": 2,
-            "recording_duration_seconds": 0.1,
-        },
-        "response": '{"ok":true}',
-        "parsed_response": validated('{"ok":true}'),
-    }
     path.write_text(yaml.safe_dump(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="missing=.*cost"):
         Cassette.load(path)
@@ -1078,7 +1064,7 @@ def test_local_env_rejects_malformed_data(tmp_path: Path) -> None:
         (lambda payload: payload.pop("generated_at"), "missing=.*generated_at"),
         (lambda payload: payload.__setitem__("generated_at", "not-a-date"), "ISO-8601"),
         (
-            lambda payload: payload["entries"]["s"].__setitem__("request_hash", "bad"),
+            lambda payload: payload["entries"]["s"].__setitem__("spec_hash", "bad"),
             "64 lowercase",
         ),
         (

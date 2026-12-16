@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 45_multi_ip_two_stage
   scenario_name: Dwustopniowa alokacja wielu IP
   provider: openrouter
   requested_model: moonshotai/kimi-k2.5
   returned_model: moonshotai/kimi-k2.5
-  fingerprint: canonical-source_259acfe9a25226903ef0702401788e7a0c5fa1dec017be4048c3fe90ed242af1
-  request_hash: dd776a8d088501f575700d714e49f434ab07da75ac7fc632006e2d44524875d8
   recorded_at: '2026-07-25T23:43:47.796199+00:00'
   request_id: gen-1785023023-A8ysUPLcrkV8NuaeO1tJ
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 656
   cost: 0.000918
   recording_duration_seconds: 4.798
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: dd776a8d088501f575700d714e49f434ab07da75ac7fc632006e2d44524875d8
+  transport_payload_hash: ea24e11d859486125b7644c5090712632683486941736259d6262a59b95c6c74
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: dd776a8d088501f575700d714e49f434ab07da75ac7fc632006e2d44524875d8
+  transport_payload_hash: ea24e11d859486125b7644c5090712632683486941736259d6262a59b95c6c74
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_a098de4c4d52301718241c02ff128c1c24f5448101fa9623a89df421608191e8
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:00.170629+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_04","REVIEW_16","REVIEW_17"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 8a7c620229cce403d72e69502e0e0508afac3b0d0fcef41983a6a03af37669be
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:43:47Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:43:47.796199Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

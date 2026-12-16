@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 13_income_from_employment_impact
   scenario_name: Dodatkowy dochód na skali
   provider: openrouter
   requested_model: anthropic/claude-haiku-4.5
   returned_model: anthropic/claude-haiku-4.5
-  fingerprint: canonical-source_5cab7802362a4fb64454e90c206e78e01ab803b3c8d5b1a4137a74cf3ca314c2
-  request_hash: 8b64f7ee89e5aa152215836043620acc0a715ccd0e6b01f8efcbca51320a067a
   recorded_at: '2026-07-25T23:23:36.800414+00:00'
   request_id: gen-1785021815-6OnD8rQKIz8wvlX7T72R
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 783
   cost: 0.000871
   recording_duration_seconds: 1.66
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 8b64f7ee89e5aa152215836043620acc0a715ccd0e6b01f8efcbca51320a067a
+  transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 8b64f7ee89e5aa152215836043620acc0a715ccd0e6b01f8efcbca51320a067a
+  transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_2e04f0186ee0be93b57de23ae8876045911810591d77dbc67705ec50732728d6
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:49.960700+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_01"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 13252a1ff90ba5847283849df106e08c486e2f152202e07abf08751b5d20a0fe
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:23:36Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:23:36.800414Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

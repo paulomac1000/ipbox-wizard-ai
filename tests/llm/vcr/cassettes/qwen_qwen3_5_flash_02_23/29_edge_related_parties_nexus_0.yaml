@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 29_edge_related_parties_nexus_0
   scenario_name: NEXUS zero przy wyłącznie kosztach C
   provider: openrouter
   requested_model: qwen/qwen3.5-flash-02-23
   returned_model: qwen/qwen3.5-flash-02-23
-  fingerprint: canonical-source_74c23d6379ab4579a2154421df146edee9254a6a2d81941c766eeced7862793b
-  request_hash: e0bda137a2b3a5947e6949b413630ea34c0069d04282adc90ada7dfd30fa9af1
   recorded_at: '2026-07-25T23:49:06.661076+00:00'
   request_id: gen-1785023343-hN5Q3gATDCkVW5ADAkU4
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 966
   cost: 0.00020202
   recording_duration_seconds: 3.93
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: e0bda137a2b3a5947e6949b413630ea34c0069d04282adc90ada7dfd30fa9af1
+  transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: e0bda137a2b3a5947e6949b413630ea34c0069d04282adc90ada7dfd30fa9af1
+  transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_132e1755c3b796711c4a82925c0527590906f57777bc6785d41bb7e50a9168df
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:01.919542+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_01","REVIEW_09"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 0a6367a4884e5d9f9e0428df08c6adf4451383a7b4176dea1c00f4cc87aa115c
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:49:06Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:49:06.661076Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

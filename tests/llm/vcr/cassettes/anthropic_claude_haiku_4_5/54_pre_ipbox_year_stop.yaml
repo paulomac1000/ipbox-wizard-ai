@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 54_pre_ipbox_year_stop
   scenario_name: Rok sprzed wprowadzenia IP Box
   provider: openrouter
   requested_model: anthropic/claude-haiku-4.5
   returned_model: anthropic/claude-haiku-4.5
-  fingerprint: canonical-source_269cc9bf31edb68dcc90a4aa69b0376a4c65981803c44ab0d7f901cc1d1dd9c7
-  request_hash: 047806c2b55752da03998c85df71c128d8f4bde72f67f89485bbbb04b7992d50
   recorded_at: '2026-07-25T23:26:13.005990+00:00'
   request_id: gen-1785021970-KHHQFJ7X86bYIlG7WpRe
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 793
   cost: 0.000901
   recording_duration_seconds: 2.496
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 047806c2b55752da03998c85df71c128d8f4bde72f67f89485bbbb04b7992d50
+  transport_payload_hash: 2ae747b06c789f9bc55ddafda915a6ba0f4a477a6d1f183d424987bd05643ea1
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 047806c2b55752da03998c85df71c128d8f4bde72f67f89485bbbb04b7992d50
+  transport_payload_hash: 2ae747b06c789f9bc55ddafda915a6ba0f4a477a6d1f183d424987bd05643ea1
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_0a6659a4467cf213a8d9aa2a0a2d1e60957581d303762167f2840d952c9cc7ed
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:52.000593+00:00'
 response: '{"status":"STOPPED","stops":["STOP_16"],"reviews":["REVIEW_09"]}'
 parsed_response:
   status: STOPPED
@@ -25,9 +45,9 @@ parsed_response:
     rules_source_ids:
     - UNVERIFIED_YEAR
     input_hash: 027f2f907cd374b0d6ef7c0a68d6625eb1af4e1a42769ec3c92629ac793cb211
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:26:13Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:26:13.005990Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2018
     przychody_roczne:

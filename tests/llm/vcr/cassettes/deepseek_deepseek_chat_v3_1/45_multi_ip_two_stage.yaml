@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 45_multi_ip_two_stage
   scenario_name: Dwustopniowa alokacja wielu IP
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_be5d127574d5eec4bf5e94c905c6b882e62635f1d5eafe934ab33c024bed61d2
-  request_hash: ba76d740c3f42779014c4bf8ffca4a1fcd16a4a41230c0ed928fc1763bbd76b9
   recorded_at: '2026-07-25T23:30:08.212488+00:00'
   request_id: gen-1785022202-ReiPy6tV9cfI95iVvge6
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 286
   cost: 7.306e-05
   recording_duration_seconds: 5.292
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: ba76d740c3f42779014c4bf8ffca4a1fcd16a4a41230c0ed928fc1763bbd76b9
+  transport_payload_hash: a7146bf4d945fcab39b9cfea5c4696217d99e059358a4b61c4e33521501952b8
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: dfd239b36b6ee4e4d64af0ab2b1d086ccf9adaee106c900f8c761c1485445910
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: ba76d740c3f42779014c4bf8ffca4a1fcd16a4a41230c0ed928fc1763bbd76b9
+  transport_payload_hash: a7146bf4d945fcab39b9cfea5c4696217d99e059358a4b61c4e33521501952b8
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_038a428b7f03b7f599fc891c2c86c7a76baee6af956e49122a2ccebdc38d11f5
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:54.376120+00:00'
 response: '{"status": "FINAL", "stops": [], "reviews": ["REVIEW_04", "REVIEW_16", "REVIEW_17"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 8a7c620229cce403d72e69502e0e0508afac3b0d0fcef41983a6a03af37669be
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:30:08Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:30:08.212488Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

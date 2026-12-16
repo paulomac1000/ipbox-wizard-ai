@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 37_verify_invalid_tax_form_stop
   scenario_name: Nieprawidłowa forma opodatkowania
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_b5877163b4874af46e6308c39c73f0ac8f21884a89e956eba8bc8af8ee1487eb
-  request_hash: a1134f4bd2a0f34de9a4d12911b7599481562315423146c1d0ed36df242845c3
   recorded_at: '2026-07-25T23:29:06.984301+00:00'
   request_id: gen-1785022144-Omx0f9BGEHLGtbGZW3iV
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 293
   cost: 0.00010831
   recording_duration_seconds: 3.919
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: a1134f4bd2a0f34de9a4d12911b7599481562315423146c1d0ed36df242845c3
+  transport_payload_hash: 095f980914d4fede5fb1c54d1ddbef6a0324ddd25f9d71eee64ea2e5e66d4c5c
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 2eab75512b691314d260f178bebd94bd2ac8b31920319c83ef288b6cbf1f3cde
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: a1134f4bd2a0f34de9a4d12911b7599481562315423146c1d0ed36df242845c3
+  transport_payload_hash: 095f980914d4fede5fb1c54d1ddbef6a0324ddd25f9d71eee64ea2e5e66d4c5c
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_ef725356438e7ec688659525b3738f52c6ecf5d7a99c0ce10a4e27b20d942ceb
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:53.824419+00:00'
 response: "{\n  \"reviews\": [\"REVIEW_01\", \"REVIEW_09\"],\n  \"status\": \"STOPPED\",\n  \"stops\": [\"STOP_01\"]\n}"
 parsed_response:
   status: STOPPED
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 33aeb82cab2f60d32776845d9eb76a784cc4c3311472fceb026e319197b76913
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:29:06Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:29:06.984301Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

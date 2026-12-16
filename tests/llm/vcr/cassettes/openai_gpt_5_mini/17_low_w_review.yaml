@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 17_low_w_review
   scenario_name: W poniżej 50 procent
   provider: openrouter
   requested_model: openai/gpt-5-mini
   returned_model: openai/gpt-5-mini
-  fingerprint: canonical-source_46cd1f3ba50de0d1b2c9a72e245a7c5c0fba86862d46989127336de78a0638be
-  request_hash: e1532eb99f2c5e03f63d61a4ecabf66966e127e3eb98a68d23f7026d926ebed3
   recorded_at: '2026-07-27T22:29:44.846727+00:00'
   request_id: gen-1785191383-25qANgDHO9qwkhQnVL0M
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 484
   cost: 0.0002015
   recording_duration_seconds: 0.972
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: e1532eb99f2c5e03f63d61a4ecabf66966e127e3eb98a68d23f7026d926ebed3
+  transport_payload_hash: fab4ad6b40b89e4a677e068affb1aa14e761133dd47d7d44b3a4c23456f45f86
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    code_revision_evidence: committed spec hash reproduced at 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: e1532eb99f2c5e03f63d61a4ecabf66966e127e3eb98a68d23f7026d926ebed3
+  transport_payload_hash: fab4ad6b40b89e4a677e068affb1aa14e761133dd47d7d44b3a4c23456f45f86
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_5d2ecf3175d11ededc07b699ad24a378e48ba4dcdcdc0f908c17aa73f842ff74
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:06.565558+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_02","REVIEW_09"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 7958f87f9ff46b4ec91b860d6354ba9aa950f50a26285eb519a388c325878dec
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-27T22:29:44Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-27T22:29:44.846727Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

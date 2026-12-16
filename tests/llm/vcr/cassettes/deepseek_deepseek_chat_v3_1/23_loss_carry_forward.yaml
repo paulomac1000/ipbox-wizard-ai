@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 23_loss_carry_forward
   scenario_name: Strata z lat ubiegłych
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_058563d83432dd4b40ab8a1631f41a9b2d24adb6b861ffedd0303d05fbbfde5a
-  request_hash: fb5c1f4f2ad82f3129ff8f5701a78d8ab38726a526567a38144cdd464fb8ed3d
   recorded_at: '2026-07-25T23:27:41.521928+00:00'
   request_id: gen-1785022058-I8oMtNk7m4UW83Ep44jt
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 647
   cost: 0.00011944
   recording_duration_seconds: 2.825
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: fb5c1f4f2ad82f3129ff8f5701a78d8ab38726a526567a38144cdd464fb8ed3d
+  transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 3112674994909ba6c9bf2c6f1ae51c3c9a970d17142725b7dfa102856e3f1254
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: fb5c1f4f2ad82f3129ff8f5701a78d8ab38726a526567a38144cdd464fb8ed3d
+  transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_d73a1ea6d77f02bf7d0c66a9a02453f0f68fcaee6d1a623ceea594b664d68833
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:52.992866+00:00'
 response: '{"status": "FINAL", "stops": [], "reviews": []}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: dd03f6964a9fa6238f9c6fcb9e2cf8177e216d04ee73cb678a6984ef2ed92674
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:27:41Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:27:41.521928Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

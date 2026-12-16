@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate cassette completeness and exact request identity."""
+"""Validate cassette completeness, recording provenance and exact request identity."""
 
 # ruff: noqa: E402
 
@@ -29,6 +29,12 @@ from tests.llm.vcr.cassette import (
 )
 from tests.llm.vcr.config import VCRConfig
 from tests.llm.vcr.fingerprint import compute_fingerprint
+from tests.llm.vcr.provenance import (
+    Compatibility,
+    ProvenanceStatus,
+    response_identity,
+    transport_identity,
+)
 
 
 def orphan_cassette_ids(model_directory: Path, expected_ids: set[str]) -> set[str]:
@@ -53,6 +59,44 @@ def cassette_payload_errors(
         )
     if not parsed_response_equal_ignoring_meta_timestamp(reparsed, cassette.parsed_response):
         errors.append("stored parsed_response differs from reparsed response")
+    return errors
+
+
+def cassette_provenance_errors(
+    cassette: Cassette,
+    *,
+    current_spec_hash: str,
+    current_transport_hash: str,
+    expected_engine_hash: str,
+    expected_fingerprint: str,
+) -> list[str]:
+    """Return every recorded-provenance / exact-request admission error."""
+    errors: list[str] = []
+    if cassette.recording.response_content_sha256 != response_identity(cassette.response):
+        errors.append("recorded response identity does not match the stored raw response")
+    if cassette.recording.provenance_status is not ProvenanceStatus.VERIFIED:
+        errors.append(
+            "provenance_status is "
+            f"{cassette.recording.provenance_status.value}; not eligible for the "
+            "exact-request recording gate"
+        )
+    if cassette.recording.spec_hash != current_spec_hash:
+        errors.append("recorded request spec hash does not match the exact current request")
+    if cassette.recording.transport_payload_hash != current_transport_hash:
+        errors.append("recorded transport payload hash does not match the current payload")
+    if cassette.validation.compatibility is not Compatibility.EXACT_REQUEST:
+        errors.append(
+            "validation compatibility is "
+            f"{cassette.validation.compatibility.value}; not an exact-request recording"
+        )
+    if cassette.validation.spec_hash != current_spec_hash:
+        errors.append("validation request spec hash is stale")
+    if cassette.validation.transport_payload_hash != current_transport_hash:
+        errors.append("validation transport payload hash is stale")
+    if cassette.validation.fingerprint != expected_fingerprint:
+        errors.append("validation fingerprint is stale")
+    if cassette.validation.engine_source_hash != expected_engine_hash:
+        errors.append("validation engine_source_hash is stale")
     return errors
 
 
@@ -96,13 +140,20 @@ def validate_model(
             prompt = runner.build_prompt(algorithm, scenario)
             request = runner.request_spec(prompt, config)
             request_hash = request.request_hash()
+            transport_hash = transport_identity(request.api_payload())
             fingerprint = compute_fingerprint(path, request_hash)
             if cassette.meta.requested_model != model:
                 errors.append(f"{model}/{scenario_id}: requested model mismatch")
-            if cassette.meta.request_hash != request_hash:
-                errors.append(f"{model}/{scenario_id}: request hash mismatch")
-            if cassette.meta.fingerprint != fingerprint:
-                errors.append(f"{model}/{scenario_id}: fingerprint mismatch")
+            errors.extend(
+                f"{model}/{scenario_id}: {error}"
+                for error in cassette_provenance_errors(
+                    cassette,
+                    current_spec_hash=request_hash,
+                    current_transport_hash=transport_hash,
+                    expected_engine_hash=expected_engine_hash,
+                    expected_fingerprint=fingerprint,
+                )
+            )
             stored_calculation_meta = cassette.parsed_response.get("calculation_meta")
             stored_engine_hash = (
                 stored_calculation_meta.get("engine_source_hash")
@@ -126,7 +177,6 @@ def validate_model(
                         entry,
                         cassette,
                         expected_file=cassette_path.name,
-                        expected_request_hash=request_hash,
                         expected_fingerprint=fingerprint,
                         expected_engine_hash=expected_engine_hash,
                     )

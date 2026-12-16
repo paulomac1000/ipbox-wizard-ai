@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 52_cost_date_revenue_mix_policy
   scenario_name: Miesięczna pula proporcji przychodowej i dowody NEXUS
   provider: openrouter
   requested_model: openai/gpt-5-mini
   returned_model: openai/gpt-5-mini
-  fingerprint: canonical-source_a59750cc2c482c9b7eae79bfbbf602dd00cd306e6eedd0ebb02d69d0a8c75b70
-  request_hash: 0d815c08b928138d04668715059fc1df1baf0ec8cc78633441fa398ed54f98ad
   recorded_at: '2026-07-27T22:31:27.413737+00:00'
   request_id: gen-1785191486-3OzrcmzjeLHWrpLrb2bJ
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 494
   cost: 0.00021275
   recording_duration_seconds: 1.252
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 0d815c08b928138d04668715059fc1df1baf0ec8cc78633441fa398ed54f98ad
+  transport_payload_hash: 6498db7e357fd3cb3dd28b1afe0776106522c22893beaa0305ae3abdb08f1dae
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    code_revision_evidence: committed spec hash reproduced at 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 0d815c08b928138d04668715059fc1df1baf0ec8cc78633441fa398ed54f98ad
+  transport_payload_hash: 6498db7e357fd3cb3dd28b1afe0776106522c22893beaa0305ae3abdb08f1dae
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_9bc2d1d84f3f5b0db3428ebbddeaeef9ebcb034bb916800bd22eb8678aa60a7f
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:08.604604+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_09","REVIEW_16","REVIEW_17"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 9e1bb1e0830bd5ae4c182993a654b7dcb33aa161508e15edda07d13514dfcf41
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-27T22:31:27Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-27T22:31:27.413737Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

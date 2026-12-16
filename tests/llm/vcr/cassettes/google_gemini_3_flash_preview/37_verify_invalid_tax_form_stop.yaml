@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 37_verify_invalid_tax_form_stop
   scenario_name: Nieprawidłowa forma opodatkowania
   provider: openrouter
   requested_model: google/gemini-3-flash-preview
   returned_model: google/gemini-3-flash-preview
-  fingerprint: canonical-source_aef0fecc35375af7337b1f56a7a6d2876682de87cac99ebb2d0f560ea6194ccf
-  request_hash: 9442147529955f8b0335be8809bfe455a052b387b79c9873ff6c66651b271426
   recorded_at: '2026-07-25T23:22:11.099336+00:00'
   request_id: gen-1785021729-rX0U2GHI8fOQcSW7k6EP
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 642
   cost: 0.000436
   recording_duration_seconds: 1.337
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 9442147529955f8b0335be8809bfe455a052b387b79c9873ff6c66651b271426
+  transport_payload_hash: 06d7fcacd2eb99cb056400e0505b6616278321b6b1d76eecf27ee28584c3f285
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 76d1a34dfbc9663a35775c7818c20ee74366ccbf523eeeceb4a0530770303a0c
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 9442147529955f8b0335be8809bfe455a052b387b79c9873ff6c66651b271426
+  transport_payload_hash: 06d7fcacd2eb99cb056400e0505b6616278321b6b1d76eecf27ee28584c3f285
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_fab970ae2d5571dc05c29ea0b8cb9058d6f7edf2ab9d5856e22be4eb3998cedf
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:48.819117+00:00'
 response: '{
 
   "status": "STOPPED",
@@ -47,9 +67,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 33aeb82cab2f60d32776845d9eb76a784cc4c3311472fceb026e319197b76913
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:22:11Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:22:11.099336Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

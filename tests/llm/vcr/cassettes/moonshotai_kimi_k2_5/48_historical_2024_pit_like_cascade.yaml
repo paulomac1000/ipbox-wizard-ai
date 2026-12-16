@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 48_historical_2024_pit_like_cascade
   scenario_name: Rok 2024 — kaskada ZUS, IKZE, termomodernizacja i IP Box
   provider: openrouter
   requested_model: moonshotai/kimi-k2.5
   returned_model: moonshotai/kimi-k2.5
-  fingerprint: canonical-source_685873fb4c1aa3d314553e93c627b37daa95f1d2411eb18db66c3cb8a22b9db0
-  request_hash: f2c0aa04416726714b9f67d84ebf148f13e919b2a941a678609853cd203a0ee7
   recorded_at: '2026-07-25T23:44:17.361155+00:00'
   request_id: gen-1785023053-14m8VvT7cB0nkm7y1v1g
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 435
   cost: 0.00047019
   recording_duration_seconds: 3.924
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: f2c0aa04416726714b9f67d84ebf148f13e919b2a941a678609853cd203a0ee7
+  transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: f2c0aa04416726714b9f67d84ebf148f13e919b2a941a678609853cd203a0ee7
+  transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_01d57763b548a2ddc0905d6c58eb4a509e944e414109d8448d68adc7b23e0ca7
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:00.373265+00:00'
 response: '{"reviews":["REVIEW_09"],"status":"FINAL","stops":[]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: d8a87ae4850f546b3f2968e62eed3a72e5027b3b5718cb076d11050a6647124b
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:44:17Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:44:17.361155Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2024
     przychody_roczne:

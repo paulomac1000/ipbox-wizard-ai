@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 24_donations_relief
   scenario_name: Darowizna przy dochodzie opodatkowanym skalą
   provider: openrouter
   requested_model: openai/gpt-5-mini
   returned_model: openai/gpt-5-mini
-  fingerprint: canonical-source_86ee55e3e2051c4d0c9dd91c3fb6029d8af739ab67b4a0e21ce8e93aefa12321
-  request_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
   recorded_at: '2026-07-27T22:29:57.372005+00:00'
   request_id: gen-1785191396-UHqv036mBshSM4UhhhGj
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 464
   cost: 0.000179
   recording_duration_seconds: 1.186
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
+  transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    code_revision_evidence: committed spec hash reproduced at 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
+  transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_882a6cfdcf9b0495668bcba853055667bfeb3aaa216a7ba04e1506a3a6af812a
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:05:06.881043+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":[]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 1b5a793e221fb36f03b633872577dd5889b4d7c52674bb7cccce9e3a0c7eddee
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-27T22:29:57Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-27T22:29:57.372005Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 14_lump_sum_ineligible_check
   scenario_name: Ryczałt zatrzymuje przebieg
   provider: openrouter
   requested_model: moonshotai/kimi-k2.5
   returned_model: moonshotai/kimi-k2.5
-  fingerprint: canonical-source_c77aa20861f987c84ea9da91fff231512ff57b9753019ea46b168e4e26f12a0f
-  request_hash: a402de6236a2e3444fd39b57ce5a4c7a019008b4ef925e74f2ab01ba8ba3b3b6
   recorded_at: '2026-07-25T23:38:44.667524+00:00'
   request_id: gen-1785022721-fiS4RIzF7OptJVKhqsDR
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 358
   cost: 0.00030054
   recording_duration_seconds: 3.783
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: a402de6236a2e3444fd39b57ce5a4c7a019008b4ef925e74f2ab01ba8ba3b3b6
+  transport_payload_hash: abd83e50b421d257a19c51bbd4804240ddd2b97988837649292ecfe2778875f4
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: b47967a8c3cf81c20f075aea19e6bcf72917bf8d64a58e6229bbedc48f9a91c5
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: a402de6236a2e3444fd39b57ce5a4c7a019008b4ef925e74f2ab01ba8ba3b3b6
+  transport_payload_hash: abd83e50b421d257a19c51bbd4804240ddd2b97988837649292ecfe2778875f4
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_f4c2d75f9b63fdd1a6b0df8b3f571ded6d438cf523c11574b224922882fc8213
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:58.279210+00:00'
 response: '{"reviews":[],"status":"STOPPED","stops":["STOP_01"]}'
 parsed_response:
   status: STOPPED
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 246b5aeeb19d7d79b183d744481dc010fbb0ca9c28ad69c4169c865716e8dc31
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:38:44Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:38:44.667524Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

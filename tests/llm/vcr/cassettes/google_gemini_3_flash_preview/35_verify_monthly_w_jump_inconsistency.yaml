@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 35_verify_monthly_w_jump_inconsistency
   scenario_name: Skok W większy niż 30 punktów
   provider: openrouter
   requested_model: google/gemini-3-flash-preview
   returned_model: google/gemini-3-flash-preview
-  fingerprint: canonical-source_d3e049f858308baac65a21fa9cf47499b345f8f9d74c63cc135433d0f0a64cd3
-  request_hash: ac92722276cbaa5b208cfef903fe294916cca354acda9f615ea25bf9716e405d
   recorded_at: '2026-07-25T23:22:02.943748+00:00'
   request_id: gen-1785021721-XgdeKgajftbRwjTjKObZ
   finish_reason: stop
@@ -16,6 +15,27 @@ meta:
   total_tokens: 621
   cost: 0.000373
   recording_duration_seconds: 1.384
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: ac92722276cbaa5b208cfef903fe294916cca354acda9f615ea25bf9716e405d
+  transport_payload_hash: a4af886bb2c1f21f603562ea37d79c817a87a284a035822dc43ab926f7ffeada
+  payload_identity_source: reconstructed-from-current-revision
+  response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash reproduced by the recording generation's own code
+validation:
+  schema_version: validation/v1
+  spec_hash: ac92722276cbaa5b208cfef903fe294916cca354acda9f615ea25bf9716e405d
+  transport_payload_hash: a4af886bb2c1f21f603562ea37d79c817a87a284a035822dc43ab926f7ffeada
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_e3bc868948e9dc17e1cd22a2247930debb2087764d61716d03e570ecd7883839
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T00:04:48.720678+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_02","REVIEW_08","REVIEW_09"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +49,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 8b3c92f9c8143f676124298f09a6d4d19f86f0a04dba66826be4d4e3939744d8
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:22:02Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:22:02.943748Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

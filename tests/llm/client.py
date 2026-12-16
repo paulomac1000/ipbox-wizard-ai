@@ -128,6 +128,19 @@ class LLMResponse:
     provider_error: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TransportAttempt:
+    """One transport call: the response plus the exact payload that was sent.
+
+    ``payload`` is the very object handed to the HTTP client, so a recording
+    identity derived from it is bound to the actual transport argument rather
+    than to a later re-derivation.
+    """
+
+    response: LLMResponse
+    payload: dict[str, Any]
+
+
 class LLMClient:
     def __init__(
         self,
