@@ -173,6 +173,30 @@ def _earliest_commit(relative: str) -> str | None:
     return lines[-1] if lines else None
 
 
+def count_qualified_records(records: dict[str, dict]) -> int:
+    """Count records whose OWN earliest reconstruction qualifies them.
+
+    The standalone audit summary must apply exactly the same qualification rule
+    as migration: a later successful reconstruction of the same hash does not
+    qualify a record whose earliest revision failed to reproduce it.
+    """
+    qualified = 0
+    for record in records.values():
+        earliest = record.get("earliest_commit")
+        if not earliest:
+            continue
+        if not record.get("historical_response_sha256"):
+            continue
+        if not record.get("historical_transport_payload_hash"):
+            continue
+        if any(
+            reconstruction.get("matches") is True and reconstruction.get("commit") == earliest
+            for reconstruction in record.get("reconstructions") or []
+        ):
+            qualified += 1
+    return qualified
+
+
 def build_audit(python: str) -> dict:
     root = Path(resolve_cassette_root())
     scenario_root = ROOT / "tests/llm/scenarios"
@@ -285,11 +309,7 @@ def main() -> int:
         output = ROOT / output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    verified = sum(
-        1
-        for record in audit["records"].values()
-        if record.get("earliest_commit") and any(r["matches"] for r in record["reconstructions"])
-    )
+    verified = count_qualified_records(audit["records"])
     print(
         f"legacy audit: records={audit['required_records']}, "
         f"verified={verified}, digest={audit['records_digest']}"

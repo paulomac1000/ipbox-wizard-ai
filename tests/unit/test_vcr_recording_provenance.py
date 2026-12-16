@@ -1044,3 +1044,35 @@ def test_committed_cassettes_declare_recording_revision_provenance() -> None:
         assert "transport payload identity" in cassette.recording.evidence.reconstruction
         checked += 1
     assert checked == 46
+
+
+def test_audit_summary_requires_the_match_at_the_earliest_commit() -> None:
+    """R4-F01: the standalone audit counter must use the migration qualification rule."""
+    from scripts.audit_vcr_legacy_provenance import count_qualified_records
+
+    def record(earliest_matches: bool, later_matches: bool = True) -> dict:
+        return {
+            "earliest_commit": "a" * 40,
+            "historical_response_sha256": "f" * 64,
+            "historical_transport_payload_hash": "e" * 64,
+            "reconstructions": [
+                {
+                    "commit": "a" * 40,
+                    "matches": earliest_matches,
+                    "committed_spec_hash": "c" * 64,
+                    "historical_transport_payload_hash": "e" * 64,
+                },
+                {
+                    "commit": "b" * 40,
+                    "matches": later_matches,
+                    "committed_spec_hash": "c" * 64,
+                    "historical_transport_payload_hash": "e" * 64,
+                },
+            ],
+        }
+
+    assert count_qualified_records({"ok": record(True)}) == 1
+    assert count_qualified_records({"late-only": record(False, True)}) == 0
+    missing_response = record(True)
+    missing_response["historical_response_sha256"] = None
+    assert count_qualified_records({"no-response": missing_response}) == 0
