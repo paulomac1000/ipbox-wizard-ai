@@ -19,23 +19,24 @@ recording:
   schema_version: recording-provenance/v1
   spec_hash: ebabec567dc3c107de360e45b0ec7f05efd5b4828312ad3e956c04409768cbe6
   transport_payload_hash: 2eac7f514b557770d35b120cc9e4ab7cd2d5674e288eaa68d5be9d2b99c76d1a
-  payload_identity_source: reconstructed-from-current-revision
+  payload_identity_source: reconstructed-from-recording-revision
   response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
   provenance_status: VERIFIED
   evidence:
     recording_revision: legacy-cassette/v1
     earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
     code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
-    reconstruction: recorded spec hash reproduced by the recording generation's own code
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
 validation:
   schema_version: validation/v1
   spec_hash: ebabec567dc3c107de360e45b0ec7f05efd5b4828312ad3e956c04409768cbe6
   transport_payload_hash: 2eac7f514b557770d35b120cc9e4ab7cd2d5674e288eaa68d5be9d2b99c76d1a
   engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
-  fingerprint: canonical-source_f5f130557aed27cdf696d136fd015c2e4a7422466b961abcdcb67020288b9b10
+  fingerprint: canonical-source_57070fde5959dc752f9b5563b476d1d7a58fba05fba7922d3b913c6acb2e6aa6
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-16T01:36:30.211886+00:00'
+  validated_at: '2026-12-16T02:07:21.759947+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_04"]}'
 parsed_response:
   status: FINAL

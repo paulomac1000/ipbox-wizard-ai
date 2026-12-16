@@ -266,6 +266,11 @@ class RecordingProvenance:
                     "VERIFIED provenance requires either capture evidence or a historical "
                     "revision whose reconstruction binds this exact identity"
                 )
+            if self.payload_identity_source == PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT:
+                raise ValueError(
+                    "provenance reconstructed from the current revision cannot be VERIFIED "
+                    "historical evidence; re-migrate from the recording revision"
+                )
 
     def to_mapping(self) -> dict[str, Any]:
         return {

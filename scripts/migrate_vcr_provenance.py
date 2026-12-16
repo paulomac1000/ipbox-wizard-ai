@@ -47,6 +47,7 @@ from tests.llm.vcr.config import VCRConfig  # noqa: E402
 from tests.llm.vcr.fingerprint import compute_fingerprint  # noqa: E402
 from tests.llm.vcr.provenance import (  # noqa: E402
     PAYLOAD_SOURCE_RECONSTRUCTED,
+    PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
     VALIDATOR_IDENTITY,
     ProvenanceStatus,
     RecordingEvidence,
@@ -134,31 +135,62 @@ def load_audit(path: Path) -> dict[str, Any]:
     return audit
 
 
-def _qualifying_reconstruction(
+@dataclass(frozen=True)
+class QualifiedReconstruction:
+    """The historical identity pair that qualifies one migrated recording."""
+
+    earliest_commit: str
+    spec_hash: str
+    transport_payload_hash: str
+
+
+def qualify_reconstruction(
     record: dict[str, Any],
     model: str,
     scenario_id: str,
     recorded_spec_hash: str,
-) -> str:
-    """Return the earliest commit whose reconstruction proves THIS recorded hash.
+) -> QualifiedReconstruction:
+    """Return the historical spec+transport identity pair for THIS recorded hash.
 
-    Evidence about some other request identity is not evidence for this cassette:
-    possessing a valid reconstruction of request A must never qualify a cassette
-    whose stored request hash is B.
+    Evidence about a different request identity is never evidence for this
+    cassette, and the record-level transport digest is only accepted when it is
+    the digest of the same qualifying reconstruction entry. Both identities are
+    therefore enforced as one historically qualified pair.
     """
     earliest = record.get("earliest_commit")
     if not isinstance(earliest, str) or len(earliest) != 40:
         raise MigrationError(f"{model}/{scenario_id}: no earliest-commit evidence")
-    for reconstruction in record.get("reconstructions") or []:
-        if (
-            reconstruction.get("commit") == earliest
+    qualifying = next(
+        (
+            reconstruction
+            for reconstruction in record.get("reconstructions") or []
+            if reconstruction.get("commit") == earliest
             and reconstruction.get("matches") is True
             and reconstruction.get("committed_spec_hash") == recorded_spec_hash
-        ):
-            return earliest
-    raise MigrationError(
-        f"{model}/{scenario_id}: recorded request hash is not bound to a qualifying "
-        "reconstruction at its earliest commit"
+        ),
+        None,
+    )
+    if qualifying is None:
+        raise MigrationError(
+            f"{model}/{scenario_id}: recorded request hash is not bound to a qualifying "
+            "reconstruction at its earliest commit"
+        )
+    transport = qualifying.get("historical_transport_payload_hash")
+    if not _valid_digest(transport):
+        raise MigrationError(
+            f"{model}/{scenario_id}: qualifying reconstruction has no historical transport "
+            "payload identity"
+        )
+    record_transport = record.get("historical_transport_payload_hash")
+    if record_transport != transport:
+        raise MigrationError(
+            f"{model}/{scenario_id}: record-level historical transport identity disagrees "
+            "with its qualifying reconstruction"
+        )
+    return QualifiedReconstruction(
+        earliest_commit=earliest,
+        spec_hash=recorded_spec_hash,
+        transport_payload_hash=transport,
     )
 
 
@@ -350,8 +382,27 @@ def prepare_model(
         existing = yaml.safe_load(path.read_text(encoding="utf-8"))
         if existing.get("schema") == CASSETTE_SCHEMA_VERSION:
             cassette = Cassette.load(path)
-            _qualifying_reconstruction(record, model, scenario_id, cassette.recording.spec_hash)
-            if cassette.recording.evidence.earliest_commit != record["earliest_commit"]:
+            if cassette.meta.requested_model != model or cassette.meta.returned_model != model:
+                raise MigrationError(
+                    f"{model}/{scenario_id}: cassette model identity does not match the "
+                    "destination model"
+                )
+            _require_historical_response(record, cassette.response, model, scenario_id)
+            qualified = qualify_reconstruction(
+                record, model, scenario_id, cassette.recording.spec_hash
+            )
+            if cassette.recording.transport_payload_hash != qualified.transport_payload_hash:
+                raise MigrationError(
+                    f"{model}/{scenario_id}: stored transport identity is not bound to the "
+                    "historical reconstruction; re-migrate from the legacy cassette"
+                )
+            if cassette.recording.payload_identity_source == PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT:
+                raise MigrationError(
+                    f"{model}/{scenario_id}: stored provenance was reconstructed from the "
+                    "current revision and cannot stand as historical VERIFIED provenance; "
+                    "re-migrate from the legacy cassette"
+                )
+            if cassette.recording.evidence.earliest_commit != qualified.earliest_commit:
                 raise MigrationError(
                     f"{model}/{scenario_id}: recorded evidence disagrees with the audit"
                 )
@@ -372,7 +423,7 @@ def prepare_model(
                     model,
                     scenario_id,
                     cassette,
-                    record["earliest_commit"],
+                    qualified.earliest_commit,
                     "skipped-idempotent",
                 )
             )
@@ -387,7 +438,7 @@ def prepare_model(
             )
         _require_historical_response(record, legacy["response"], model, scenario_id)
         recorded_spec_hash = legacy["meta"]["request_hash"]
-        earliest = _qualifying_reconstruction(record, model, scenario_id, recorded_spec_hash)
+        qualified = qualify_reconstruction(record, model, scenario_id, recorded_spec_hash)
         cassette = migrate_cassette(
             model=model,
             scenario_id=scenario_id,
@@ -396,14 +447,16 @@ def prepare_model(
             response=legacy["response"],
             legacy_meta=legacy["meta"],
             recorded_spec_hash=recorded_spec_hash,
-            recorded_transport_hash=record["historical_transport_payload_hash"],
+            recorded_transport_hash=qualified.transport_payload_hash,
             runner=runner,
             config=config,
             algorithm=algorithm,
-            earliest_commit=earliest,
+            earliest_commit=qualified.earliest_commit,
         )
         pending.append((path, cassette))
-        records.append(_binding_record(model, scenario_id, cassette, earliest, "migrated"))
+        records.append(
+            _binding_record(model, scenario_id, cassette, qualified.earliest_commit, "migrated")
+        )
         manifest.update(cassette, path.name)
 
     return ModelPlan(

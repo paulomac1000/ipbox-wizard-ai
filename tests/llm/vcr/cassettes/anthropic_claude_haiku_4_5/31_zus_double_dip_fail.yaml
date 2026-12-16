@@ -19,23 +19,24 @@ recording:
   schema_version: recording-provenance/v1
   spec_hash: d7ce56dcc8b9060ad5ead96051248ab554bb72c5216e7a4b2bf39ee2967a2bea
   transport_payload_hash: 1ecf45c35c67d3c0e4829cb3f1b630d32491dc20166fcb7de3cf1f91fb6c7c67
-  payload_identity_source: reconstructed-from-current-revision
+  payload_identity_source: reconstructed-from-recording-revision
   response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
   provenance_status: VERIFIED
   evidence:
     recording_revision: legacy-cassette/v1
     earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
     code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
-    reconstruction: recorded spec hash reproduced by the recording generation's own code
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
 validation:
   schema_version: validation/v1
   spec_hash: d7ce56dcc8b9060ad5ead96051248ab554bb72c5216e7a4b2bf39ee2967a2bea
   transport_payload_hash: 1ecf45c35c67d3c0e4829cb3f1b630d32491dc20166fcb7de3cf1f91fb6c7c67
   engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
-  fingerprint: canonical-source_9407e56a91e40217c14eba4fe84454b85975f1e619edf93b28e7aa0e96161f05
+  fingerprint: canonical-source_10d44e13d43704749962dd2adac046725bbd26164b25c5c73caa6d1f6211c688
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-16T01:36:25.361942+00:00'
+  validated_at: '2026-12-16T02:07:16.861589+00:00'
 response: '{"status":"STOPPED","stops":["ZUS_DOUBLE_DIP"],"reviews":["REVIEW_01","REVIEW_09"]}'
 parsed_response:
   status: STOPPED

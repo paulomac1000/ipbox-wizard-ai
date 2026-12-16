@@ -19,8 +19,8 @@ import yaml
 
 from scripts.migrate_vcr_provenance import (
     MigrationError,
-    _qualifying_reconstruction,
     load_audit,
+    qualify_reconstruction,
 )
 from scripts.refresh_vcr_metadata import refresh_model
 from scripts.vcr_precommit import validate_model
@@ -473,15 +473,22 @@ def test_load_audit_rejects_a_tampered_records_digest(tmp_path) -> None:
 def test_migration_requires_reconstruction_at_the_earliest_commit() -> None:
     record = {
         "earliest_commit": "a" * 40,
-        "reconstructions": [{"commit": "b" * 40, "matches": True, "committed_spec_hash": "c" * 64}],
+        "reconstructions": [
+            {
+                "commit": "b" * 40,
+                "matches": True,
+                "committed_spec_hash": "c" * 64,
+                "historical_transport_payload_hash": "f" * 64,
+            }
+        ],
     }
     with pytest.raises(MigrationError, match="not bound to a qualifying reconstruction"):
-        _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
+        qualify_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
 
 
 def test_migration_requires_earliest_commit_evidence() -> None:
     with pytest.raises(MigrationError, match="no earliest-commit evidence"):
-        _qualifying_reconstruction({"reconstructions": []}, MODEL, SCENARIO_ID, "c" * 64)
+        qualify_reconstruction({"reconstructions": []}, MODEL, SCENARIO_ID, "c" * 64)
 
 
 def test_dry_run_migration_has_no_side_effects(tmp_path) -> None:
@@ -644,11 +651,24 @@ def test_playback_never_calls_the_transport(monkeypatch, tmp_path) -> None:
 # =====================================================================
 # Review remediation regressions (F01-F06)
 # =====================================================================
-def _reconstruction_record(spec_hash: str, earliest: str = "a" * 40) -> dict:
+def _reconstruction_record(
+    spec_hash: str,
+    earliest: str = "a" * 40,
+    transport: str = "f" * 64,
+    record_transport: str | None = None,
+) -> dict:
     return {
         "earliest_commit": earliest,
+        "historical_transport_payload_hash": (
+            transport if record_transport is None else record_transport
+        ),
         "reconstructions": [
-            {"commit": earliest, "matches": True, "committed_spec_hash": spec_hash}
+            {
+                "commit": earliest,
+                "matches": True,
+                "committed_spec_hash": spec_hash,
+                "historical_transport_payload_hash": transport,
+            }
         ],
     }
 
@@ -657,12 +677,15 @@ def test_migration_rejects_evidence_bound_to_a_different_request_hash() -> None:
     """F01: possessing evidence for request A must not qualify a cassette storing B."""
     record = _reconstruction_record("a" * 64)
     with pytest.raises(MigrationError, match="not bound to a qualifying reconstruction"):
-        _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "b" * 64)
+        qualify_reconstruction(record, MODEL, SCENARIO_ID, "b" * 64)
 
 
 def test_migration_accepts_evidence_bound_to_the_same_request_hash() -> None:
     record = _reconstruction_record("c" * 64)
-    assert _qualifying_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64) == "a" * 40
+    qualified = qualify_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
+    assert qualified.earliest_commit == "a" * 40
+    assert qualified.spec_hash == "c" * 64
+    assert qualified.transport_payload_hash == "f" * 64
 
 
 def test_migration_requires_the_historical_transport_identity() -> None:
@@ -952,3 +975,72 @@ def test_migration_does_not_manufacture_exact_request_when_only_transport_change
     assert cassette.recording.transport_payload_hash == historical_transport
     assert cassette.validation.compatibility is Compatibility.HISTORICAL_ONLY
     assert cassette.validation.transport_payload_hash != historical_transport
+
+
+def test_record_level_transport_hash_must_match_its_qualifying_reconstruction() -> None:
+    """R3-F01: the two historical identities must form one qualified pair."""
+    record = _reconstruction_record("c" * 64, transport="f" * 64, record_transport="9" * 64)
+    with pytest.raises(MigrationError, match="record-level historical transport identity"):
+        qualify_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
+
+
+def test_missing_historical_transport_field_is_a_migration_error_not_a_keyerror() -> None:
+    """R3-F03: a malformed audit must fail closed with MigrationError."""
+    record = _reconstruction_record("c" * 64)
+    del record["historical_transport_payload_hash"]
+    with pytest.raises(MigrationError):
+        qualify_reconstruction(record, MODEL, SCENARIO_ID, "c" * 64)
+
+
+def test_current_revision_provenance_cannot_be_verified() -> None:
+    """R3-F02: current-revision attribution can never stand as historical evidence."""
+    from tests.llm.vcr.provenance import PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT
+
+    with pytest.raises(ValueError, match="current revision cannot be VERIFIED"):
+        RecordingProvenance(
+            spec_hash="a" * 64,
+            transport_payload_hash="b" * 64,
+            payload_identity_source=PAYLOAD_SOURCE_RECONSTRUCTED_CURRENT,
+            response_content_sha256=response_identity('{"ok":true}'),
+            provenance_status=ProvenanceStatus.VERIFIED,
+            evidence=RecordingEvidence(
+                recording_revision="legacy-cassette/v1",
+                earliest_commit="c" * 40,
+                code_revision_evidence="x",
+            ),
+        )
+
+
+def test_already_migrated_transport_identity_is_bound_to_the_audit(tmp_path) -> None:
+    """R3-F01: a stored v2 transport identity that disagrees with the audit is refused."""
+    from scripts.migrate_vcr_provenance import prepare_model
+
+    root = tmp_path / "cassettes"
+    root.mkdir()
+    shutil.copytree(ROOT / "tests/llm/vcr/cassettes" / model_slug(MODEL), root / model_slug(MODEL))
+    target = root / model_slug(MODEL) / f"{SCENARIO_ID}.yaml"
+    data = yaml.safe_load(target.read_text(encoding="utf-8"))
+    # Keep the cassette internally consistent, but disagree with the historical audit.
+    data["recording"]["transport_payload_hash"] = "0" * 64
+    data["validation"]["transport_payload_hash"] = "0" * 64
+    target.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    audit = load_audit(ROOT / "tests/llm/vcr/provenance-evidence/legacy-reconstruction.json")
+    with pytest.raises(MigrationError, match="transport identity is not bound"):
+        prepare_model(MODEL, cassette_root=root, audit=audit)
+
+
+def test_committed_cassettes_declare_recording_revision_provenance() -> None:
+    """R3-F02: the actual committed provenance must not claim current-revision attribution."""
+    from tests.llm.vcr.provenance import PAYLOAD_SOURCE_RECONSTRUCTED
+
+    directory = ROOT / "tests/llm/vcr/cassettes" / model_slug(MODEL)
+    checked = 0
+    for path in sorted(directory.glob("*.yaml")):
+        if path.name == "_manifest.yaml":
+            continue
+        cassette = Cassette.load(path)
+        assert cassette.recording.payload_identity_source == PAYLOAD_SOURCE_RECONSTRUCTED
+        assert "transport payload identity" in cassette.recording.evidence.reconstruction
+        checked += 1
+    assert checked == 46
