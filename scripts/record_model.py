@@ -24,6 +24,14 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.local_env import load_local_env  # noqa: E402
 from scripts.vcr_paths import resolve_rejected_root  # noqa: E402
+from tests.llm.attempt_ledger import (  # noqa: E402
+    LEDGER_ROOT_ENV,
+    SCOPE_ENV,
+    AttemptLedger,
+    BudgetBlockedError,
+    UnknownCostBlockedError,
+    resolve_ledger_root,
+)
 from tests.llm.models import get_model_profile, model_slug  # noqa: E402
 from tests.llm.vcr.cassette import CassetteManifest  # noqa: E402
 
@@ -286,6 +294,15 @@ def main() -> int:
     if session_started_at > started_at + 1:
         parser.error("LLM_RECORDING_STARTED_AT cannot be in the future")
 
+    # Durable budget scope shared by record_all_models.sh, every child process and
+    # resumption of the same recording run. Never derived from cwd, cassette root
+    # or wall-clock process timestamps beyond the explicit run start.
+    ledger_root = resolve_ledger_root(None)
+    scope_id = os.environ.get(SCOPE_ENV) or f"ipbox-recording-{session_started_at:.0f}"
+    ledger = AttemptLedger(scope_id, root=ledger_root)
+    env[SCOPE_ENV] = scope_id
+    env[LEDGER_ROOT_ENV] = str(ledger_root)
+
     try:
         scenarios = select_scenarios(list(SCENARIO_DIR.glob("*.yaml")), args.scenario)
     except ValueError as exc:
@@ -328,20 +345,14 @@ def main() -> int:
         # Require a fresh process-level decision immediately before any missing
         # cassette can lead to a paid provider request.
         _require_paid_confirmation(parser)
-        model_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-            model=model_slug,
-        )
-        total_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-        )
-        if _budget_blocked(args.model, model_paid, per_model_limit) or _budget_blocked(
-            "whole recording session", total_paid, total_limit
-        ):
+        try:
+            ledger.check_budget(
+                args.model,
+                per_model_limit=per_model_limit,
+                total_limit=total_limit,
+            )
+        except (BudgetBlockedError, UnknownCostBlockedError) as exc:
+            print(f"COST GUARD: {exc}", file=sys.stderr)
             failures.append(path.stem)
             break
 
@@ -359,37 +370,28 @@ def main() -> int:
             env,
         )
 
-        model_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-            model=model_slug,
-        )
-        total_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-        )
-        if (
-            code
-            or _budget_exceeded(args.model, model_paid, per_model_limit)
-            or _budget_exceeded("whole recording session", total_paid, total_limit)
-        ):
+        if code:
+            failures.append(path.stem)
+            break
+        try:
+            ledger.check_budget(
+                args.model,
+                per_model_limit=per_model_limit,
+                total_limit=total_limit,
+            )
+        except (BudgetBlockedError, UnknownCostBlockedError) as exc:
+            print(
+                f"COST GUARD EXCEEDED: {exc}. The request that crossed the limit was "
+                "accounted and no further request will start.",
+                file=sys.stderr,
+            )
             failures.append(path.stem)
             break
 
     accepted_total = recorded_cost(model_dir, args.model)
-    model_session_paid = paid_cost_since(
-        cassette_root,
-        rejected_root,
-        since=session_started_at,
-        model=model_slug,
-    )
-    global_session_paid = paid_cost_since(
-        cassette_root,
-        rejected_root,
-        since=session_started_at,
-    )
+    ledger_totals = ledger.totals()
+    model_session_paid = ledger_totals["per_model"].get(args.model, 0.0)
+    global_session_paid = ledger_totals["total"]
     print(
         f"Model {args.model}: existing={skipped}, failed={len(set(failures))}, "
         f"accepted_manifest_cost=${accepted_total:.6f}, "

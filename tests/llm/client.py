@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from dataclasses import dataclass
@@ -12,11 +13,28 @@ from typing import Any
 
 import requests
 
+from .attempt_ledger import (
+    COST_UNKNOWN,
+    COST_ZERO,
+    AttemptLedger,
+    classify_cost,
+    request_identity,
+)
+
 OPENROUTER_BASE = "https://openrouter.ai/api/v1/chat/completions"
 
 
 class PaidCostLimitError(RuntimeError):
     """Raised when a paid pytest run reaches or exceeds its declared budget."""
+
+
+class ProviderResponseError(RuntimeError):
+    """Raised when a provider payload is structurally malformed.
+
+    This is a controlled transport/admission failure: it replaces the incidental
+    ``AttributeError``/``KeyError``/``TypeError`` that raw, untrusted JSON would
+    otherwise raise while the response is interpreted.
+    """
 
 
 class PaidCostGuard:
@@ -155,6 +173,7 @@ class LLMClient:
         if require_api_key and not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
         self.cost_guard = PaidCostGuard.from_environment() if enforce_cost_limits else None
+        self.ledger = AttemptLedger.from_environment() if enforce_cost_limits else None
 
     def call(self, payload: dict[str, Any], timeout: int = 180) -> LLMResponse:
         if not self.api_key:
@@ -162,17 +181,38 @@ class LLMClient:
         model = str(payload["model"])
         if self.cost_guard is not None:
             self.cost_guard.require_request_allowed(model)
-        response = requests.post(
-            OPENROUTER_BASE,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-                "HTTP-Referer": "https://github.com/paulomac1000/ipbox-wizard-ai",
-                "X-Title": "ipbox-wizard-ai model benchmark",
-            },
-            json=payload,
-            timeout=timeout,
-        )
+        attempt_id: str | None = None
+        if self.ledger is not None:
+            # Durable pre-send admission: fail closed before any transport call.
+            attempt_id = self.ledger.admit(
+                model,
+                per_model_limit=self.cost_guard.per_model_limit,
+                total_limit=self.cost_guard.total_limit,
+                request_hash=request_identity(payload),
+            )
+        try:
+            response = requests.post(
+                OPENROUTER_BASE,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://github.com/paulomac1000/ipbox-wizard-ai",
+                    "X-Title": "ipbox-wizard-ai model benchmark",
+                },
+                json=payload,
+                timeout=timeout,
+            )
+        except requests.ConnectTimeout:
+            if attempt_id is not None:
+                self.ledger.settle_cost(attempt_id, COST_ZERO, 0.0)
+                self.ledger.settle_terminal(attempt_id, "NOT_SENT")
+            raise
+        except requests.RequestException as exc:
+            if attempt_id is not None:
+                self.ledger.mark_unresolved(
+                    attempt_id, f"ambiguous transport failure: {type(exc).__name__}"
+                )
+            raise
         http_error: requests.HTTPError | None = None
         try:
             response.raise_for_status()
@@ -183,12 +223,16 @@ class LLMClient:
         except (TypeError, ValueError) as exc:
             if self.cost_guard is not None:
                 self.cost_guard.block_unaccounted_response("provider returned invalid JSON")
+            if attempt_id is not None:
+                self._settle_unknown(attempt_id, "invalid JSON: cost unknown")
             if http_error is not None:
                 raise http_error from exc
             raise
         if not isinstance(data, dict):
             if self.cost_guard is not None:
                 self.cost_guard.block_unaccounted_response("provider JSON root is not an object")
+            if attempt_id is not None:
+                self._settle_unknown(attempt_id, "non-object JSON root: cost unknown")
             if http_error is not None:
                 raise http_error
             raise ValueError("OpenRouter response root must be an object")
@@ -197,31 +241,68 @@ class LLMClient:
             usage = {}
         if self.cost_guard is not None:
             self.cost_guard.account_cost(model, usage.get("cost"))
+        if attempt_id is not None:
+            # Account the known cost durably *before* any later failure can discard it.
+            cost_state, cost_value = classify_cost(usage.get("cost"))
+            self.ledger.settle_cost(attempt_id, cost_state, cost_value)
+            if cost_state == COST_UNKNOWN:
+                self.ledger.mark_unresolved(attempt_id, "missing or invalid provider cost")
         if http_error is not None:
+            if attempt_id is not None:
+                self.ledger.settle_terminal(attempt_id, "REJECTED")
             raise http_error
-        choices = data.get("choices") or []
-        if not choices:
-            raise ValueError("OpenRouter returned no choices")
-        choice = choices[0]
-        message = choice.get("message") or {}
-        raw_content = message.get("content")
-        refusal = message.get("refusal")
-        provider_error: str | None = None
-        if isinstance(raw_content, str):
-            content = raw_content
-            if not content.strip():
+        try:
+            choices = data.get("choices")
+            if not isinstance(choices, list) or not choices:
+                raise ProviderResponseError("OpenRouter returned no choices")
+            choice = choices[0]
+            if not isinstance(choice, dict):
+                raise ProviderResponseError(
+                    f"OpenRouter choice is not an object: {type(choice).__name__}"
+                )
+            message = choice.get("message")
+            if not isinstance(message, dict):
+                raise ProviderResponseError(
+                    f"OpenRouter message is not an object: {type(message).__name__}"
+                )
+            raw_content = message.get("content")
+            refusal = message.get("refusal")
+            refusal_is_explicit = refusal is not None and not (
+                isinstance(refusal, str) and not refusal.strip()
+            )
+            provider_error: str | None = None
+            if isinstance(raw_content, str) and raw_content.strip():
+                content = raw_content
+                if refusal_is_explicit:
+                    # An explicit refusal must block acceptance even when
+                    # message.content independently parses. The refusal text is not
+                    # persisted (it may echo untrusted input); a bounded digest keeps
+                    # it diagnosable.
+                    digest = hashlib.sha256(str(refusal).encode("utf-8", "replace")).hexdigest()[
+                        :16
+                    ]
+                    raise ProviderResponseError(
+                        "provider returned an explicit refusal; response rejected "
+                        f"(refusal_sha256={digest})"
+                    )
+            elif isinstance(raw_content, str):
+                content = ""
                 provider_error = (
                     f"empty content; refusal={refusal!r}"
                     if refusal is not None
                     else "empty content"
                 )
-        else:
-            content = ""
-            provider_error = (
-                f"non-string content; refusal={refusal!r}"
-                if refusal is not None
-                else f"non-string content: {type(raw_content).__name__}"
-            )
+            else:
+                content = ""
+                provider_error = (
+                    f"non-string content; refusal={refusal!r}"
+                    if refusal is not None
+                    else f"non-string content: {type(raw_content).__name__}"
+                )
+        except ProviderResponseError:
+            if attempt_id is not None:
+                self.ledger.settle_terminal(attempt_id, "REJECTED")
+            raise
         result = LLMResponse(
             content=content,
             request_id=data.get("id") or response.headers.get("x-request-id"),
@@ -236,7 +317,14 @@ class LLMClient:
             cost=usage.get("cost"),
             provider_error=provider_error,
         )
+        if attempt_id is not None:
+            self.ledger.settle_terminal(attempt_id, "RESPONSE_RETURNED")
         return result
+
+    def _settle_unknown(self, attempt_id: str, reason: str) -> None:
+        assert self.ledger is not None
+        self.ledger.settle_cost(attempt_id, COST_UNKNOWN, 0.0)
+        self.ledger.mark_unresolved(attempt_id, reason)
 
     def raise_if_cost_limit_exceeded(self) -> None:
         if self.cost_guard is not None:
