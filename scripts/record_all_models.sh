@@ -51,8 +51,16 @@ PY_TIME
 )"
 fi
 export LLM_RECORDING_STARTED_AT
-printf 'Recording session started at %s; cassettes: %s; rejected responses: %s\n' \
-  "$LLM_RECORDING_STARTED_AT" "$VCR_CASSETTES_ROOT" "$VCR_REJECTED_ROOT"
+
+# Durable paid budget scope. A generated scope is an explicit NEW authorization;
+# an operator-provided LLM_BUDGET_SCOPE_ID is a RESUME and must have history.
+if [[ -z "${LLM_BUDGET_SCOPE_ID:-}" ]]; then
+  LLM_BUDGET_SCOPE_ID="ipbox-recording-${LLM_RECORDING_STARTED_AT}"
+  export LLM_BUDGET_NEW=1
+fi
+export LLM_BUDGET_SCOPE_ID
+printf 'Recording session started at %s; budget scope: %s; cassettes: %s; rejected: %s\n' \
+  "$LLM_RECORDING_STARTED_AT" "$LLM_BUDGET_SCOPE_ID" "$VCR_CASSETTES_ROOT" "$VCR_REJECTED_ROOT"
 
 mapfile -t models < <(python - <<'PY_MODELS'
 from tests.llm.models import BENCHMARK_MODELS

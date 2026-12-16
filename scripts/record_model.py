@@ -29,6 +29,7 @@ from tests.llm.attempt_ledger import (  # noqa: E402
     SCOPE_ENV,
     AttemptLedger,
     BudgetBlockedError,
+    LedgerError,
     UnknownCostBlockedError,
     resolve_ledger_root,
 )
@@ -294,14 +295,49 @@ def main() -> int:
     if session_started_at > started_at + 1:
         parser.error("LLM_RECORDING_STARTED_AT cannot be in the future")
 
-    # Durable budget scope shared by record_all_models.sh, every child process and
-    # resumption of the same recording run. Never derived from cwd, cassette root
-    # or wall-clock process timestamps beyond the explicit run start.
+    # Durable budget scope is resolved lazily: pure offline validation of existing
+    # cassettes never needs a paid scope, but the first missing cassette does.
     ledger_root = resolve_ledger_root(None)
-    scope_id = os.environ.get(SCOPE_ENV) or f"ipbox-recording-{session_started_at:.0f}"
-    ledger = AttemptLedger(scope_id, root=ledger_root)
-    env[SCOPE_ENV] = scope_id
-    env[LEDGER_ROOT_ENV] = str(ledger_root)
+    ledger: AttemptLedger | None = None
+
+    def _ensure_ledger() -> AttemptLedger:
+        nonlocal ledger
+        if ledger is not None:
+            return ledger
+        explicit_scope = os.environ.get(SCOPE_ENV)
+        if explicit_scope:
+            scope_id = explicit_scope
+        elif os.environ.get("LLM_RECORDING_STARTED_AT"):
+            scope_id = f"ipbox-recording-{session_started_at:.0f}"
+        else:
+            parser.error(
+                f"paid recording requires an explicit budget scope: set {SCOPE_ENV} "
+                "(resume/new) or LLM_RECORDING_STARTED_AT (new run)"
+            )
+        try:
+            if os.environ.get("LLM_BUDGET_NEW") == "1":
+                ledger = AttemptLedger.new_scope(
+                    scope_id,
+                    per_model_limit=per_model_limit,
+                    total_limit=total_limit,
+                    root=ledger_root,
+                )
+                print(f"NEW budget scope {scope_id}", flush=True)
+            else:
+                # An explicit scope without LLM_BUDGET_NEW means RESUME: a missing
+                # marker is a hard failure, never an implicit new budget.
+                ledger = AttemptLedger.resume(
+                    scope_id,
+                    per_model_limit=per_model_limit,
+                    total_limit=total_limit,
+                    root=ledger_root,
+                )
+                print(f"RESUME budget scope {scope_id}", flush=True)
+        except LedgerError as exc:
+            parser.error(str(exc))
+        env[SCOPE_ENV] = scope_id
+        env[LEDGER_ROOT_ENV] = str(ledger_root)
+        return ledger
 
     try:
         scenarios = select_scenarios(list(SCENARIO_DIR.glob("*.yaml")), args.scenario)
@@ -345,12 +381,9 @@ def main() -> int:
         # Require a fresh process-level decision immediately before any missing
         # cassette can lead to a paid provider request.
         _require_paid_confirmation(parser)
+        active_ledger = _ensure_ledger()
         try:
-            ledger.check_budget(
-                args.model,
-                per_model_limit=per_model_limit,
-                total_limit=total_limit,
-            )
+            active_ledger.check_budget(args.model)
         except (BudgetBlockedError, UnknownCostBlockedError) as exc:
             print(f"COST GUARD: {exc}", file=sys.stderr)
             failures.append(path.stem)
@@ -374,11 +407,7 @@ def main() -> int:
             failures.append(path.stem)
             break
         try:
-            ledger.check_budget(
-                args.model,
-                per_model_limit=per_model_limit,
-                total_limit=total_limit,
-            )
+            active_ledger.check_budget(args.model)
         except (BudgetBlockedError, UnknownCostBlockedError) as exc:
             print(
                 f"COST GUARD EXCEEDED: {exc}. The request that crossed the limit was "
@@ -389,7 +418,7 @@ def main() -> int:
             break
 
     accepted_total = recorded_cost(model_dir, args.model)
-    ledger_totals = ledger.totals()
+    ledger_totals = ledger.totals() if ledger is not None else {"per_model": {}, "total": 0}
     model_session_paid = ledger_totals["per_model"].get(args.model, 0.0)
     global_session_paid = ledger_totals["total"]
     print(

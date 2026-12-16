@@ -187,6 +187,18 @@ Skrypty lokalne automatycznie czytają tylko dozwolone ustawienia z `.env`. Plik
 
 Recorder nie nadpisuje istniejącej kasety. Odrzucenia trafiają do skonfigurowanego `VCR_REJECTED_ROOT` — domyślnie do katalogu tymczasowego rozdzielonego per użytkownik (`ipbox_llm_rejected_<scope>`) — jako osobne, niezmienne pliki dla każdej płatnej próby, a wyniki diagnostyczne do `/tmp/ipbox_llm_responses/`. Odpowiedź z naliczonym `usage.cost`, lecz pustą albo odrzuconą treścią, również musi pozostać w tym rejestrze.
 
+### Trwały attempt ledger i zakres budżetu (#13)
+
+Każde fizyczne wywołanie transportowe otrzymuje trwały `attempt_id` przed wysłaniem. Ledger (`tests/llm/attempt_ledger.py`) jest kanonicznym źródłem decyzji budżetowej; proces nie utrzymuje równoległego licznika.
+
+- **Scope:** jawny `LLM_BUDGET_SCOPE_ID`. Nowy budżet wymaga `LLM_BUDGET_NEW=1` (utworzenie znacznika scope). Sam `LLM_BUDGET_SCOPE_ID` oznacza RESUME i wymaga istniejącej historii; brak markera to twardy błąd, nigdy niejawny nowy budżet. `record_all_models.sh` generuje nowy scope raz na przebieg i propaguje go do `record_model.py` i procesów potomnych.
+- **Storage:** `LLM_ATTEMPT_LEDGER_ROOT` (domyślnie `~/.local/state/ipbox-wizard-ai/paid-attempts`, poza repozytorium). Ledger nie jest commitowany ani pakowany. Na efemerycznym runnerze GitHub każda próba to jawny nowy scope; resume między utraconymi runnerami nie jest wspierany.
+- **Koszt:** `ZERO` / `KNOWN_NONZERO` / `UNKNOWN` jako `Decimal`; brak/niepoprawny koszt to `UNKNOWN`. `UNKNOWN` blokuje kolejne płatne wywołania w scope do jawnego reconciliation.
+- **Reconciliation:** tylko dla nierozliczonej próby, z referencją `operator:<token>`; nie może obniżyć już rozliczonego znanego kosztu ani ruszyć próby in-flight. Idempotentna dla identycznego wyniku, sprzeczna kończy się fail-closed.
+- **Retry:** wyłącznie 429/503/`ConnectTimeout`; `ConnectTimeout` to `NOT_SENT`/`ZERO`, a read timeout, zerwane połączenie i niejednoznaczne zakończenie pozostają `UNKNOWN`. `Retry-After` jest ograniczony (delta/HTTP-date, max 300 s).
+- **Prywatność:** tekst odmowy nie jest utrwalany — wyłącznie skrócony digest; ledger i diagnostyka nie zawierają sekretów ani prywatnych payloadów.
+
+
 Nie ma `--force`. Nie ponawiaj błędu semantycznego aż do uzyskania „szczęśliwej” odpowiedzi.
 
 ## 7. Playback offline

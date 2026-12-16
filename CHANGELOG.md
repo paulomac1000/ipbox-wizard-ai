@@ -12,6 +12,9 @@
 - Regresja cross-process: płatny błąd HTTP przed utworzeniem `LLMResponse` pozostaje rozliczony w kolejnym procesie i blokuje dalsze requesty; UNKNOWN również blokuje; pozostały budżet nadal dopuszcza request.
 - Retry są rozliczane osobno, bez podwójnego liczenia reprezentacji accepted/rejected; awaria zapisu ledgera fail-closed, corrupt state odrzucany.
 - Zachowano pełną macierz VCR 8 × 46 = 368 kaset bez zmian surowej odpowiedzi, kosztu, `recorded_at` ani provenance; `llm.recording.attempt_accounting.durable` jest teraz `DIRECT` w raporcie dowodów.
+- Utwardzono zakres budżetu: jawny `LLM_BUDGET_SCOPE_ID`; nowy scope wymaga `LLM_BUDGET_NEW=1`, a sam identyfikator oznacza RESUME i brak historii jest twardym błędem — retry/resume nie resetuje budżetu.
+- Reconciliation wymaga referencji `operator:<token>`, nie obniża znanego kosztu i nie dotyczy prób in-flight; ledger waliduje schema, przejścia i kwoty jako `Decimal`, a brak kosztu nie jest zerem.
+- Retry ograniczono do 429/503/ConnectTimeout z ograniczonym `Retry-After`; read timeout i zerwane połączenie pozostają `UNKNOWN`. Diagnostyka odmowy to wyłącznie digest.
 - Zakres: bez płatnych wywołań, bez zmiany silnika podatkowego, bez implementacji #14/#18.
 
 ## 0.6.0 — 16 grudnia 2026

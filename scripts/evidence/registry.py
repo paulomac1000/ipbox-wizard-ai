@@ -312,16 +312,23 @@ CAPABILITIES: tuple[Capability, ...] = (
         invariant="Every billed transport attempt needs a durable, reconcilable ledger entry.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
         unit_tests=(
-            "tests/unit/test_attempt_ledger.py::test_unknown_cost_blocks_until_reconciled",
+            "tests/unit/test_attempt_ledger.py::test_missing_explicit_scope_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_new_scope_then_resume_preserves_cost",
+            "tests/unit/test_attempt_ledger.py::test_resume_may_not_raise_limits",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_billed_failure_blocks_next",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_unknown_blocks_next",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_remaining_budget_admits",
             "tests/unit/test_attempt_ledger.py::"
-            "test_conflicting_cost_is_rejected_and_becomes_unresolved",
-            "tests/unit/test_attempt_ledger.py::"
-            "test_cross_process_billed_failure_blocks_next_process",
-            "tests/unit/test_attempt_ledger.py::"
-            "test_cross_process_unknown_cost_blocks_next_process",
-            "tests/unit/test_attempt_ledger.py::test_cross_process_remaining_budget_still_admits",
+            "test_cross_process_restart_without_scope_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_known_cost_cannot_be_lowered",
+            "tests/unit/test_attempt_ledger.py::test_unknown_resolved_with_qualified_authority",
+            "tests/unit/test_attempt_ledger.py::test_conflicting_cost_settlement_rejected",
+            "tests/unit/test_attempt_ledger.py::test_torn_ledger_rejected",
             "tests/unit/test_attempt_ledger.py::test_persistence_failure_fails_closed",
             "tests/unit/test_attempt_ledger.py::test_retry_attempts_are_counted_separately",
+            "tests/unit/test_attempt_ledger.py::test_crash_after_admit_leaves_unresolved",
+            "tests/unit/test_attempt_ledger.py::test_crash_after_cost_preserves_cost",
+            "tests/unit/test_attempt_ledger.py::test_concurrent_processes_no_double_count",
         ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(

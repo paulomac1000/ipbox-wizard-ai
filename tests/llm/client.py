@@ -16,118 +16,43 @@ import requests
 from .attempt_ledger import (
     COST_UNKNOWN,
     COST_ZERO,
+    OUTCOME_NOT_SENT,
+    OUTCOME_REJECTED,
+    OUTCOME_RESPONSE_RETURNED,
     AttemptLedger,
+    BudgetBlockedError,
+    UnknownCostBlockedError,
     classify_cost,
     request_identity,
 )
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1/chat/completions"
+MAX_RETRY_SLEEP_SECONDS = 300.0
 
 
 class PaidCostLimitError(RuntimeError):
-    """Raised when a paid pytest run reaches or exceeds its declared budget."""
+    """Raised when a paid run reaches/exceeds its durable budget."""
 
 
 class ProviderResponseError(RuntimeError):
-    """Raised when a provider payload is structurally malformed.
-
-    This is a controlled transport/admission failure: it replaces the incidental
-    ``AttributeError``/``KeyError``/``TypeError`` that raw, untrusted JSON would
-    otherwise raise while the response is interpreted.
-    """
+    """Raised when a provider payload is structurally malformed (controlled)."""
 
 
-class PaidCostGuard:
-    """Process-local paid-cost accounting shared by the session-scoped client."""
+def _env_limit(name: str) -> float:
+    value = environ.get(name)
+    if value is None:
+        raise ValueError(f"{name} is required for paid runs")
+    try:
+        number = float(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a finite positive number") from exc
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return number
 
-    def __init__(self, per_model_limit: float, total_limit: float) -> None:
-        self.per_model_limit = self._positive("LLM_MAX_COST_PER_MODEL_USD", per_model_limit)
-        self.total_limit = self._positive("LLM_MAX_TOTAL_COST_USD", total_limit)
-        self.model_costs: dict[str, float] = {}
-        self.total_cost = 0.0
-        self._exceeded_message: str | None = None
 
-    @staticmethod
-    def _positive(name: str, value: object) -> float:
-        if isinstance(value, bool):
-            raise ValueError(f"{name} must be a finite positive number")
-        try:
-            number = float(value)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"{name} must be a finite positive number") from exc
-        if not math.isfinite(number) or number <= 0:
-            raise ValueError(f"{name} must be a finite positive number")
-        return number
-
-    @staticmethod
-    def _cost(value: object) -> float:
-        if isinstance(value, bool):
-            raise PaidCostLimitError("provider response cost must be a finite non-negative number")
-        try:
-            number = float(value)
-        except (TypeError, ValueError) as exc:
-            raise PaidCostLimitError(
-                "provider response cost must be a finite non-negative number"
-            ) from exc
-        if not math.isfinite(number) or number < 0:
-            raise PaidCostLimitError("provider response cost must be a finite non-negative number")
-        return number
-
-    @classmethod
-    def from_environment(cls) -> PaidCostGuard:
-        return cls(
-            environ.get("LLM_MAX_COST_PER_MODEL_USD"),
-            environ.get("LLM_MAX_TOTAL_COST_USD"),
-        )
-
-    def require_request_allowed(self, model: str) -> None:
-        if self._exceeded_message is not None:
-            raise PaidCostLimitError(self._exceeded_message)
-        model_cost = self.model_costs.get(model, 0.0)
-        if model_cost >= self.per_model_limit:
-            raise PaidCostLimitError(
-                f"paid cost limit reached for {model}: "
-                f"${model_cost:.6f} / ${self.per_model_limit:.6f}"
-            )
-        if self.total_cost >= self.total_limit:
-            raise PaidCostLimitError(
-                f"total paid cost limit reached: ${self.total_cost:.6f} / ${self.total_limit:.6f}"
-            )
-
-    def block_unaccounted_response(self, reason: str) -> None:
-        self._exceeded_message = (
-            "paid response could not be cost-accounted fail-closed: "
-            f"{reason}. No further provider request is allowed."
-        )
-
-    def account_cost(self, model: str, value: object) -> None:
-        try:
-            cost = self._cost(value)
-        except PaidCostLimitError as exc:
-            self.block_unaccounted_response(str(exc))
-            return
-        model_cost = self.model_costs.get(model, 0.0) + cost
-        total_cost = self.total_cost + cost
-        if not math.isfinite(model_cost) or not math.isfinite(total_cost):
-            raise PaidCostLimitError("paid cost accumulation overflowed")
-        self.model_costs[model] = model_cost
-        self.total_cost = total_cost
-
-        violations: list[str] = []
-        if model_cost > self.per_model_limit:
-            violations.append(f"{model} paid ${model_cost:.6f} > ${self.per_model_limit:.6f}")
-        if total_cost > self.total_limit:
-            violations.append(f"total paid ${total_cost:.6f} > ${self.total_limit:.6f}")
-        if violations:
-            self._exceeded_message = (
-                "paid cost guard exceeded after accounting the latest response; "
-                + "; ".join(violations)
-                + ". No further provider request is allowed."
-            )
-
-    def raise_if_exceeded(self) -> None:
-        if self._exceeded_message is not None:
-            raise PaidCostLimitError(self._exceeded_message)
+def _refusal_digest(refusal: object) -> str:
+    return hashlib.sha256(str(refusal).encode("utf-8", "replace")).hexdigest()[:16]
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,12 +73,7 @@ class LLMResponse:
 
 @dataclass(frozen=True, slots=True)
 class TransportAttempt:
-    """One transport call: the response plus the exact payload that was sent.
-
-    ``payload`` is the very object handed to the HTTP client, so a recording
-    identity derived from it is bound to the actual transport argument rather
-    than to a later re-derivation.
-    """
+    """One transport call: the response plus the exact payload that was sent."""
 
     response: LLMResponse
     payload: dict[str, Any]
@@ -172,24 +92,31 @@ class LLMClient:
         self.api_key = environ.get("OPENROUTER_API_KEY")
         if require_api_key and not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
-        self.cost_guard = PaidCostGuard.from_environment() if enforce_cost_limits else None
-        self.ledger = AttemptLedger.from_environment() if enforce_cost_limits else None
+        self._last_model = ""
+        if enforce_cost_limits:
+            self.ledger: AttemptLedger | None = AttemptLedger.from_environment(
+                per_model_limit=_env_limit("LLM_MAX_COST_PER_MODEL_USD"),
+                total_limit=_env_limit("LLM_MAX_TOTAL_COST_USD"),
+            )
+        else:
+            self.ledger = None
 
     def call(self, payload: dict[str, Any], timeout: int = 180) -> LLMResponse:
         if not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
         model = str(payload["model"])
-        if self.cost_guard is not None:
-            self.cost_guard.require_request_allowed(model)
+        self._last_model = model
         attempt_id: str | None = None
         if self.ledger is not None:
-            # Durable pre-send admission: fail closed before any transport call.
-            attempt_id = self.ledger.admit(
-                model,
-                per_model_limit=self.cost_guard.per_model_limit,
-                total_limit=self.cost_guard.total_limit,
-                request_hash=request_identity(payload),
-            )
+            try:
+                attempt_id = self.ledger.admit(model, request_hash=request_identity(payload))
+            except BudgetBlockedError as exc:
+                raise PaidCostLimitError(f"{exc}. No further provider request is allowed.") from exc
+            except UnknownCostBlockedError as exc:
+                raise PaidCostLimitError(
+                    f"paid response could not be cost-accounted fail-closed: {exc}. "
+                    "No further provider request is allowed."
+                ) from exc
         try:
             response = requests.post(
                 OPENROUTER_BASE,
@@ -203,9 +130,14 @@ class LLMClient:
                 timeout=timeout,
             )
         except requests.ConnectTimeout:
+            # Connect phase timed out before request bytes were sent: no charge.
             if attempt_id is not None:
-                self.ledger.settle_cost(attempt_id, COST_ZERO, 0.0)
-                self.ledger.settle_terminal(attempt_id, "NOT_SENT")
+                self.ledger.settle_cost(attempt_id, COST_ZERO, 0)
+                self.ledger.settle_terminal(attempt_id, OUTCOME_NOT_SENT)
+            raise
+        except requests.ReadTimeout:
+            if attempt_id is not None:
+                self.ledger.mark_unresolved(attempt_id, "read timeout: outcome unknown")
             raise
         except requests.RequestException as exc:
             if attempt_id is not None:
@@ -221,88 +153,35 @@ class LLMClient:
         try:
             data = response.json()
         except (TypeError, ValueError) as exc:
-            if self.cost_guard is not None:
-                self.cost_guard.block_unaccounted_response("provider returned invalid JSON")
             if attempt_id is not None:
                 self._settle_unknown(attempt_id, "invalid JSON: cost unknown")
             if http_error is not None:
                 raise http_error from exc
             raise
         if not isinstance(data, dict):
-            if self.cost_guard is not None:
-                self.cost_guard.block_unaccounted_response("provider JSON root is not an object")
             if attempt_id is not None:
                 self._settle_unknown(attempt_id, "non-object JSON root: cost unknown")
             if http_error is not None:
                 raise http_error
             raise ValueError("OpenRouter response root must be an object")
-        usage = data.get("usage") or {}
-        if not isinstance(usage, dict):
-            usage = {}
-        if self.cost_guard is not None:
-            self.cost_guard.account_cost(model, usage.get("cost"))
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         if attempt_id is not None:
-            # Account the known cost durably *before* any later failure can discard it.
+            # Account known cost durably before any later failure can discard it.
             cost_state, cost_value = classify_cost(usage.get("cost"))
             self.ledger.settle_cost(attempt_id, cost_state, cost_value)
             if cost_state == COST_UNKNOWN:
                 self.ledger.mark_unresolved(attempt_id, "missing or invalid provider cost")
         if http_error is not None:
             if attempt_id is not None:
-                self.ledger.settle_terminal(attempt_id, "REJECTED")
+                self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
             raise http_error
         try:
-            choices = data.get("choices")
-            if not isinstance(choices, list) or not choices:
-                raise ProviderResponseError("OpenRouter returned no choices")
-            choice = choices[0]
-            if not isinstance(choice, dict):
-                raise ProviderResponseError(
-                    f"OpenRouter choice is not an object: {type(choice).__name__}"
-                )
-            message = choice.get("message")
-            if not isinstance(message, dict):
-                raise ProviderResponseError(
-                    f"OpenRouter message is not an object: {type(message).__name__}"
-                )
-            raw_content = message.get("content")
-            refusal = message.get("refusal")
-            refusal_is_explicit = refusal is not None and not (
-                isinstance(refusal, str) and not refusal.strip()
-            )
-            provider_error: str | None = None
-            if isinstance(raw_content, str) and raw_content.strip():
-                content = raw_content
-                if refusal_is_explicit:
-                    # An explicit refusal must block acceptance even when
-                    # message.content independently parses. The refusal text is not
-                    # persisted (it may echo untrusted input); a bounded digest keeps
-                    # it diagnosable.
-                    digest = hashlib.sha256(str(refusal).encode("utf-8", "replace")).hexdigest()[
-                        :16
-                    ]
-                    raise ProviderResponseError(
-                        "provider returned an explicit refusal; response rejected "
-                        f"(refusal_sha256={digest})"
-                    )
-            elif isinstance(raw_content, str):
-                content = ""
-                provider_error = (
-                    f"empty content; refusal={refusal!r}"
-                    if refusal is not None
-                    else "empty content"
-                )
-            else:
-                content = ""
-                provider_error = (
-                    f"non-string content; refusal={refusal!r}"
-                    if refusal is not None
-                    else f"non-string content: {type(raw_content).__name__}"
-                )
+            content, provider_error = self._admit_message(data)
         except ProviderResponseError:
             if attempt_id is not None:
-                self.ledger.settle_terminal(attempt_id, "REJECTED")
+                self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
             raise
+        choice = data["choices"][0]
         result = LLMResponse(
             content=content,
             request_id=data.get("id") or response.headers.get("x-request-id"),
@@ -318,17 +197,66 @@ class LLMClient:
             provider_error=provider_error,
         )
         if attempt_id is not None:
-            self.ledger.settle_terminal(attempt_id, "RESPONSE_RETURNED")
+            self.ledger.settle_terminal(attempt_id, OUTCOME_RESPONSE_RETURNED)
         return result
+
+    @staticmethod
+    def _admit_message(data: dict[str, Any]) -> tuple[str, str | None]:
+        """One canonical admission for content/refusal shapes.
+
+        Every refusal shape is sanitized to a bounded digest; raw refusal text is
+        never embedded, so it cannot leak into exceptions or rejected records.
+        """
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise ProviderResponseError("OpenRouter returned no choices")
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise ProviderResponseError(
+                f"OpenRouter choice is not an object: {type(choice).__name__}"
+            )
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise ProviderResponseError(
+                f"OpenRouter message is not an object: {type(message).__name__}"
+            )
+        raw_content = message.get("content")
+        refusal = message.get("refusal")
+        refusal_present = refusal is not None and not (
+            isinstance(refusal, str) and not refusal.strip()
+        )
+        digest = _refusal_digest(refusal) if refusal_present else None
+        if isinstance(raw_content, str) and raw_content.strip():
+            if refusal_present:
+                raise ProviderResponseError(
+                    "provider returned an explicit refusal; response rejected "
+                    f"(refusal_sha256={digest})"
+                )
+            return raw_content, None
+        if isinstance(raw_content, str):
+            if refusal_present:
+                return "", f"empty content; refusal_sha256={digest}"
+            return "", "empty content"
+        if refusal_present:
+            return "", f"non-string content; refusal_sha256={digest}"
+        return "", f"non-string content: {type(raw_content).__name__}"
 
     def _settle_unknown(self, attempt_id: str, reason: str) -> None:
         assert self.ledger is not None
-        self.ledger.settle_cost(attempt_id, COST_UNKNOWN, 0.0)
+        self.ledger.settle_cost(attempt_id, COST_UNKNOWN, 0)
         self.ledger.mark_unresolved(attempt_id, reason)
 
     def raise_if_cost_limit_exceeded(self) -> None:
-        if self.cost_guard is not None:
-            self.cost_guard.raise_if_exceeded()
+        if self.ledger is not None:
+            try:
+                self.ledger.assert_qualified(self._last_model)
+            except BudgetBlockedError as exc:
+                raise PaidCostLimitError(f"{exc}. No further provider request is allowed.") from exc
+            except UnknownCostBlockedError as exc:
+                raise PaidCostLimitError(
+                    f"paid response could not be cost-accounted fail-closed: {exc}. "
+                    "No further provider request is allowed."
+                ) from exc
 
     @staticmethod
     def _retry_after_seconds(response: requests.Response | None) -> float | None:
@@ -337,8 +265,9 @@ class LLMClient:
         value = response.headers.get("Retry-After")
         if not value:
             return None
+        value = value.strip()
         try:
-            return max(0.0, float(value))
+            seconds = float(value)
         except ValueError:
             try:
                 retry_at = parsedate_to_datetime(value)
@@ -346,7 +275,14 @@ class LLMClient:
                 return None
             if retry_at.tzinfo is None:
                 retry_at = retry_at.replace(tzinfo=UTC)
-            return max(0.0, (retry_at - datetime.now(UTC)).total_seconds())
+            seconds = (retry_at - datetime.now(UTC)).total_seconds()
+        if seconds != seconds:  # NaN
+            return None
+        if seconds == float("inf"):
+            return MAX_RETRY_SLEEP_SECONDS
+        if seconds < 0:
+            return 0.0
+        return min(seconds, MAX_RETRY_SLEEP_SECONDS)
 
     def call_with_retry(
         self,
@@ -372,6 +308,7 @@ class LLMClient:
                 if attempt == retries:
                     raise
             if attempt < retries:
-                time.sleep(sleep_seconds if sleep_seconds is not None else delay * (attempt + 1))
+                wait = sleep_seconds if sleep_seconds is not None else delay * (attempt + 1)
+                time.sleep(min(max(0.0, wait), MAX_RETRY_SLEEP_SECONDS))
         assert last_error is not None
         raise last_error
