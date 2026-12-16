@@ -24,7 +24,7 @@ from scripts.migrate_vcr_provenance import (
 )
 from scripts.refresh_vcr_metadata import refresh_model
 from scripts.vcr_precommit import validate_model
-from tests.llm.client import LLMClient, LLMResponse
+from tests.llm.client import LLMClient, LLMResponse, TransportAttempt
 from tests.llm.models import model_slug
 from tests.llm.oracle import compute_reference
 from tests.llm.request_spec import LLMRequestSpec
@@ -49,6 +49,11 @@ SCENARIO_ID = "01_basic_linear"
 
 
 # --------------------------------------------------------------------------- helpers
+def attempt(resp, request) -> TransportAttempt:
+    """Wrap a synthetic response in the real transport-attempt contract."""
+    return TransportAttempt(response=resp, payload=request.api_payload())
+
+
 def _base_spec(**overrides) -> LLMRequestSpec:
     values = {
         "provider": "openrouter",
@@ -113,7 +118,7 @@ def _record_cassette(monkeypatch, tmp_path: Path, request: LLMRequestSpec | None
         scenario=scenario,
         scenario_path=path,
         request=request or _base_spec(),
-        api_call=lambda _: _response(),
+        api_call=lambda req: attempt(_response(), req),
         validate_response=_validated,
     )
     return scenario, path, recorder
@@ -284,7 +289,7 @@ def test_historical_only_recording_is_never_exact_request_eligible(tmp_path, mon
 
 
 def test_unknown_provenance_cannot_be_promoted_by_validation() -> None:
-    with pytest.raises(ValueError, match="code revision evidence"):
+    with pytest.raises(ValueError, match="capture evidence or a historical revision"):
         RecordingProvenance(
             spec_hash="a" * 64,
             transport_payload_hash="b" * 64,

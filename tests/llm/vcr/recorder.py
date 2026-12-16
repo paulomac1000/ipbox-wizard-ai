@@ -290,7 +290,7 @@ class VCRRecorder:
                 provenance_status=ProvenanceStatus.VERIFIED,
                 evidence=RecordingEvidence(
                     recording_revision="controlled-recorder/v2",
-                    code_revision_evidence=f"engine:{engine_hash}",
+                    code_revision_evidence=None,
                     reconstruction=(
                         "captured-at-transport"
                         if captured.captured

@@ -99,7 +99,9 @@ Fingerprint obejmuje treściowy hash silnika, treściowy hash harnessu VCR, scen
 
 `tests/llm/models.py` nie należy do `engine_source_hash`, ponieważ profil danego modelu jest już częścią pełnego `request_hash`. Dodanie nowej rodziny nie powinno unieważniać kaset pozostałych modeli. Zmiana parametrów istniejącego modelu nadal zmienia jego request hash i unieważnia jego kasety.
 
-Nie kopiuj ręcznie odpowiedzi, hashy, fingerprintów, manifestu ani `parsed_response`. Jeżeli zmienia się wyłącznie deterministyczny kod lub metadane, `scripts/refresh_vcr_metadata.py --all-models --write` może ponownie zwalidować istniejące surowe odpowiedzi bez requestów API; każda niezgodna odpowiedź albo zmieniony request zatrzymuje proces.
+Nie kopiuj ręcznie odpowiedzi, hashy, fingerprintów, manifestu ani `parsed_response`. Jeżeli zmienia się wyłącznie deterministyczny kod lub metadane, `scripts/refresh_vcr_metadata.py --all-models --write` może ponownie zwalidować istniejące surowe odpowiedzi bez requestów API; niezgodna odpowiedź albo sprzeczna tożsamość zatrzymuje proces, a zmieniony request daje jawne `historical-only`.
+
+Zmieniony request nie zatrzymuje odświeżania: kaseta otrzymuje jawny `historical-only`, a bramka exact-request odrzuca ją przy pre-commit i playbacku. Proces zatrzymuje się przy niezgodnej semantyce odpowiedzi albo przy sprzecznej tożsamości zapisu — wtedy usuń tylko wskazane kasety i nagraj je ponownie.
 
 Migracja schematu kaset jest jednorazowa i audytowalna: `scripts/audit_vcr_legacy_provenance.py` odtwarza historyczną tożsamość requestu własnym kodem każdej generacji, a `scripts/migrate_vcr_provenance.py` wiąże starą tożsamość z nową bez zmiany surowej odpowiedzi, kosztu, `recorded_at` i `request_id`. Pełny przebieg 368 rekordów: `verified=368`, `exact=368`.
 

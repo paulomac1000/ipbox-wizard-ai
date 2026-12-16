@@ -178,6 +178,24 @@ def _load_v1(path: Path) -> dict[str, Any]:
     return data
 
 
+def _raw_response_digest(response: str) -> str:
+    return hashlib.sha256(response.encode("utf-8")).hexdigest()
+
+
+def _require_historical_response(
+    record: dict[str, Any], response: str, model: str, scenario_id: str
+) -> None:
+    """Seal only a response that matches the committed historical bytes (CR: no guessing)."""
+    expected = record.get("historical_response_sha256")
+    if not isinstance(expected, str) or not _valid_digest(expected):
+        raise MigrationError(f"{model}/{scenario_id}: audit has no historical response digest")
+    if _raw_response_digest(response) != expected:
+        raise MigrationError(
+            f"{model}/{scenario_id}: raw response differs from the committed historical "
+            "response; refusing to seal modified content"
+        )
+
+
 def _valid_digest(value: Any) -> bool:
     return (
         isinstance(value, str)
@@ -365,6 +383,12 @@ def prepare_model(
             continue
 
         legacy = _load_v1(path)
+        if legacy["meta"]["requested_model"] != model or legacy["meta"]["returned_model"] != model:
+            raise MigrationError(
+                f"{model}/{scenario_id}: legacy cassette model identity does not match the "
+                "destination model"
+            )
+        _require_historical_response(record, legacy["response"], model, scenario_id)
         recorded_spec_hash = legacy["meta"]["request_hash"]
         earliest = _qualifying_reconstruction(record, model, scenario_id, recorded_spec_hash)
         cassette = migrate_cassette(

@@ -23,11 +23,12 @@
     }
   ],
   "cassette_root": "/home/pablo/src/ipbox-wizard-ai/tests/llm/vcr/cassettes",
-  "generated_at": "2026-12-15T23:36:00.077527+00:00",
-  "generated_from_revision": "71745d90be1ad643840205991860b1197be4cd49",
+  "generated_at": "2026-12-16T01:21:44.918812+00:00",
+  "generated_from_revision": "048ab75dfb6af24937eef2766e7df8fcc3654595",
   "records": {
     "anthropic/claude-haiku-4.5/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -53,6 +54,7 @@
     },
     "anthropic/claude-haiku-4.5/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -78,6 +80,7 @@
     },
     "anthropic/claude-haiku-4.5/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -103,6 +106,7 @@
     },
     "anthropic/claude-haiku-4.5/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -128,6 +132,7 @@
     },
     "anthropic/claude-haiku-4.5/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -153,6 +158,7 @@
     },
     "anthropic/claude-haiku-4.5/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -178,6 +184,7 @@
     },
     "anthropic/claude-haiku-4.5/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4cd6abed8b016c26db1abf5c397bc78ded3cf8feba957d15194651bd2ebdfd84",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -203,6 +210,7 @@
     },
     "anthropic/claude-haiku-4.5/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -228,6 +236,7 @@
     },
     "anthropic/claude-haiku-4.5/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -253,6 +262,7 @@
     },
     "anthropic/claude-haiku-4.5/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -278,6 +288,7 @@
     },
     "anthropic/claude-haiku-4.5/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -303,6 +314,7 @@
     },
     "anthropic/claude-haiku-4.5/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -328,6 +340,7 @@
     },
     "anthropic/claude-haiku-4.5/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -353,6 +366,7 @@
     },
     "anthropic/claude-haiku-4.5/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -378,6 +392,7 @@
     },
     "anthropic/claude-haiku-4.5/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -403,6 +418,7 @@
     },
     "anthropic/claude-haiku-4.5/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -428,6 +444,7 @@
     },
     "anthropic/claude-haiku-4.5/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -453,6 +470,7 @@
     },
     "anthropic/claude-haiku-4.5/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -478,6 +496,7 @@
     },
     "anthropic/claude-haiku-4.5/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -503,6 +522,7 @@
     },
     "anthropic/claude-haiku-4.5/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -528,6 +548,7 @@
     },
     "anthropic/claude-haiku-4.5/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -553,6 +574,7 @@
     },
     "anthropic/claude-haiku-4.5/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -578,6 +600,7 @@
     },
     "anthropic/claude-haiku-4.5/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bcfbc0596f0307fca8247f6de53ea4258ec8cab87aa40bc45f094b6764a9af9a",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -603,6 +626,7 @@
     },
     "anthropic/claude-haiku-4.5/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -628,6 +652,7 @@
     },
     "anthropic/claude-haiku-4.5/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -653,6 +678,7 @@
     },
     "anthropic/claude-haiku-4.5/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -678,6 +704,7 @@
     },
     "anthropic/claude-haiku-4.5/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -703,6 +730,7 @@
     },
     "anthropic/claude-haiku-4.5/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d18d23282d531c03f3a686a93cc885b959cc6b6ebf1ad3eb550ce754118020e4",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -728,6 +756,7 @@
     },
     "anthropic/claude-haiku-4.5/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -753,6 +782,7 @@
     },
     "anthropic/claude-haiku-4.5/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "94e8539277a6e34e76c2ce67a29759b0171f1e9578b98bd00c2c13120c7e87b1",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -778,6 +808,7 @@
     },
     "anthropic/claude-haiku-4.5/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -803,6 +834,7 @@
     },
     "anthropic/claude-haiku-4.5/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -828,6 +860,7 @@
     },
     "anthropic/claude-haiku-4.5/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -853,6 +886,7 @@
     },
     "anthropic/claude-haiku-4.5/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -878,6 +912,7 @@
     },
     "anthropic/claude-haiku-4.5/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -903,6 +938,7 @@
     },
     "anthropic/claude-haiku-4.5/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -928,6 +964,7 @@
     },
     "anthropic/claude-haiku-4.5/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -953,6 +990,7 @@
     },
     "anthropic/claude-haiku-4.5/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d9c914bba5b52cf7b1c3e0f2ea38bad716911bb7f1871c1df19e919ffa7904c7",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -978,6 +1016,7 @@
     },
     "anthropic/claude-haiku-4.5/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1003,6 +1042,7 @@
     },
     "anthropic/claude-haiku-4.5/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1028,6 +1068,7 @@
     },
     "anthropic/claude-haiku-4.5/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1053,6 +1094,7 @@
     },
     "anthropic/claude-haiku-4.5/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1078,6 +1120,7 @@
     },
     "anthropic/claude-haiku-4.5/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1103,6 +1146,7 @@
     },
     "anthropic/claude-haiku-4.5/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d74b6d5c7dbae464a9fc458d4033c27a8cd022c6023271715da645c20ed11136",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1128,6 +1172,7 @@
     },
     "anthropic/claude-haiku-4.5/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1153,6 +1198,7 @@
     },
     "anthropic/claude-haiku-4.5/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "anthropic/claude-haiku-4.5",
       "reconstructions": [
         {
@@ -1178,6 +1224,7 @@
     },
     "deepseek/deepseek-chat-v3.1/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e132017350996afc670bb403ea49d815ff77bd47579557a4c546003c767ec21c",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1203,6 +1250,7 @@
     },
     "deepseek/deepseek-chat-v3.1/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "2ea5471d675c262120648d73061dbbebff5f7b416e30e53b1d649a807af1e5fa",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1228,6 +1276,7 @@
     },
     "deepseek/deepseek-chat-v3.1/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1253,6 +1302,7 @@
     },
     "deepseek/deepseek-chat-v3.1/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "ef5f30e1fbbfa18bb6394418dbef4daeb2df8bbe72d1486972c64f82e841539c",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1278,6 +1328,7 @@
     },
     "deepseek/deepseek-chat-v3.1/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "9a61cc14685e1d0f604062ee89c46bcc78775bb3608c6c04f6dbe541cb3cd0e6",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1303,6 +1354,7 @@
     },
     "deepseek/deepseek-chat-v3.1/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "fe4e029478c41298abf50762740c9013df57dc7ff5437d1ffc1885fa8ade64fe",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1328,6 +1380,7 @@
     },
     "deepseek/deepseek-chat-v3.1/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bf686ed98cb2c540793e87aef15b14fe15db5cef82751b74ea25341591776a84",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1353,6 +1406,7 @@
     },
     "deepseek/deepseek-chat-v3.1/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3be67d0ec6cc6d1fbac734d2b3f5a9eed22536fdd275b976550b6bbb58377647",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1378,6 +1432,7 @@
     },
     "deepseek/deepseek-chat-v3.1/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1403,6 +1458,7 @@
     },
     "deepseek/deepseek-chat-v3.1/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1e4ef9fe20e90b25d9a68f73fc6627b86b814787f44d75c2b34f64afee2e08e6",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1428,6 +1484,7 @@
     },
     "deepseek/deepseek-chat-v3.1/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c0cb3dc8481396491a1da88f6b64d9a07f8c7333bd5fcd9398cf5021321a73a2",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1453,6 +1510,7 @@
     },
     "deepseek/deepseek-chat-v3.1/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1478,6 +1536,7 @@
     },
     "deepseek/deepseek-chat-v3.1/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1503,6 +1562,7 @@
     },
     "deepseek/deepseek-chat-v3.1/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "2127e49787f104aaa35e6750b947b1fd4aad339707486cfd4d32b65534f97f17",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1528,6 +1588,7 @@
     },
     "deepseek/deepseek-chat-v3.1/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "2127e49787f104aaa35e6750b947b1fd4aad339707486cfd4d32b65534f97f17",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1553,6 +1614,7 @@
     },
     "deepseek/deepseek-chat-v3.1/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1578,6 +1640,7 @@
     },
     "deepseek/deepseek-chat-v3.1/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "881553793a12a174cbd0a94590ed708d08f7d26451712718bb3bd0e1da2679d9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1603,6 +1666,7 @@
     },
     "deepseek/deepseek-chat-v3.1/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "881553793a12a174cbd0a94590ed708d08f7d26451712718bb3bd0e1da2679d9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1628,6 +1692,7 @@
     },
     "deepseek/deepseek-chat-v3.1/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1653,6 +1718,7 @@
     },
     "deepseek/deepseek-chat-v3.1/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1678,6 +1744,7 @@
     },
     "deepseek/deepseek-chat-v3.1/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1703,6 +1770,7 @@
     },
     "deepseek/deepseek-chat-v3.1/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "29f008d0f250432c65ffd91cf17d7fc39c8539faf4c6d14e22e61dd307fc7055",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1728,6 +1796,7 @@
     },
     "deepseek/deepseek-chat-v3.1/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "95383ea126f44e9dc84ce454b6b5bc1797f0ac0f5c976d9bb5354acca1006c68",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1753,6 +1822,7 @@
     },
     "deepseek/deepseek-chat-v3.1/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1778,6 +1848,7 @@
     },
     "deepseek/deepseek-chat-v3.1/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1803,6 +1874,7 @@
     },
     "deepseek/deepseek-chat-v3.1/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00afd4c31dfb45bba841d7ab7cbebcd6e4881afa67c6e68162d4ce85039bdc54",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1828,6 +1900,7 @@
     },
     "deepseek/deepseek-chat-v3.1/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1853,6 +1926,7 @@
     },
     "deepseek/deepseek-chat-v3.1/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "70da354bd66c741228fbddba82fba4cb3ae0a405701897ef967e3ead20141359",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1878,6 +1952,7 @@
     },
     "deepseek/deepseek-chat-v3.1/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3b9630e7e9773416d181a91fffbd3ce1fe79cd85bd7cadd8f40e18470992ba9f",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1903,6 +1978,7 @@
     },
     "deepseek/deepseek-chat-v3.1/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "152a4953cc9b3ea761b256a4c89582b8db4f23603719a0b121cb2e519b305d6f",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1928,6 +2004,7 @@
     },
     "deepseek/deepseek-chat-v3.1/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "fe4e029478c41298abf50762740c9013df57dc7ff5437d1ffc1885fa8ade64fe",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1953,6 +2030,7 @@
     },
     "deepseek/deepseek-chat-v3.1/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "881553793a12a174cbd0a94590ed708d08f7d26451712718bb3bd0e1da2679d9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -1978,6 +2056,7 @@
     },
     "deepseek/deepseek-chat-v3.1/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3b9630e7e9773416d181a91fffbd3ce1fe79cd85bd7cadd8f40e18470992ba9f",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2003,6 +2082,7 @@
     },
     "deepseek/deepseek-chat-v3.1/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "7618d0e4f117643371961e5c711f60156a69a1a71f03b24d83bdd0a37333ac27",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2028,6 +2108,7 @@
     },
     "deepseek/deepseek-chat-v3.1/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "cfbb039392a3f958d87f1b1454f5b8d84fde938b353705cb88310f24558b7cf7",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2053,6 +2134,7 @@
     },
     "deepseek/deepseek-chat-v3.1/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "fe6592a28ef3d0d8cdc1067474905e9837eb185e6f8c5762d97b5b116b6a532a",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2078,6 +2160,7 @@
     },
     "deepseek/deepseek-chat-v3.1/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "881553793a12a174cbd0a94590ed708d08f7d26451712718bb3bd0e1da2679d9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2103,6 +2186,7 @@
     },
     "deepseek/deepseek-chat-v3.1/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "81b6d4bed7b7c33e75742a2607d8559612bbb69e010427b1a9650a47b96fb9ee",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2128,6 +2212,7 @@
     },
     "deepseek/deepseek-chat-v3.1/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "881553793a12a174cbd0a94590ed708d08f7d26451712718bb3bd0e1da2679d9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2153,6 +2238,7 @@
     },
     "deepseek/deepseek-chat-v3.1/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e2abf9b2583a9e4ea0fdad6d2d5a0cd50574903509f579f8c19b05e509df1fb9",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2178,6 +2264,7 @@
     },
     "deepseek/deepseek-chat-v3.1/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "b73dc80e98265c543b4a61cd4497c5f9a74c7004ca3a783cfbfe39b4e55194d4",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2203,6 +2290,7 @@
     },
     "deepseek/deepseek-chat-v3.1/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "47d305f9bfac16bfcabdc0ee28428ce271e9d8223a474c12febff38b8eb4b724",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2228,6 +2316,7 @@
     },
     "deepseek/deepseek-chat-v3.1/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3eb5d7f7fde2f58aec4bcb5a49160b8d2b7c1bbb6af94f05ee62fc0a079ea9cb",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2253,6 +2342,7 @@
     },
     "deepseek/deepseek-chat-v3.1/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "58670f0fbf8dfacce1caaa827dd407c50a29b306fd055ae495cc802cb95539d8",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2278,6 +2368,7 @@
     },
     "deepseek/deepseek-chat-v3.1/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a9bbdc8f4cc4172f1054b34706325af18a445324f36293e1d0768159eaa1a21c",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2303,6 +2394,7 @@
     },
     "deepseek/deepseek-chat-v3.1/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "deepseek/deepseek-chat-v3.1",
       "reconstructions": [
         {
@@ -2328,6 +2420,7 @@
     },
     "google/gemini-3-flash-preview/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2353,6 +2446,7 @@
     },
     "google/gemini-3-flash-preview/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4fea748d257892d641f2094bc692d9a599cf26af72b6182025b7c7a71a948a4e",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2378,6 +2472,7 @@
     },
     "google/gemini-3-flash-preview/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "276b51c9fc8796e7b4bf8f4cdbea76ad78d57ac8b5cd98c2144a7c9db6119060",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2403,6 +2498,7 @@
     },
     "google/gemini-3-flash-preview/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2428,6 +2524,7 @@
     },
     "google/gemini-3-flash-preview/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2453,6 +2550,7 @@
     },
     "google/gemini-3-flash-preview/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2478,6 +2576,7 @@
     },
     "google/gemini-3-flash-preview/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "509226c7af41d123e1e12ef02250895274e06267dd177676d10a69ccf17c0e63",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2503,6 +2602,7 @@
     },
     "google/gemini-3-flash-preview/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "76dd932ba829967b9610e70a40bdda69f02d33266c63bd1963cf3d64bca31b09",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2528,6 +2628,7 @@
     },
     "google/gemini-3-flash-preview/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "276b51c9fc8796e7b4bf8f4cdbea76ad78d57ac8b5cd98c2144a7c9db6119060",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2553,6 +2654,7 @@
     },
     "google/gemini-3-flash-preview/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2578,6 +2680,7 @@
     },
     "google/gemini-3-flash-preview/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2603,6 +2706,7 @@
     },
     "google/gemini-3-flash-preview/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2628,6 +2732,7 @@
     },
     "google/gemini-3-flash-preview/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2653,6 +2758,7 @@
     },
     "google/gemini-3-flash-preview/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bb2035a9fa5ef69fcb356f8d6b991a3de6a7c706014f8c8e1f390af5d324e4c1",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2678,6 +2784,7 @@
     },
     "google/gemini-3-flash-preview/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2703,6 +2810,7 @@
     },
     "google/gemini-3-flash-preview/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2728,6 +2836,7 @@
     },
     "google/gemini-3-flash-preview/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3be67d0ec6cc6d1fbac734d2b3f5a9eed22536fdd275b976550b6bbb58377647",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2753,6 +2862,7 @@
     },
     "google/gemini-3-flash-preview/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "3be67d0ec6cc6d1fbac734d2b3f5a9eed22536fdd275b976550b6bbb58377647",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2778,6 +2888,7 @@
     },
     "google/gemini-3-flash-preview/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2803,6 +2914,7 @@
     },
     "google/gemini-3-flash-preview/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "276b51c9fc8796e7b4bf8f4cdbea76ad78d57ac8b5cd98c2144a7c9db6119060",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2828,6 +2940,7 @@
     },
     "google/gemini-3-flash-preview/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2853,6 +2966,7 @@
     },
     "google/gemini-3-flash-preview/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2878,6 +2992,7 @@
     },
     "google/gemini-3-flash-preview/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "fe450b3c072111bd03e764d0b002c24bb315176bccaecab509a2566c36cda916",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2903,6 +3018,7 @@
     },
     "google/gemini-3-flash-preview/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2928,6 +3044,7 @@
     },
     "google/gemini-3-flash-preview/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2953,6 +3070,7 @@
     },
     "google/gemini-3-flash-preview/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -2978,6 +3096,7 @@
     },
     "google/gemini-3-flash-preview/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "fe78be7f9a63ef2bfa5b22c3f04a1b32aae6f6d5e3ce7b6a6e2b659ad3b43298",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3003,6 +3122,7 @@
     },
     "google/gemini-3-flash-preview/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "907d5e837110364768aedc69e31b4df7dd7a10a435f77c012303a1b6d90725c6",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3028,6 +3148,7 @@
     },
     "google/gemini-3-flash-preview/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3053,6 +3174,7 @@
     },
     "google/gemini-3-flash-preview/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "68446bc611baae47eeb15aaef7ff1a5f191adc6a860aed3aeafb807fee14285b",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3078,6 +3200,7 @@
     },
     "google/gemini-3-flash-preview/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3103,6 +3226,7 @@
     },
     "google/gemini-3-flash-preview/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1c94bfa436716fb302a738b77013e72d3030c772bae1a9c656266388d17b3c72",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3128,6 +3252,7 @@
     },
     "google/gemini-3-flash-preview/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3153,6 +3278,7 @@
     },
     "google/gemini-3-flash-preview/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3178,6 +3304,7 @@
     },
     "google/gemini-3-flash-preview/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3203,6 +3330,7 @@
     },
     "google/gemini-3-flash-preview/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "f63cd6e877af3ab0ebae2b94f4a4d61134559f4e554902cbf4df20b33aefffe7",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3228,6 +3356,7 @@
     },
     "google/gemini-3-flash-preview/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3253,6 +3382,7 @@
     },
     "google/gemini-3-flash-preview/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "9129884b08d202d3abeb68cf00803b057798fdf823fb364745e51eb05822482e",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3278,6 +3408,7 @@
     },
     "google/gemini-3-flash-preview/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c3dc78a95fd2dc647ddaf171dd94ab1194d6eed5967e557c56399179774a328e",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3303,6 +3434,7 @@
     },
     "google/gemini-3-flash-preview/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3328,6 +3460,7 @@
     },
     "google/gemini-3-flash-preview/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3353,6 +3486,7 @@
     },
     "google/gemini-3-flash-preview/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3378,6 +3512,7 @@
     },
     "google/gemini-3-flash-preview/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3403,6 +3538,7 @@
     },
     "google/gemini-3-flash-preview/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "252ada565060d934e921bd8e0089f787faf1ebed2678613b4f00e0bf2514ba6b",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3428,6 +3564,7 @@
     },
     "google/gemini-3-flash-preview/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3453,6 +3590,7 @@
     },
     "google/gemini-3-flash-preview/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bb2035a9fa5ef69fcb356f8d6b991a3de6a7c706014f8c8e1f390af5d324e4c1",
       "model": "google/gemini-3-flash-preview",
       "reconstructions": [
         {
@@ -3478,6 +3616,7 @@
     },
     "minimax/minimax-m2.5/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3503,6 +3642,7 @@
     },
     "minimax/minimax-m2.5/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3528,6 +3668,7 @@
     },
     "minimax/minimax-m2.5/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3553,6 +3694,7 @@
     },
     "minimax/minimax-m2.5/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3578,6 +3720,7 @@
     },
     "minimax/minimax-m2.5/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3603,6 +3746,7 @@
     },
     "minimax/minimax-m2.5/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3628,6 +3772,7 @@
     },
     "minimax/minimax-m2.5/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4cd6abed8b016c26db1abf5c397bc78ded3cf8feba957d15194651bd2ebdfd84",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3653,6 +3798,7 @@
     },
     "minimax/minimax-m2.5/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3678,6 +3824,7 @@
     },
     "minimax/minimax-m2.5/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3703,6 +3850,7 @@
     },
     "minimax/minimax-m2.5/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3728,6 +3876,7 @@
     },
     "minimax/minimax-m2.5/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3753,6 +3902,7 @@
     },
     "minimax/minimax-m2.5/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3778,6 +3928,7 @@
     },
     "minimax/minimax-m2.5/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3803,6 +3954,7 @@
     },
     "minimax/minimax-m2.5/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3828,6 +3980,7 @@
     },
     "minimax/minimax-m2.5/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3853,6 +4006,7 @@
     },
     "minimax/minimax-m2.5/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "21a3ca0aa569abb63d9e06e7eae290a27c0944bdf1f45722d9c10e2114bf96c0",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3878,6 +4032,7 @@
     },
     "minimax/minimax-m2.5/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3903,6 +4058,7 @@
     },
     "minimax/minimax-m2.5/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3928,6 +4084,7 @@
     },
     "minimax/minimax-m2.5/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3953,6 +4110,7 @@
     },
     "minimax/minimax-m2.5/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -3978,6 +4136,7 @@
     },
     "minimax/minimax-m2.5/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4003,6 +4162,7 @@
     },
     "minimax/minimax-m2.5/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4028,6 +4188,7 @@
     },
     "minimax/minimax-m2.5/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bcfbc0596f0307fca8247f6de53ea4258ec8cab87aa40bc45f094b6764a9af9a",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4053,6 +4214,7 @@
     },
     "minimax/minimax-m2.5/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4078,6 +4240,7 @@
     },
     "minimax/minimax-m2.5/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4103,6 +4266,7 @@
     },
     "minimax/minimax-m2.5/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4128,6 +4292,7 @@
     },
     "minimax/minimax-m2.5/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4153,6 +4318,7 @@
     },
     "minimax/minimax-m2.5/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d18d23282d531c03f3a686a93cc885b959cc6b6ebf1ad3eb550ce754118020e4",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4178,6 +4344,7 @@
     },
     "minimax/minimax-m2.5/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4203,6 +4370,7 @@
     },
     "minimax/minimax-m2.5/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "94e8539277a6e34e76c2ce67a29759b0171f1e9578b98bd00c2c13120c7e87b1",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4228,6 +4396,7 @@
     },
     "minimax/minimax-m2.5/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4253,6 +4422,7 @@
     },
     "minimax/minimax-m2.5/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4278,6 +4448,7 @@
     },
     "minimax/minimax-m2.5/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4303,6 +4474,7 @@
     },
     "minimax/minimax-m2.5/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4328,6 +4500,7 @@
     },
     "minimax/minimax-m2.5/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4353,6 +4526,7 @@
     },
     "minimax/minimax-m2.5/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4378,6 +4552,7 @@
     },
     "minimax/minimax-m2.5/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4403,6 +4578,7 @@
     },
     "minimax/minimax-m2.5/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d9c914bba5b52cf7b1c3e0f2ea38bad716911bb7f1871c1df19e919ffa7904c7",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4428,6 +4604,7 @@
     },
     "minimax/minimax-m2.5/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4453,6 +4630,7 @@
     },
     "minimax/minimax-m2.5/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4478,6 +4656,7 @@
     },
     "minimax/minimax-m2.5/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4503,6 +4682,7 @@
     },
     "minimax/minimax-m2.5/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4528,6 +4708,7 @@
     },
     "minimax/minimax-m2.5/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4553,6 +4734,7 @@
     },
     "minimax/minimax-m2.5/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d74b6d5c7dbae464a9fc458d4033c27a8cd022c6023271715da645c20ed11136",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4578,6 +4760,7 @@
     },
     "minimax/minimax-m2.5/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4603,6 +4786,7 @@
     },
     "minimax/minimax-m2.5/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "minimax/minimax-m2.5",
       "reconstructions": [
         {
@@ -4628,6 +4812,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4653,6 +4838,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4678,6 +4864,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4703,6 +4890,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4728,6 +4916,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4753,6 +4942,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4778,6 +4968,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4cd6abed8b016c26db1abf5c397bc78ded3cf8feba957d15194651bd2ebdfd84",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4803,6 +4994,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4828,6 +5020,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4853,6 +5046,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4878,6 +5072,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4903,6 +5098,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4928,6 +5124,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4953,6 +5150,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -4978,6 +5176,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5003,6 +5202,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5028,6 +5228,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5053,6 +5254,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5078,6 +5280,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5103,6 +5306,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5128,6 +5332,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5153,6 +5358,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5178,6 +5384,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bcfbc0596f0307fca8247f6de53ea4258ec8cab87aa40bc45f094b6764a9af9a",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5203,6 +5410,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5228,6 +5436,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5253,6 +5462,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5278,6 +5488,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5303,6 +5514,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d18d23282d531c03f3a686a93cc885b959cc6b6ebf1ad3eb550ce754118020e4",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5328,6 +5540,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5353,6 +5566,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "94e8539277a6e34e76c2ce67a29759b0171f1e9578b98bd00c2c13120c7e87b1",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5378,6 +5592,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5403,6 +5618,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5428,6 +5644,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5453,6 +5670,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5478,6 +5696,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5503,6 +5722,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5528,6 +5748,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5553,6 +5774,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d9c914bba5b52cf7b1c3e0f2ea38bad716911bb7f1871c1df19e919ffa7904c7",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5578,6 +5800,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5603,6 +5826,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5628,6 +5852,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5653,6 +5878,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5678,6 +5904,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5703,6 +5930,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d74b6d5c7dbae464a9fc458d4033c27a8cd022c6023271715da645c20ed11136",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5728,6 +5956,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5753,6 +5982,7 @@
     },
     "mistralai/mistral-small-24b-instruct-2501/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "mistralai/mistral-small-24b-instruct-2501",
       "reconstructions": [
         {
@@ -5778,6 +6008,7 @@
     },
     "moonshotai/kimi-k2.5/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5803,6 +6034,7 @@
     },
     "moonshotai/kimi-k2.5/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5828,6 +6060,7 @@
     },
     "moonshotai/kimi-k2.5/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5853,6 +6086,7 @@
     },
     "moonshotai/kimi-k2.5/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a4fd446e9568a6f0acc3582c31a13a108ae55e15d761b14fbbb6c2fbbb96ce8",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5878,6 +6112,7 @@
     },
     "moonshotai/kimi-k2.5/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a4fd446e9568a6f0acc3582c31a13a108ae55e15d761b14fbbb6c2fbbb96ce8",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5903,6 +6138,7 @@
     },
     "moonshotai/kimi-k2.5/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a4fd446e9568a6f0acc3582c31a13a108ae55e15d761b14fbbb6c2fbbb96ce8",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5928,6 +6164,7 @@
     },
     "moonshotai/kimi-k2.5/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "914e20eba664e1322c12b463dd3b2809bf704d6af2992fcf1c251bcc9e87cd6f",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5953,6 +6190,7 @@
     },
     "moonshotai/kimi-k2.5/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -5978,6 +6216,7 @@
     },
     "moonshotai/kimi-k2.5/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6003,6 +6242,7 @@
     },
     "moonshotai/kimi-k2.5/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "b8af6d754428af9a3d098d88a3cbf578f041ab9de7e384e8f0b9261e0d1d160e",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6028,6 +6268,7 @@
     },
     "moonshotai/kimi-k2.5/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "9dc97d2c79c7f8994012a2b0b34b3e563c1ce5292b535a6173f8d4e8c048224a",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6053,6 +6294,7 @@
     },
     "moonshotai/kimi-k2.5/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6078,6 +6320,7 @@
     },
     "moonshotai/kimi-k2.5/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6103,6 +6346,7 @@
     },
     "moonshotai/kimi-k2.5/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1ce15fe104e2b38b69ad48b425fb9184e3d12c5519282a38475494968859032c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6128,6 +6372,7 @@
     },
     "moonshotai/kimi-k2.5/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1ce15fe104e2b38b69ad48b425fb9184e3d12c5519282a38475494968859032c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6153,6 +6398,7 @@
     },
     "moonshotai/kimi-k2.5/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1ce15fe104e2b38b69ad48b425fb9184e3d12c5519282a38475494968859032c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6178,6 +6424,7 @@
     },
     "moonshotai/kimi-k2.5/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6203,6 +6450,7 @@
     },
     "moonshotai/kimi-k2.5/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6228,6 +6476,7 @@
     },
     "moonshotai/kimi-k2.5/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6253,6 +6502,7 @@
     },
     "moonshotai/kimi-k2.5/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6278,6 +6528,7 @@
     },
     "moonshotai/kimi-k2.5/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6303,6 +6554,7 @@
     },
     "moonshotai/kimi-k2.5/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "28e69c3249039add01198ef215d45f412faad3e007b6960987b5b557bf849e76",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6328,6 +6580,7 @@
     },
     "moonshotai/kimi-k2.5/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "bcb8ea987afa5ef58f65614ac43951c003d2ab0fef5263f4f2033909839f0625",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6353,6 +6606,7 @@
     },
     "moonshotai/kimi-k2.5/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6378,6 +6632,7 @@
     },
     "moonshotai/kimi-k2.5/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6403,6 +6658,7 @@
     },
     "moonshotai/kimi-k2.5/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "200b658e2e1df4c9427439d1cdf684a978528ee71b4b242dacdaa2481bf89e06",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6428,6 +6684,7 @@
     },
     "moonshotai/kimi-k2.5/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6453,6 +6710,7 @@
     },
     "moonshotai/kimi-k2.5/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "33208b6cc0868a7d24743309df58d423dff961fc1c50a3099f896e2695f2b990",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6478,6 +6736,7 @@
     },
     "moonshotai/kimi-k2.5/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1c442c4287a90ed57ac12cd65991d217fa458ae0144de6c752496d52f0192e0d",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6503,6 +6762,7 @@
     },
     "moonshotai/kimi-k2.5/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4410617bd321599ccbe3753818ccd90752f2110cb85ea42830d70e95ea655bb6",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6528,6 +6788,7 @@
     },
     "moonshotai/kimi-k2.5/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a4fd446e9568a6f0acc3582c31a13a108ae55e15d761b14fbbb6c2fbbb96ce8",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6553,6 +6814,7 @@
     },
     "moonshotai/kimi-k2.5/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6578,6 +6840,7 @@
     },
     "moonshotai/kimi-k2.5/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1c442c4287a90ed57ac12cd65991d217fa458ae0144de6c752496d52f0192e0d",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6603,6 +6866,7 @@
     },
     "moonshotai/kimi-k2.5/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "af7989ac0c3969d7606255d5a4acd6376b572e4f864ab4990b2b1a5bff9a0097",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6628,6 +6892,7 @@
     },
     "moonshotai/kimi-k2.5/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "60e557dc483bf3029a6e16cf314fcf9d5044fced8bdc311168909794d4f6e859",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6653,6 +6918,7 @@
     },
     "moonshotai/kimi-k2.5/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6678,6 +6944,7 @@
     },
     "moonshotai/kimi-k2.5/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6703,6 +6970,7 @@
     },
     "moonshotai/kimi-k2.5/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "b9997a945375e16bb81c2113653c613bc168c02c88e93af195d41c50b951e1d0",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6728,6 +6996,7 @@
     },
     "moonshotai/kimi-k2.5/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4130fb1d6dec4600014d0d211e2c2a19034f4ece73702d472714fbe8b28acd9c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6753,6 +7022,7 @@
     },
     "moonshotai/kimi-k2.5/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1e14f42cc70984dff04db978573494a2bf5b21967ccba1b0f35bd57b5be5e64e",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6778,6 +7048,7 @@
     },
     "moonshotai/kimi-k2.5/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "70b5c89a3b9d8dbadb7f7f9db972f93bacafa144fb6a64e2c0a283db2fb90216",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6803,6 +7074,7 @@
     },
     "moonshotai/kimi-k2.5/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "102e0ab3c7d37bbf556f79432e897c248d784329eb7f5c6718e8301fc2e5c37a",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6828,6 +7100,7 @@
     },
     "moonshotai/kimi-k2.5/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "60e557dc483bf3029a6e16cf314fcf9d5044fced8bdc311168909794d4f6e859",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6853,6 +7126,7 @@
     },
     "moonshotai/kimi-k2.5/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "368890484619deeb65c3abd9b529278007666e070d556963ebeddf0b63d7e306",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6878,6 +7152,7 @@
     },
     "moonshotai/kimi-k2.5/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a8343b2e1d543704e0b1b89f8e967168629dc273dca8540dac98358b0ffa69cc",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6903,6 +7178,7 @@
     },
     "moonshotai/kimi-k2.5/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "1ce15fe104e2b38b69ad48b425fb9184e3d12c5519282a38475494968859032c",
       "model": "moonshotai/kimi-k2.5",
       "reconstructions": [
         {
@@ -6928,6 +7204,7 @@
     },
     "openai/gpt-5-mini/01_basic_linear": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -6947,6 +7224,7 @@
     },
     "openai/gpt-5-mini/02_basic_scale_single_client": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -6966,6 +7244,7 @@
     },
     "openai/gpt-5-mini/03_fx_usd_single_client": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -6985,6 +7264,7 @@
     },
     "openai/gpt-5-mini/11_multi_client_mixed_currencies": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7004,6 +7284,7 @@
     },
     "openai/gpt-5-mini/12_zus_in_pit_path": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7023,6 +7304,7 @@
     },
     "openai/gpt-5-mini/13_income_from_employment_impact": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7042,6 +7324,7 @@
     },
     "openai/gpt-5-mini/14_lump_sum_ineligible_check": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "4cd6abed8b016c26db1abf5c397bc78ded3cf8feba957d15194651bd2ebdfd84",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7061,6 +7344,7 @@
     },
     "openai/gpt-5-mini/15_vacation_sick_mix": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7080,6 +7364,7 @@
     },
     "openai/gpt-5-mini/16_high_w_review": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7099,6 +7384,7 @@
     },
     "openai/gpt-5-mini/17_low_w_review": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7118,6 +7404,7 @@
     },
     "openai/gpt-5-mini/18_logic_zero_work_hours": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7137,6 +7424,7 @@
     },
     "openai/gpt-5-mini/21_monthly_loss_impact": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7156,6 +7444,7 @@
     },
     "openai/gpt-5-mini/22_related_parties_nexus_reduction": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7175,6 +7464,7 @@
     },
     "openai/gpt-5-mini/23_loss_carry_forward": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7194,6 +7484,7 @@
     },
     "openai/gpt-5-mini/24_donations_relief": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7213,6 +7504,7 @@
     },
     "openai/gpt-5-mini/25_rehab_relief": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7232,6 +7524,7 @@
     },
     "openai/gpt-5-mini/26_rd_relief_nexus": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7251,6 +7544,7 @@
     },
     "openai/gpt-5-mini/27_termomodernizacja_full": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7270,6 +7564,7 @@
     },
     "openai/gpt-5-mini/28_edge_multiple_carry-overs": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7289,6 +7584,7 @@
     },
     "openai/gpt-5-mini/29_edge_related_parties_nexus_0": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7308,6 +7604,7 @@
     },
     "openai/gpt-5-mini/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7327,6 +7624,7 @@
     },
     "openai/gpt-5-mini/31_zus_double_dip_fail": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7346,6 +7644,7 @@
     },
     "openai/gpt-5-mini/32_private_costs_ip_fail": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "bcfbc0596f0307fca8247f6de53ea4258ec8cab87aa40bc45f094b6764a9af9a",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7365,6 +7664,7 @@
     },
     "openai/gpt-5-mini/33_kpir_balance_fail": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7384,6 +7684,7 @@
     },
     "openai/gpt-5-mini/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7403,6 +7704,7 @@
     },
     "openai/gpt-5-mini/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7422,6 +7724,7 @@
     },
     "openai/gpt-5-mini/36_verify_negative_income_error": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7441,6 +7744,7 @@
     },
     "openai/gpt-5-mini/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "d18d23282d531c03f3a686a93cc885b959cc6b6ebf1ad3eb550ce754118020e4",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7460,6 +7764,7 @@
     },
     "openai/gpt-5-mini/38_verify_missing_kpir_data": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7479,6 +7784,7 @@
     },
     "openai/gpt-5-mini/39_multi_project_weighted_W": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "94e8539277a6e34e76c2ce67a29759b0171f1e9578b98bd00c2c13120c7e87b1",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7498,6 +7804,7 @@
     },
     "openai/gpt-5-mini/40_mixed_ip_clause": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7517,6 +7824,7 @@
     },
     "openai/gpt-5-mini/41_ikze_cascade": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7536,6 +7844,7 @@
     },
     "openai/gpt-5-mini/42_stop_08_no_documentation": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7555,6 +7864,7 @@
     },
     "openai/gpt-5-mini/43_review_09_single_client_100pct": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7574,6 +7884,7 @@
     },
     "openai/gpt-5-mini/44_mix_revenue_key_kis": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7593,6 +7904,7 @@
     },
     "openai/gpt-5-mini/45_multi_ip_two_stage": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7612,6 +7924,7 @@
     },
     "openai/gpt-5-mini/46_historical_2019_health_credit": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7631,6 +7944,7 @@
     },
     "openai/gpt-5-mini/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "d9c914bba5b52cf7b1c3e0f2ea38bad716911bb7f1871c1df19e919ffa7904c7",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7650,6 +7964,7 @@
     },
     "openai/gpt-5-mini/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7669,6 +7984,7 @@
     },
     "openai/gpt-5-mini/49_double_invoice_percentage_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7688,6 +8004,7 @@
     },
     "openai/gpt-5-mini/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7707,6 +8024,7 @@
     },
     "openai/gpt-5-mini/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7726,6 +8044,7 @@
     },
     "openai/gpt-5-mini/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7745,6 +8064,7 @@
     },
     "openai/gpt-5-mini/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "d74b6d5c7dbae464a9fc458d4033c27a8cd022c6023271715da645c20ed11136",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7764,6 +8084,7 @@
     },
     "openai/gpt-5-mini/54_pre_ipbox_year_stop": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7783,6 +8104,7 @@
     },
     "openai/gpt-5-mini/55_disjoint_w_semantics_clean": {
       "earliest_commit": "3af94479a9fc01be7d8f7530220a293e3889b1f6",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "openai/gpt-5-mini",
       "reconstructions": [
         {
@@ -7802,6 +8124,7 @@
     },
     "qwen/qwen3.5-flash-02-23/01_basic_linear": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7827,6 +8150,7 @@
     },
     "qwen/qwen3.5-flash-02-23/02_basic_scale_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7852,6 +8176,7 @@
     },
     "qwen/qwen3.5-flash-02-23/03_fx_usd_single_client": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7877,6 +8202,7 @@
     },
     "qwen/qwen3.5-flash-02-23/11_multi_client_mixed_currencies": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7902,6 +8228,7 @@
     },
     "qwen/qwen3.5-flash-02-23/12_zus_in_pit_path": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7927,6 +8254,7 @@
     },
     "qwen/qwen3.5-flash-02-23/13_income_from_employment_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7952,6 +8280,7 @@
     },
     "qwen/qwen3.5-flash-02-23/14_lump_sum_ineligible_check": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4cd6abed8b016c26db1abf5c397bc78ded3cf8feba957d15194651bd2ebdfd84",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -7977,6 +8306,7 @@
     },
     "qwen/qwen3.5-flash-02-23/15_vacation_sick_mix": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8002,6 +8332,7 @@
     },
     "qwen/qwen3.5-flash-02-23/16_high_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8027,6 +8358,7 @@
     },
     "qwen/qwen3.5-flash-02-23/17_low_w_review": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "0f848f221366f7d6fe1facb8887125afcb1fb3276708743b1194d96027fd0de0",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8052,6 +8384,7 @@
     },
     "qwen/qwen3.5-flash-02-23/18_logic_zero_work_hours": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "e4914fd59f34e3f5b175b1448eed0c214961caacddc57677651864278593cf39",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8077,6 +8410,7 @@
     },
     "qwen/qwen3.5-flash-02-23/21_monthly_loss_impact": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8102,6 +8436,7 @@
     },
     "qwen/qwen3.5-flash-02-23/22_related_parties_nexus_reduction": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8127,6 +8462,7 @@
     },
     "qwen/qwen3.5-flash-02-23/23_loss_carry_forward": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8152,6 +8488,7 @@
     },
     "qwen/qwen3.5-flash-02-23/24_donations_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8177,6 +8514,7 @@
     },
     "qwen/qwen3.5-flash-02-23/25_rehab_relief": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8202,6 +8540,7 @@
     },
     "qwen/qwen3.5-flash-02-23/26_rd_relief_nexus": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8227,6 +8566,7 @@
     },
     "qwen/qwen3.5-flash-02-23/27_termomodernizacja_full": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8252,6 +8592,7 @@
     },
     "qwen/qwen3.5-flash-02-23/28_edge_multiple_carry-overs": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8277,6 +8618,7 @@
     },
     "qwen/qwen3.5-flash-02-23/29_edge_related_parties_nexus_0": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8302,6 +8644,7 @@
     },
     "qwen/qwen3.5-flash-02-23/30_edge_related_parties_nexus_mixed": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8327,6 +8670,7 @@
     },
     "qwen/qwen3.5-flash-02-23/31_zus_double_dip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "abb0f1427fb67f855ceb0cb717987d804e6978acbeb77fab3286d30d4a01fe13",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8352,6 +8696,7 @@
     },
     "qwen/qwen3.5-flash-02-23/32_private_costs_ip_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4bbdd9d2101af033cb1d22845676cfd83b5728e4dea8891781b5142b17d94f99",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8377,6 +8722,7 @@
     },
     "qwen/qwen3.5-flash-02-23/33_kpir_balance_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8402,6 +8748,7 @@
     },
     "qwen/qwen3.5-flash-02-23/34_verify_fixed_asset_threshold_fail": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8427,6 +8774,7 @@
     },
     "qwen/qwen3.5-flash-02-23/35_verify_monthly_w_jump_inconsistency": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c6f366fb3cb33e626510b42d42612f2b82339a3083143508f4693395b6ee1477",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8452,6 +8800,7 @@
     },
     "qwen/qwen3.5-flash-02-23/36_verify_negative_income_error": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8477,6 +8826,7 @@
     },
     "qwen/qwen3.5-flash-02-23/37_verify_invalid_tax_form_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d18d23282d531c03f3a686a93cc885b959cc6b6ebf1ad3eb550ce754118020e4",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8502,6 +8852,7 @@
     },
     "qwen/qwen3.5-flash-02-23/38_verify_missing_kpir_data": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8527,6 +8878,7 @@
     },
     "qwen/qwen3.5-flash-02-23/39_multi_project_weighted_W": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "94e8539277a6e34e76c2ce67a29759b0171f1e9578b98bd00c2c13120c7e87b1",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8552,6 +8904,7 @@
     },
     "qwen/qwen3.5-flash-02-23/40_mixed_ip_clause": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69203f596cd5f8f45d73fb9c047d007c718349e26b39ba87bacb47eeab44a2e3",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8577,6 +8930,7 @@
     },
     "qwen/qwen3.5-flash-02-23/41_ikze_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8602,6 +8956,7 @@
     },
     "qwen/qwen3.5-flash-02-23/42_stop_08_no_documentation": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "4a9c1ef2c53b08bcbad25f8159622a2f1ef080cde6fe4ce27e29df2e83b96c15",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8627,6 +8982,7 @@
     },
     "qwen/qwen3.5-flash-02-23/43_review_09_single_client_100pct": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "90eaf7d2a189be48bb50011c8de7b3fff307c8d088b9b445510a9b47ac1cafdd",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8652,6 +9008,7 @@
     },
     "qwen/qwen3.5-flash-02-23/44_mix_revenue_key_kis": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8677,6 +9034,7 @@
     },
     "qwen/qwen3.5-flash-02-23/45_multi_ip_two_stage": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "693166ad8af73bb87ed5e4d8e43bbc441c82e69f52d67ebd3e3d2209357cf163",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8702,6 +9060,7 @@
     },
     "qwen/qwen3.5-flash-02-23/46_historical_2019_health_credit": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8727,6 +9086,7 @@
     },
     "qwen/qwen3.5-flash-02-23/47_historical_2021_br_ipbox_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d9c914bba5b52cf7b1c3e0f2ea38bad716911bb7f1871c1df19e919ffa7904c7",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8752,6 +9112,7 @@
     },
     "qwen/qwen3.5-flash-02-23/48_historical_2024_pit_like_cascade": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "00a678ec14986c51d9b7d144651fa8a4b8cc83c3089158621c1f53e8c35e52ee",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8777,6 +9138,7 @@
     },
     "qwen/qwen3.5-flash-02-23/49_double_invoice_percentage_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "8762d54f8883d99e7fde6f31942b9f3788fc164b589079a6ca20a86806bee05d",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8802,6 +9164,7 @@
     },
     "qwen/qwen3.5-flash-02-23/50_silent_allocation_method_switch_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "69cf90a25ca5ead75d72c0edcc96dee4e1970e0f637bd9fcb0c63740cd904e28",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8827,6 +9190,7 @@
     },
     "qwen/qwen3.5-flash-02-23/51_return_ledger_classification_shift_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "a797bf87ddd922ff528704b071914af55e960a33b772c3b9225240bfb2621c66",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8852,6 +9216,7 @@
     },
     "qwen/qwen3.5-flash-02-23/52_cost_date_revenue_mix_policy": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "99ed11a574c1558ee7ac9dae122415270af38473632434b326321ab0ef012498",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8877,6 +9242,7 @@
     },
     "qwen/qwen3.5-flash-02-23/53_historical_ikze_limit_exceeded_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "d74b6d5c7dbae464a9fc458d4033c27a8cd022c6023271715da645c20ed11136",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8902,6 +9268,7 @@
     },
     "qwen/qwen3.5-flash-02-23/54_pre_ipbox_year_stop": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "c467d0798db3452c00ada19b58057e27ae8dbfc5c131f3f9d00ed58c4369a628",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8927,6 +9294,7 @@
     },
     "qwen/qwen3.5-flash-02-23/55_disjoint_w_semantics_clean": {
       "earliest_commit": "8b6d02f43c20ead7152f971ddf04bc8ab805e54f",
+      "historical_response_sha256": "6a0c52ce14dd8aec6308f0ce48b96f94a53d18e9fe7bcaaa607bcf2d179ea8f0",
       "model": "qwen/qwen3.5-flash-02-23",
       "reconstructions": [
         {
@@ -8951,7 +9319,7 @@
       "scenario_id": "55_disjoint_w_semantics_clean"
     }
   },
-  "records_digest": "f609d0d175831a689ea98fcc68e5f216f670e4cf7806697f520a77a0a63e7719",
+  "records_digest": "fd846fa1ee378b5ad1bb34fa04132919fe5c74642bb880883cf8eb6b3e00251a",
   "required_records": 368,
   "schema_version": "legacy-provenance-audit/v1"
 }

@@ -97,6 +97,7 @@ def summarize_model(
         "verified": 0,
         "unknown": 0,
         "invalid": 0,
+        "corrupt": 0,
         "current_exact_request_eligible": 0,
         "stored_exact_compatibility": 0,
         "stored_historical_compatibility": 0,
@@ -114,6 +115,7 @@ def summarize_model(
             current_transport_hash = transport_identity(request.api_payload())
         except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
             provenance["integrity_failures"].append(f"{scenario_id}: {exc}")
+            provenance["corrupt"] += 1
             provenance["blocking"].append(scenario_id)
             continue
 
@@ -193,7 +195,10 @@ def main() -> int:
             "inspected_recordings": sum(row["recorded"] for row in rows),
             "verified_origin": sum(row["recording_provenance"]["verified"] for row in rows),
             "unknown_origin": sum(row["recording_provenance"]["unknown"] for row in rows),
-            "invalid_or_corrupt": sum(row["recording_provenance"]["invalid"] for row in rows),
+            "invalid_or_corrupt": sum(
+                row["recording_provenance"]["invalid"] + row["recording_provenance"]["corrupt"]
+                for row in rows
+            ),
             "current_exact_request_eligible": sum(
                 row["recording_provenance"]["current_exact_request_eligible"] for row in rows
             ),

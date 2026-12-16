@@ -249,10 +249,23 @@ class RecordingProvenance:
             )
         if not isinstance(self.evidence, RecordingEvidence):
             raise ValueError("evidence must be RecordingEvidence")
-        if self.provenance_status is ProvenanceStatus.VERIFIED and (
-            self.evidence.code_revision_evidence is None
-        ):
-            raise ValueError("VERIFIED provenance requires code revision evidence")
+        if self.provenance_status is ProvenanceStatus.VERIFIED:
+            # A recording is VERIFIED either because the controlled recorder
+            # captured its payload/response directly, or because its committed
+            # identity was reproduced at a historical revision. An engine hash is
+            # not a recording revision and never qualifies on its own.
+            captured = self.payload_identity_source == PAYLOAD_SOURCE_CAPTURED
+            reconstructed = (
+                self.evidence.earliest_commit is not None
+                and self.evidence.code_revision_evidence is not None
+            )
+            if not self.evidence.recording_revision:
+                raise ValueError("VERIFIED provenance requires a recording revision identity")
+            if not (captured or reconstructed):
+                raise ValueError(
+                    "VERIFIED provenance requires either capture evidence or a historical "
+                    "revision whose reconstruction binds this exact identity"
+                )
 
     def to_mapping(self) -> dict[str, Any]:
         return {

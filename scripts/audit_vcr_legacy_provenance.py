@@ -99,13 +99,15 @@ def _worktree_add(commit: str, destination: Path) -> None:
 
 
 def _worktree_remove(destination: Path) -> None:
-    subprocess.run(
+    result = subprocess.run(
         ["git", "worktree", "remove", "--force", str(destination)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
+    if result.returncode != 0:
+        raise RuntimeError(f"git worktree remove failed for {destination}: {result.stderr.strip()}")
 
 
 def _recompute(worktree: Path, python: str) -> dict[str, dict]:
@@ -125,6 +127,26 @@ def _recompute(worktree: Path, python: str) -> dict[str, dict]:
     if result.returncode != 0:
         raise RuntimeError(f"recompute failed in {worktree}: {result.stderr.strip()[-2000:]}")
     return json.loads(result.stdout)
+
+
+def _historical_response_digest(commit: str, relative: str) -> str | None:
+    """Return the sha256 of the raw response persisted at ``commit``, if readable."""
+    result = subprocess.run(
+        ["git", "show", f"{commit}:{relative}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    data = yaml.safe_load(result.stdout)
+    if not isinstance(data, dict):
+        return None
+    response = data.get("response")
+    if not isinstance(response, str):
+        return None
+    return hashlib.sha256(response.encode("utf-8")).hexdigest()
 
 
 def _earliest_commit(relative: str) -> str | None:
@@ -194,7 +216,11 @@ def build_audit(python: str) -> dict:
         relative = f"tests/llm/vcr/cassettes/{model_slug(model)}/{scenario_id}.yaml"
         per_record[key]["model"] = model
         per_record[key]["scenario_id"] = scenario_id
-        per_record[key]["earliest_commit"] = _earliest_commit(relative)
+        earliest = _earliest_commit(relative)
+        per_record[key]["earliest_commit"] = earliest
+        per_record[key]["historical_response_sha256"] = (
+            _historical_response_digest(earliest, relative) if earliest else None
+        )
 
     digest = hashlib.sha256(
         json.dumps(per_record, sort_keys=True, separators=(",", ":")).encode("utf-8")
