@@ -302,20 +302,36 @@ CAPABILITIES: tuple[Capability, ...] = (
         ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(
-            "The durable HTTP attempt ledger remains owned by issue #13.",
-            "Reported cost covers accepted cassettes only, never all billed attempts.",
+            "The evidence report cost covers accepted cassettes only; the durable ledger "
+            "records every physical attempt separately.",
         ),
-        future_owner_issue=13,
     ),
     Capability(
         capability_id="llm.recording.attempt_accounting.durable",
         title="Durable HTTP admission and attempt ledger",
         invariant="Every billed transport attempt needs a durable, reconcilable ledger entry.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        not_implemented=True,
-        future_owner_issue=13,
-        evidence_kinds=(EvidenceKind.CONTRACT,),
-        limitations=("Owned by issue #13; no durable attempt ledger exists in this repository.",),
+        unit_tests=(
+            "tests/unit/test_attempt_ledger.py::test_unknown_cost_blocks_until_reconciled",
+            "tests/unit/test_attempt_ledger.py::"
+            "test_conflicting_cost_is_rejected_and_becomes_unresolved",
+            "tests/unit/test_attempt_ledger.py::"
+            "test_cross_process_billed_failure_blocks_next_process",
+            "tests/unit/test_attempt_ledger.py::"
+            "test_cross_process_unknown_cost_blocks_next_process",
+            "tests/unit/test_attempt_ledger.py::"
+            "test_cross_process_remaining_budget_still_admits",
+            "tests/unit/test_attempt_ledger.py::test_persistence_failure_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_retry_attempts_are_counted_separately",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+        limitations=(
+            "Verified with a fake HTTP transport and real subprocesses; no real paid "
+            "provider execution was performed for this campaign.",
+            "This is not an exactly-once guarantee for external provider billing.",
+            "Durable across processes on one host filesystem; it does not survive loss of "
+            "that host or make a new run automatically resume a prior scope.",
+        ),
     ),
     Capability(
         capability_id="llm.recording.publication",

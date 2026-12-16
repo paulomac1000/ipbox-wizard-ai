@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 16 grudnia 2026
+
+### Provider response admission i trwały attempt ledger (#13)
+
+- Zamknięto obejście odmowy: odpowiedź HTTP 200 z poprawnym JSON w `message.content` i niepustym `message.refusal` była wcześniej akceptowana. Teraz jawna odmowa blokuje akceptację, a tekst odmowy nie jest utrwalany (diagnostyka przez skrócony digest).
+- Malformed payloady (brak/pusty/zły `choices`, nie-obiektowy `choice`/`message`) dają kontrolowany `ProviderResponseError` zamiast przypadkowego `AttributeError`/`KeyError`/`TypeError`. Null/pusty `refusal` pozostaje brakiem odmowy.
+- Dodano trwały ledger fizycznych prób (`tests/llm/attempt_ledger.py`): każda próba transportowa otrzymuje trwały `attempt_id` przed wysłaniem, a znany koszt jest rozliczany przed parserem, błędem HTTP i odrzuceniem.
+- Koszt ZERO / KNOWN_NONZERO / UNKNOWN jest niezależny od wyniku wykonania; UNKNOWN blokuje kolejne płatne wywołania w scope do jawnego reconciliation. Sprzeczne rozliczenie tego samego `attempt_id` staje się `unresolved`, zamiast podwójnie liczyć.
+- Budget scope jest jawny (`LLM_BUDGET_SCOPE_ID` / `LLM_RECORDING_STARTED_AT`) i współdzielony przez `record_all_models.sh`, `record_model.py` i procesy potomne; admission i zapis odbywają się pod blokadą POSIX, a nie na podstawie mtime.
+- Regresja cross-process: płatny błąd HTTP przed utworzeniem `LLMResponse` pozostaje rozliczony w kolejnym procesie i blokuje dalsze requesty; UNKNOWN również blokuje; pozostały budżet nadal dopuszcza request.
+- Retry są rozliczane osobno, bez podwójnego liczenia reprezentacji accepted/rejected; awaria zapisu ledgera fail-closed, corrupt state odrzucany.
+- Zachowano pełną macierz VCR 8 × 46 = 368 kaset bez zmian surowej odpowiedzi, kosztu, `recorded_at` ani provenance; `llm.recording.attempt_accounting.durable` jest teraz `DIRECT` w raporcie dowodów.
+- Zakres: bez płatnych wywołań, bez zmiany silnika podatkowego, bez implementacji #14/#18.
+
 ## 0.6.0 — 16 grudnia 2026
 
 ### Niezmienne provenance nagrań VCR i rozdzielona rewalidacja offline (#12)
