@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 24_donations_relief
   scenario_name: Darowizna przy dochodzie opodatkowanym skalą
   provider: openrouter
   requested_model: mistralai/mistral-small-24b-instruct-2501
   returned_model: mistralai/mistral-small-24b-instruct-2501
-  fingerprint: canonical-source_c55fc0b308d34ae381b9c36872941755842d2d92f09c5f4af1305cd2e14da8a0
-  request_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
   recorded_at: '2026-07-26T00:04:13.211388+00:00'
   request_id: gen-1785024252-EW71dArZfxQHI4RE4EI2
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 263
   cost: 1.363e-05
   recording_duration_seconds: 0.819
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+  transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 9bd91b83c90bf3922f0f439ebe66aac47ad1609a50e47c2c1d4c404a2a85815e
+  transport_payload_hash: 2297b3afe967fdb3348a8955d5dd24ad677280654d3f9fe94f49919b2d6fa957
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_ee890ec91aece637abba11be1e73f22b17949cfb69b45461bd7692ce096edde8
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:26.788702+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":[]}'
 parsed_response:
   status: FINAL
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 1b5a793e221fb36f03b633872577dd5889b4d7c52674bb7cccce9e3a0c7eddee
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-26T00:04:13Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-26T00:04:13.211388Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

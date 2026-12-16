@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 23_loss_carry_forward
   scenario_name: Strata z lat ubiegłych
   provider: openrouter
   requested_model: openai/gpt-5-mini
   returned_model: openai/gpt-5-mini
-  fingerprint: canonical-source_3c5f6e0ca55e752a6a0b6c6a2a3db64a45bd5543c3e15552cb4516015b1bcde6
-  request_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
   recorded_at: '2026-07-27T22:29:54.898484+00:00'
   request_id: gen-1785191393-7ndS9CMMgt5KnoeyVLsL
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 464
   cost: 0.000179
   recording_duration_seconds: 0.965
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
+  transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    code_revision_evidence: committed spec hash reproduced at 3af94479a9fc01be7d8f7530220a293e3889b1f6
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 66c9d4ec9852f033dcd2597110a911dfa4b2ddd09b35e8e5231e88520a1faad5
+  transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_c87b3b4bb753bf92198642ff98bc60c1aac83cd882f9e46aea87aaef183d98b0
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:29.299499+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":[]}'
 parsed_response:
   status: FINAL
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: dd03f6964a9fa6238f9c6fcb9e2cf8177e216d04ee73cb678a6984ef2ed92674
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-27T22:29:54Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-27T22:29:54.898484Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

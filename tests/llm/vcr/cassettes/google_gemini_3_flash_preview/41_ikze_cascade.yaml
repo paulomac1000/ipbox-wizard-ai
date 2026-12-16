@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 41_ikze_cascade
   scenario_name: IKZE w kaskadzie dochodu NIE
   provider: openrouter
   requested_model: google/gemini-3-flash-preview
   returned_model: google/gemini-3-flash-preview
-  fingerprint: canonical-source_d54be3c8824ef9dca0558f30fbc95959d4d51472e529406f2e420a46fa6108f6
-  request_hash: c15b89b1460b87e7a6b17acddbcc8ff9e334bc04cb82794a5b923da65542c39e
   recorded_at: '2026-07-25T23:22:23.083119+00:00'
   request_id: gen-1785021741-YLnOPhhWhQ0XpXI0wPe1
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 611
   cost: 0.000368
   recording_duration_seconds: 1.234
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: c15b89b1460b87e7a6b17acddbcc8ff9e334bc04cb82794a5b923da65542c39e
+  transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 7cf3c53238e3fbef22a2207956f27f42774e85f1adb05527a650c5a98c79753c
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: c15b89b1460b87e7a6b17acddbcc8ff9e334bc04cb82794a5b923da65542c39e
+  transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_937cb4e1fed3488f20495614bd0582e17d45c0961c07fcc3258e02062a477233
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:15.346401+00:00'
 response: '{
 
   "status": "FINAL",
@@ -37,9 +58,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 39e672f43af2a81f48c6856927f465336225d76cf3075387b38fba467530dea1
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:22:23Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:22:23.083119Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

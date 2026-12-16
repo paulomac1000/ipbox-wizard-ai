@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 37_verify_invalid_tax_form_stop
   scenario_name: Nieprawidłowa forma opodatkowania
   provider: openrouter
   requested_model: mistralai/mistral-small-24b-instruct-2501
   returned_model: mistralai/mistral-small-24b-instruct-2501
-  fingerprint: canonical-source_ff69bb7584fcd5409704aec3d0937f77c40c2ae954fd3df15d9a5cd2134a8498
-  request_hash: f3fdb1f0d5a1c493d1f856abbe9e5e07ad154c1f7278b5ea56deafc0790e61e8
   recorded_at: '2026-07-26T00:04:48.377499+00:00'
   request_id: gen-1785024287-0SxKNNQeqsez58XwHTC0
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 303
   cost: 1.623e-05
   recording_duration_seconds: 0.979
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: f3fdb1f0d5a1c493d1f856abbe9e5e07ad154c1f7278b5ea56deafc0790e61e8
+  transport_payload_hash: 98c48c0be0d41901f123de261b45eda7116f65d692891ff33f838244a60f3ce6
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: f3fdb1f0d5a1c493d1f856abbe9e5e07ad154c1f7278b5ea56deafc0790e61e8
+  transport_payload_hash: 98c48c0be0d41901f123de261b45eda7116f65d692891ff33f838244a60f3ce6
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_7f7da396373a77813434ece7e306bb02b4fa0536df26f878c0d98a6ed7ac86fe
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:27.664531+00:00'
 response: '{"status":"STOPPED","stops":["STOP_01"],"reviews":["REVIEW_01","REVIEW_09"]}'
 parsed_response:
   status: STOPPED
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 33aeb82cab2f60d32776845d9eb76a784cc4c3311472fceb026e319197b76913
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-26T00:04:48Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-26T00:04:48.377499Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

@@ -1498,19 +1498,18 @@ def test_observed_evidence_kinds_never_claim_live_or_mock(
     assert "LIVE" not in observed and "MOCK" not in observed
 
 
-def test_durable_provenance_and_accounting_remain_pending(
+def test_durable_provenance_is_covered_and_accounting_remains_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_dir, root = build_valid_run(tmp_path, monkeypatch)
     report = build_report(run_dir, root)
-    for capability_id, owner in (
-        ("llm.recording.provenance.durable", 12),
-        ("llm.recording.attempt_accounting.durable", 13),
-    ):
-        row = _capability(report, capability_id)
-        assert row["coverage"] == Coverage.NONE.value
-        assert row["execution"] == Execution.NOT_RUN.value
-        assert row["future_owner_issue"] == owner
+    provenance = _capability(report, "llm.recording.provenance.durable")
+    assert provenance["coverage"] != Coverage.NONE.value
+    assert provenance["future_owner_issue"] is None
+    row = _capability(report, "llm.recording.attempt_accounting.durable")
+    assert row["coverage"] == Coverage.NONE.value
+    assert row["execution"] == Execution.NOT_RUN.value
+    assert row["future_owner_issue"] == 13
 
 
 def test_milestone_failure_blocks_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

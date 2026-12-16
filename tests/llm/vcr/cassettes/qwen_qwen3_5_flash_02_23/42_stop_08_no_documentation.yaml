@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 42_stop_08_no_documentation
   scenario_name: STOP_08 przy braku ewidencji
   provider: openrouter
   requested_model: qwen/qwen3.5-flash-02-23
   returned_model: qwen/qwen3.5-flash-02-23
-  fingerprint: canonical-source_fd9be0ddf155b42ed08c7b5308e9de66eff562f9b74152cb52b81fc14a41ce94
-  request_hash: 1ad472ab2a421fbb23351b22a887dd9245ac610c82c49b59a3c03c2b6341fb57
   recorded_at: '2026-07-25T23:51:44.230308+00:00'
   request_id: gen-1785023491-bgwGeSniRHmLetLX31Nb
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 2998
   cost: 0.000730535
   recording_duration_seconds: 12.472
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 1ad472ab2a421fbb23351b22a887dd9245ac610c82c49b59a3c03c2b6341fb57
+  transport_payload_hash: c39bc8f17fe2f4eb32543501c58003eb09b70537777831c536db2fe7bbf089af
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 1ad472ab2a421fbb23351b22a887dd9245ac610c82c49b59a3c03c2b6341fb57
+  transport_payload_hash: c39bc8f17fe2f4eb32543501c58003eb09b70537777831c536db2fe7bbf089af
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_67d02f50c4c697678731baa2559f72e455946bf9fce202d067f34f64ecb9531d
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:25.574489+00:00'
 response: '{"status":"STOPPED","stops":["STOP_08"],"reviews":["REVIEW_09"]}'
 parsed_response:
   status: STOPPED
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 18a398fef832e8476a055fc8597b4ab6fac7fdf1be5af22a978b8d7e82b7d536
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:51:44Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:51:44.230308Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

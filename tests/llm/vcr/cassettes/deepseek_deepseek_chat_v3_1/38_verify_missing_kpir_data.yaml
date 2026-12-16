@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 38_verify_missing_kpir_data
   scenario_name: Brak ewidencji przy deklarowanym IP
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_0a17c7a094e36263e966d3ba073877929222137844a5c8a7c251e2ccbe899507
-  request_hash: 9b942724b245ac10d7b5763f13a834d41a32fd601fa7ef9639161b7f88c094f5
   recorded_at: '2026-07-25T23:29:16.568901+00:00'
   request_id: gen-1785022150-EMG9TmZ5sssd4SHdduNj
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 278
   cost: 6.708e-05
   recording_duration_seconds: 5.994
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 9b942724b245ac10d7b5763f13a834d41a32fd601fa7ef9639161b7f88c094f5
+  transport_payload_hash: 438d264919a2365c720fc8477b969f923197e1655f9561e50f3f3ba22daa9cde
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 1253a49fd2108e20f061f401aaf6dde0dbd054dda02de821f337c4c65f3ebb6e
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 9b942724b245ac10d7b5763f13a834d41a32fd601fa7ef9639161b7f88c094f5
+  transport_payload_hash: 438d264919a2365c720fc8477b969f923197e1655f9561e50f3f3ba22daa9cde
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_1f8e1ebcbe2f4a82bcfbcc14589bd7ff6b195f3da3e42f529c682d5f613dacf6
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:19.025169+00:00'
 response: '{"status": "STOPPED", "stops": ["STOP_08"], "reviews": ["REVIEW_09"]}'
 parsed_response:
   status: STOPPED
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 90c8bced06ab45719c44d8513b81df1ccfdfe007c306bfcd5132b507378c1c9e
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:29:16Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:29:16.568901Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

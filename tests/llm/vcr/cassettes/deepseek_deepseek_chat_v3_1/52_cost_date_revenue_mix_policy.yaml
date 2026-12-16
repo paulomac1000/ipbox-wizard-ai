@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 52_cost_date_revenue_mix_policy
   scenario_name: Miesięczna pula proporcji przychodowej i dowody NEXUS
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_5ecb3546d092249db2e5faa3566bdc15570e19d1ee8f1f5183739c227c8fd227
-  request_hash: 5bf3062d414446e3a6606edaa7bceca56aff75deda225764ab3cb5e0d081e448
   recorded_at: '2026-07-25T23:31:05.939005+00:00'
   request_id: gen-1785022262-bin3kAyMiE5Bdl3NPb4d
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 290
   cost: 7.686e-05
   recording_duration_seconds: 4.66
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 5bf3062d414446e3a6606edaa7bceca56aff75deda225764ab3cb5e0d081e448
+  transport_payload_hash: 3d102bf28feef5fbd330e543c9f8ccd4e4e931d764da8edee79ff576f265576a
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 404ef76b9cfedd43fa239ef3d63044f65b77ac6b05c25212b80cefec847a23c8
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 5bf3062d414446e3a6606edaa7bceca56aff75deda225764ab3cb5e0d081e448
+  transport_payload_hash: 3d102bf28feef5fbd330e543c9f8ccd4e4e931d764da8edee79ff576f265576a
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_ec8bfa36ba6dea4a229345da0e70c94ee0f027988fc0ebc15d8b40c353b621b2
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:19.999861+00:00'
 response: "{\n  \"status\": \"FINAL\",\n  \"stops\": [],\n  \"reviews\": [\"REVIEW_09\", \"REVIEW_16\", \"REVIEW_17\"]\n}"
 parsed_response:
   status: FINAL
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 9e1bb1e0830bd5ae4c182993a654b7dcb33aa161508e15edda07d13514dfcf41
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:31:05Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:31:05.939005Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

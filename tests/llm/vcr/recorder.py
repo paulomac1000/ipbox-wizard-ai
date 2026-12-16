@@ -1,4 +1,4 @@
-"""Fail-closed record/playback implementation."""
+"""Fail-closed record/playback implementation with immutable recording provenance."""
 
 from __future__ import annotations
 
@@ -6,11 +6,12 @@ import json
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ..client import LLMResponse
+from ..client import LLMResponse, TransportAttempt
 from ..request_spec import LLMRequestSpec
 from .cassette import (
     Cassette,
@@ -21,6 +22,19 @@ from .cassette import (
 )
 from .config import VCRConfig
 from .fingerprint import compute_fingerprint
+from .provenance import (
+    PAYLOAD_SOURCE_CAPTURED,
+    PAYLOAD_SOURCE_RECONSTRUCTED,
+    VALIDATOR_IDENTITY,
+    Compatibility,
+    ProvenanceStatus,
+    RecordingEvidence,
+    RecordingProvenance,
+    ValidationRecord,
+    exact_request_admission_errors,
+    response_identity,
+    transport_identity,
+)
 
 
 class CassetteError(RuntimeError):
@@ -39,6 +53,27 @@ class RecordingRejectedError(CassetteError):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class _Captured:
+    """The response plus the exact payload handed to the transport layer."""
+
+    response: LLMResponse
+    payload: dict[str, Any]
+    captured: bool
+
+
+def _normalize(result: LLMResponse | TransportAttempt, request: LLMRequestSpec) -> _Captured:
+    if isinstance(result, TransportAttempt):
+        return _Captured(response=result.response, payload=dict(result.payload), captured=True)
+    if isinstance(result, LLMResponse):
+        # A bare response is only produced by tests; the payload is reconstructed,
+        # never claimed as captured at the transport boundary.
+        return _Captured(response=result, payload=request.api_payload(), captured=False)
+    raise RecordingRejectedError(
+        f"api_call must return LLMResponse or TransportAttempt, got {type(result).__name__}"
+    )
+
+
 class VCRRecorder:
     def __init__(self, config: VCRConfig):
         self.config = config
@@ -53,31 +88,29 @@ class VCRRecorder:
         scenario: dict[str, Any],
         scenario_path: Path,
         request: LLMRequestSpec,
-        api_call: Callable[[LLMRequestSpec], LLMResponse] | None,
+        api_call: Callable[[LLMRequestSpec], LLMResponse | TransportAttempt] | None,
         validate_response: Callable[[str], dict[str, Any]],
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
-        request_hash = request.request_hash()
-        fingerprint = compute_fingerprint(scenario_path, request_hash)
         path = self.config.cassette_path(scenario_id)
 
         if self.config.is_playback:
-            return self._playback(path, scenario_id, request_hash, fingerprint, validate_response)
+            return self._playback(path, scenario_id, scenario_path, request, validate_response)
         if api_call is None:
             raise ValueError("record/none mode requires an API callback")
         if self.config.is_none:
             response = api_call(request)
-            self._require_complete(response)
-            self._require_content(response)
-            self._require_requested_model(response, request.model)
-            parsed = validate_response(response.content)
-            return response, parsed
+            captured = _normalize(response, request)
+            self._require_complete(captured.response)
+            self._require_content(captured.response)
+            self._require_requested_model(captured.response, request.model)
+            parsed = validate_response(captured.response.content)
+            return captured.response, parsed
         return self._record(
             path=path,
             scenario=scenario,
+            scenario_path=scenario_path,
             request=request,
-            request_hash=request_hash,
-            fingerprint=fingerprint,
             api_call=api_call,
             validate_response=validate_response,
         )
@@ -86,8 +119,8 @@ class VCRRecorder:
         self,
         path: Path,
         scenario_id: str,
-        request_hash: str,
-        fingerprint: str,
+        scenario_path: Path,
+        request: LLMRequestSpec,
         validate_response: Callable[[str], dict[str, Any]],
     ) -> tuple[LLMResponse, dict[str, Any]]:
         if not path.exists():
@@ -95,14 +128,29 @@ class VCRRecorder:
                 f"Missing cassette for {scenario_id} and model {self.config.model}"
             )
         cassette = Cassette.load(path)
+        if cassette.meta.scenario_id != scenario_id:
+            raise CassetteStaleError(
+                "Cassette scenario_id does not match the scenario being replayed"
+            )
         if cassette.meta.requested_model != self.config.model:
             raise CassetteStaleError("Cassette requested_model does not match LLM_MODEL")
         if cassette.meta.returned_model != self.config.model:
             raise CassetteStaleError("Cassette returned_model does not match LLM_MODEL")
-        if cassette.meta.request_hash != request_hash:
-            raise CassetteStaleError("Cassette request hash does not match the exact request")
-        if cassette.meta.fingerprint != fingerprint:
-            raise CassetteStaleError("Cassette fingerprint is stale")
+
+        current_spec_hash = request.request_hash()
+        current_transport_hash = transport_identity(request.api_payload())
+        admission_errors = exact_request_admission_errors(
+            cassette.recording,
+            cassette.validation,
+            current_spec_hash=current_spec_hash,
+            current_transport_hash=current_transport_hash,
+        )
+        if admission_errors:
+            raise CassetteStaleError("; ".join(admission_errors))
+        fingerprint = compute_fingerprint(scenario_path, current_spec_hash)
+        if cassette.validation.fingerprint != fingerprint:
+            raise CassetteStaleError("Cassette validation fingerprint is stale")
+
         entry = self.manifest.entries.get(scenario_id)
         if entry is None:
             raise CassetteStaleError("Cassette is missing from the model manifest")
@@ -115,11 +163,12 @@ class VCRRecorder:
         )
         if not isinstance(engine_hash, str):
             raise CassetteStaleError("Parsed response has no engine_source_hash")
+        if engine_hash != cassette.validation.engine_source_hash:
+            raise CassetteStaleError("Cassette validation engine hash is stale")
         entry_errors = manifest_entry_errors(
             entry,
             cassette,
             expected_file=path.name,
-            expected_request_hash=request_hash,
             expected_fingerprint=fingerprint,
             expected_engine_hash=engine_hash,
         )
@@ -152,22 +201,15 @@ class VCRRecorder:
         *,
         path: Path,
         scenario: dict[str, Any],
+        scenario_path: Path,
         request: LLMRequestSpec,
-        request_hash: str,
-        fingerprint: str,
-        api_call: Callable[[LLMRequestSpec], LLMResponse],
+        api_call: Callable[[LLMRequestSpec], LLMResponse | TransportAttempt],
         validate_response: Callable[[str], dict[str, Any]],
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
         if path.exists():
             try:
-                return self._playback(
-                    path,
-                    scenario_id,
-                    request_hash,
-                    fingerprint,
-                    validate_response,
-                )
+                return self._playback(path, scenario_id, scenario_path, request, validate_response)
             except CassetteError as exc:
                 raise CassetteStaleError(
                     "Refusing to overwrite an existing cassette. Validate the change, "
@@ -179,9 +221,24 @@ class VCRRecorder:
                 "entry explicitly before recording."
             )
 
+        request_hash = request.request_hash()
+        expected_transport_hash = transport_identity(request.api_payload())
         started = time.monotonic()
-        response = api_call(request)
+        result = api_call(request)
         duration = time.monotonic() - started
+        captured = _normalize(result, request)
+        response = captured.response
+
+        # The identity must come from the payload actually handed to transport.
+        actual_transport_hash = transport_identity(captured.payload)
+        if actual_transport_hash != expected_transport_hash:
+            reason = (
+                "transport payload identity does not match the request specification "
+                f"({actual_transport_hash[:12]} != {expected_transport_hash[:12]})"
+            )
+            self._save_rejected(scenario, request_hash, response, reason)
+            raise RecordingRejectedError(reason)
+
         try:
             self._require_complete(response)
             self._require_content(response)
@@ -203,6 +260,8 @@ class VCRRecorder:
                 f"Response failed schema/semantic validation; cassette not saved: {exc}"
             ) from exc
 
+        fingerprint = compute_fingerprint(scenario_path, request_hash)
+        engine_hash = _response_engine_hash(parsed)
         try:
             meta = CassetteMeta(
                 scenario_id=scenario_id,
@@ -210,8 +269,6 @@ class VCRRecorder:
                 provider=self.config.provider,
                 requested_model=request.model,
                 returned_model=response.returned_model,
-                fingerprint=fingerprint,
-                request_hash=request_hash,
                 recorded_at=datetime.now(UTC).isoformat(),
                 request_id=response.request_id,
                 finish_reason=response.finish_reason,
@@ -223,7 +280,40 @@ class VCRRecorder:
                 cost=response.cost,
                 recording_duration_seconds=round(duration, 3),
             )
-            cassette = Cassette(meta=meta, response=response.content, parsed_response=parsed)
+            recording = RecordingProvenance(
+                spec_hash=request_hash,
+                transport_payload_hash=actual_transport_hash,
+                payload_identity_source=(
+                    PAYLOAD_SOURCE_CAPTURED if captured.captured else PAYLOAD_SOURCE_RECONSTRUCTED
+                ),
+                response_content_sha256=response_identity(response.content),
+                provenance_status=ProvenanceStatus.VERIFIED,
+                evidence=RecordingEvidence(
+                    recording_revision="controlled-recorder/v2",
+                    code_revision_evidence=None,
+                    reconstruction=(
+                        "captured-at-transport"
+                        if captured.captured
+                        else "payload-reconstructed-in-test-double"
+                    ),
+                ),
+            )
+            validation = ValidationRecord(
+                spec_hash=request_hash,
+                transport_payload_hash=actual_transport_hash,
+                engine_source_hash=engine_hash,
+                fingerprint=fingerprint,
+                compatibility=Compatibility.EXACT_REQUEST,
+                validated_at=datetime.now(UTC).isoformat(),
+                validator=VALIDATOR_IDENTITY,
+            )
+            cassette = Cassette(
+                meta=meta,
+                recording=recording,
+                validation=validation,
+                response=response.content,
+                parsed_response=parsed,
+            )
         except (TypeError, ValueError) as exc:
             self._save_rejected(scenario, request_hash, response, str(exc))
             raise RecordingRejectedError(
@@ -302,3 +392,23 @@ class VCRRecorder:
         with path.open("x", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
+
+
+def _response_engine_hash(parsed: dict[str, Any]) -> str:
+    calculation_meta = parsed.get("calculation_meta")
+    engine_hash = (
+        calculation_meta.get("engine_source_hash") if isinstance(calculation_meta, dict) else None
+    )
+    if not isinstance(engine_hash, str):
+        raise RecordingRejectedError("Parsed response has no engine_source_hash")
+    return engine_hash
+
+
+# Re-exported for consumers that imported the engine hash helper path historically.
+__all__ = [
+    "CassetteError",
+    "CassetteMissingError",
+    "CassetteStaleError",
+    "RecordingRejectedError",
+    "VCRRecorder",
+]

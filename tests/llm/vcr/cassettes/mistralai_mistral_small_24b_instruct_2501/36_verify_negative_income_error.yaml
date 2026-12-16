@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 36_verify_negative_income_error
   scenario_name: Ujemny dochód IP daje podatek zero
   provider: openrouter
   requested_model: mistralai/mistral-small-24b-instruct-2501
   returned_model: mistralai/mistral-small-24b-instruct-2501
-  fingerprint: canonical-source_ec7a0b5ec85443b1e206eaab242272a62b8325e12c3a0c7cd5b8a6970ef98360
-  request_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
   recorded_at: '2026-07-26T00:04:45.630546+00:00'
   request_id: gen-1785024284-WjZExmvcQGpQKQ42IUnZ
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 287
   cost: 1.519e-05
   recording_duration_seconds: 1.349
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+  transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 489520dcb9aff9332023e2a779a50ee446d8457866b80c63123fb2f84bf48dba
+  transport_payload_hash: 80235de2787af8e00d7630ad8faba0491bd2f028e29f742533c1ea3901a54675
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_c489f4f5b36f598ff4eeba9506c57633e3b294a82721baf30ae50f0ff6e1100a
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:27.590071+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_01","REVIEW_09"]}'
 parsed_response:
   status: FINAL
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: c5c5697c3f7c4871e51a992a05641d1ceb8b47c7a2c1f46b6f5522d0f005e633
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-26T00:04:45Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-26T00:04:45.630546Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

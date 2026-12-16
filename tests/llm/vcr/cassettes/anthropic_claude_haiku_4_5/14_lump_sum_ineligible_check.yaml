@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 14_lump_sum_ineligible_check
   scenario_name: Ryczałt zatrzymuje przebieg
   provider: openrouter
   requested_model: anthropic/claude-haiku-4.5
   returned_model: anthropic/claude-haiku-4.5
-  fingerprint: canonical-source_76cc88cb3314eabec4c495585bb522ea46990e6b7d90307ce11fcf77cc77973b
-  request_hash: ef58ad39d0ad0ae1766ce0da5ab70ac325957f92e9d0eca7c0487afef3d43636
   recorded_at: '2026-07-25T23:23:39.941108+00:00'
   request_id: gen-1785021818-SrzEhTU3OPqGprFad8fB
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 783
   cost: 0.000871
   recording_duration_seconds: 1.316
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: ef58ad39d0ad0ae1766ce0da5ab70ac325957f92e9d0eca7c0487afef3d43636
+  transport_payload_hash: e273766d0f8a68b3845de52da63a9862f7f84a3e321667f1d3997c208d888f0c
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: ef58ad39d0ad0ae1766ce0da5ab70ac325957f92e9d0eca7c0487afef3d43636
+  transport_payload_hash: e273766d0f8a68b3845de52da63a9862f7f84a3e321667f1d3997c208d888f0c
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_9feb4cc05e9da0cda48fe267de264f8f1feef0fedc78e59165a24eff8ea5c6c9
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:16.329240+00:00'
 response: '{"status":"STOPPED","stops":["STOP_01"],"reviews":[]}'
 parsed_response:
   status: STOPPED
@@ -29,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 246b5aeeb19d7d79b183d744481dc010fbb0ca9c28ad69c4169c865716e8dc31
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:23:39Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:23:39.941108Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

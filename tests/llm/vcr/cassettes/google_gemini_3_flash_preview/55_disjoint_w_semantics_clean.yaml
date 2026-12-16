@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 55_disjoint_w_semantics_clean
   scenario_name: Zaokrąglone W dla rozłącznych składników i osobna faktura NIE-IP
   provider: openrouter
   requested_model: google/gemini-3-flash-preview
   returned_model: google/gemini-3-flash-preview
-  fingerprint: canonical-source_b5d8c837dea40b7661b4fbf230fc2066251a39aaa7e47c1056bc1cc689412241
-  request_hash: b6e0ecd72838a5bf8154075467a2c2f4b1f9eb915315206d1ec0d423beea3c75
   recorded_at: '2026-07-25T23:23:13.046715+00:00'
   request_id: gen-1785021791-MML3JiGa5GbYRu8Fafvl
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 602
   cost: 0.000351
   recording_duration_seconds: 1.58
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: b6e0ecd72838a5bf8154075467a2c2f4b1f9eb915315206d1ec0d423beea3c75
+  transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: e722681bc68ef94ead99cd524e7b6876dc13b2cec58f2a28320f89550b068f07
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: b6e0ecd72838a5bf8154075467a2c2f4b1f9eb915315206d1ec0d423beea3c75
+  transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_0c7d3e3d5ad3ed00a8e7239e8e938c1bccce25e990f1c64d10e4d9b9e16d4f53
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:16.038414+00:00'
 response: '{
 
   "status": "FINAL",
@@ -37,9 +58,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 8b72b56c69d3d5d8f9257974c62f7fa491e2267c374fa663f8549ccc8cce9576
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:23:13Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:23:13.046715Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

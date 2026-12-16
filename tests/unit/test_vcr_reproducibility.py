@@ -25,8 +25,6 @@ def valid_meta() -> CassetteMeta:
         provider="openrouter",
         requested_model="model/name",
         returned_model="model/name",
-        fingerprint="canonical-source_" + "a" * 64,
-        request_hash="b" * 64,
         recorded_at="2026-07-25T23:20:56+00:00",
         request_id="request",
         finish_reason="stop",

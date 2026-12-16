@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.llm.client import LLMClient, LLMResponse
+from tests.llm.client import LLMClient, LLMResponse, TransportAttempt
 from tests.llm.models import BENCHMARK_MODELS, get_model_profile
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.vcr.cassette import Cassette, CassetteManifest
@@ -18,6 +18,12 @@ from tests.llm.vcr.recorder import (
     RecordingRejectedError,
     VCRRecorder,
 )
+
+
+def attempt(resp, request) -> TransportAttempt:
+    """Wrap a synthetic response in the real transport-attempt contract."""
+    return TransportAttempt(response=resp, payload=request.api_payload())
+
 
 TEST_ENGINE_HASH = "a" * 64
 
@@ -84,7 +90,7 @@ def record_valid_cassette(monkeypatch, tmp_path: Path) -> tuple[dict, Path, VCRR
         scenario=scenario,
         scenario_path=path,
         request=spec(),
-        api_call=lambda _: response(),
+        api_call=lambda req: attempt(response(), req),
         validate_response=validated,
     )
     return scenario, path, recorder
@@ -152,7 +158,7 @@ def test_playback_missing_never_calls_api(monkeypatch, tmp_path) -> None:
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=api,
+            api_call=lambda req: attempt(api(req), req),
             validate_response=validated,
         )
     assert called is False
@@ -166,7 +172,7 @@ def test_record_then_offline_playback(monkeypatch, tmp_path) -> None:
         scenario=scenario,
         scenario_path=path,
         request=spec(),
-        api_call=lambda _: response(),
+        api_call=lambda req: attempt(response(), req),
         validate_response=validated,
     )
     assert parsed == validated('{"ok":true}')
@@ -236,7 +242,7 @@ def test_record_mode_reuses_valid_cassette_without_calling_api(monkeypatch, tmp_
         scenario=scenario,
         scenario_path=path,
         request=spec(),
-        api_call=api,
+        api_call=lambda req: attempt(api(req), req),
         validate_response=validated,
     )
     assert called is False
@@ -271,7 +277,7 @@ def test_record_mode_refuses_to_overwrite_stale_cassette(monkeypatch, tmp_path) 
             scenario=scenario,
             scenario_path=path,
             request=changed,
-            api_call=api,
+            api_call=lambda req: attempt(api(req), req),
             validate_response=validated,
         )
     assert called is False
@@ -309,7 +315,7 @@ def test_record_rejects_invalid_or_truncated_response(monkeypatch, tmp_path) -> 
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=lambda _: response("not json"),
+            api_call=lambda req: attempt(response("not json"), req),
             validate_response=validated,
         )
     assert not recorder.config.cassette_path("s").exists()
@@ -322,7 +328,7 @@ def test_record_rejects_invalid_or_truncated_response(monkeypatch, tmp_path) -> 
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=lambda _: response(finish="length"),
+            api_call=lambda req: attempt(response(finish="length"), req),
             validate_response=validated,
         )
 
@@ -343,7 +349,7 @@ def test_rejected_attempts_are_immutable_and_all_costs_are_counted(monkeypatch, 
                 scenario=scenario,
                 scenario_path=path,
                 request=spec(),
-                api_call=lambda _, value=rejected: value,
+                api_call=lambda req, value=rejected: attempt(value, req),
                 validate_response=validated,
             )
 
@@ -425,7 +431,7 @@ def test_none_mode_requires_complete_finish_reason(monkeypatch, tmp_path) -> Non
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=lambda _: response(finish=None),
+            api_call=lambda req: attempt(response(finish=None), req),
             validate_response=validated,
         )
 
@@ -439,7 +445,7 @@ def test_none_mode_rejects_returned_model_substitution(monkeypatch, tmp_path) ->
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=lambda _: substituted,
+            api_call=lambda req: attempt(substituted, req),
             validate_response=validated,
         )
 
@@ -452,13 +458,15 @@ def test_playback_rejects_tampered_parsed_response(monkeypatch, tmp_path) -> Non
         scenario=scenario,
         scenario_path=path,
         request=spec(),
-        api_call=lambda _: response(),
+        api_call=lambda req: attempt(response(), req),
         validate_response=validated,
     )
     cassette_path = recorder.config.cassette_path("s")
     cassette = Cassette.load(cassette_path)
     Cassette(
         meta=cassette.meta,
+        recording=cassette.recording,
+        validation=cassette.validation,
         response=cassette.response,
         parsed_response=validated('{"ok":false}'),
     ).save(cassette_path)
@@ -559,6 +567,8 @@ def test_vcr_precommit_rejects_incomplete_or_tampered_payload(monkeypatch, tmp_p
     )
     substituted = Cassette(
         meta=replace(cassette.meta, returned_model="provider/substituted-model"),
+        recording=cassette.recording,
+        validation=cassette.validation,
         response=cassette.response,
         parsed_response=cassette.parsed_response,
     )
@@ -717,30 +727,12 @@ def test_runner_rejects_markdown_fenced_json() -> None:
         )
 
 
-def test_cassette_rejects_missing_canonical_metadata(tmp_path) -> None:
+def test_cassette_rejects_missing_canonical_metadata(monkeypatch, tmp_path) -> None:
+    _, _, recorder = record_valid_cassette(monkeypatch, tmp_path)
+    source = recorder.config.cassette_path("s")
+    payload = yaml.safe_load(source.read_text(encoding="utf-8"))
+    payload["meta"].pop("cost")
     path = tmp_path / "invalid.yaml"
-    payload = {
-        "meta": {
-            "scenario_id": "s",
-            "scenario_name": "S",
-            "provider": "openrouter",
-            "requested_model": "google/gemini-3-flash-preview",
-            "returned_model": "google/gemini-3-flash-preview",
-            "fingerprint": "canonical-source_" + "a" * 64,
-            "request_hash": "b" * 64,
-            "recorded_at": "2026-01-01T00:00:00+00:00",
-            "request_id": "r",
-            "finish_reason": "stop",
-            "native_finish_reason": "STOP",
-            "system_fingerprint": None,
-            "prompt_tokens": 1,
-            "completion_tokens": 1,
-            "total_tokens": 2,
-            "recording_duration_seconds": 0.1,
-        },
-        "response": '{"ok":true}',
-        "parsed_response": validated('{"ok":true}'),
-    }
     path.write_text(yaml.safe_dump(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="missing=.*cost"):
         Cassette.load(path)
@@ -755,7 +747,7 @@ def test_record_rejects_provider_model_substitution(monkeypatch, tmp_path) -> No
             scenario=scenario,
             scenario_path=path,
             request=spec(),
-            api_call=lambda _: substituted,
+            api_call=lambda req: attempt(substituted, req),
             validate_response=validated,
         )
 
@@ -1078,7 +1070,7 @@ def test_local_env_rejects_malformed_data(tmp_path: Path) -> None:
         (lambda payload: payload.pop("generated_at"), "missing=.*generated_at"),
         (lambda payload: payload.__setitem__("generated_at", "not-a-date"), "ISO-8601"),
         (
-            lambda payload: payload["entries"]["s"].__setitem__("request_hash", "bad"),
+            lambda payload: payload["entries"]["s"].__setitem__("spec_hash", "bad"),
             "64 lowercase",
         ),
         (

@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 31_zus_double_dip_fail
   scenario_name: Dublowanie ZUS
   provider: openrouter
   requested_model: deepseek/deepseek-chat-v3.1
   returned_model: deepseek/deepseek-chat-v3.1
-  fingerprint: canonical-source_1ad403cee60875336c2c2fb7954c5510917ce264ab69fec43abcb5b624f1c99a
-  request_hash: 01e69aaee3666993c856b2228b5a0e78a63348baef3475be5c00b43e14b1f502
   recorded_at: '2026-07-25T23:28:27.853274+00:00'
   request_id: gen-1785022105-IgtvQGCmmS71nTmJIlUF
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 300
   cost: 0.00011312
   recording_duration_seconds: 2.746
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: 01e69aaee3666993c856b2228b5a0e78a63348baef3475be5c00b43e14b1f502
+  transport_payload_hash: 89498cf08908a3503dafac6c6b5a5ca30772a0199c39844c066137666a8eaaae
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: 4cdf443d4f2dd3068584be5042af91f111b41310e3842ee7cc52610ae4f76206
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: 01e69aaee3666993c856b2228b5a0e78a63348baef3475be5c00b43e14b1f502
+  transport_payload_hash: 89498cf08908a3503dafac6c6b5a5ca30772a0199c39844c066137666a8eaaae
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_86e9d0e412cfc55561bfdf43b0fba8e46f171c1e363a710af75b77e66f95c7e1
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:18.735862+00:00'
 response: "{\n  \"reviews\": [\"REVIEW_01\", \"REVIEW_09\"],\n  \"status\": \"STOPPED\",\n  \"stops\": [\"ZUS_DOUBLE_DIP\"\
   ]\n}"
 parsed_response:
@@ -30,9 +51,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 54081b530e619eb9f5975f093cc623981318acb8c865ec947a6fbb03fd13e04d
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:28:27Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:28:27.853274Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2025
     przychody_roczne:

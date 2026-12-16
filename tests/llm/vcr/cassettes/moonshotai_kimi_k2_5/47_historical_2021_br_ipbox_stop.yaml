@@ -1,11 +1,10 @@
+schema: cassette/v2
 meta:
   scenario_id: 47_historical_2021_br_ipbox_stop
   scenario_name: Rok 2021 — niedozwolone równoczesne B+R i IP Box
   provider: openrouter
   requested_model: moonshotai/kimi-k2.5
   returned_model: moonshotai/kimi-k2.5
-  fingerprint: canonical-source_7161724cccc45b38765145ff866e7129ce01550043e5c38f0b3e42963eb2793f
-  request_hash: c7507a9c2aa5478ec8a56149424d06cb87634b2259ecc61a7914c02fe38850dd
   recorded_at: '2026-07-25T23:44:07.807420+00:00'
   request_id: gen-1785023042-i9LNY8VIhs7vEHr1xSef
   finish_reason: stop
@@ -16,6 +15,28 @@ meta:
   total_tokens: 476
   cost: 0.00055704
   recording_duration_seconds: 5.095
+recording:
+  schema_version: recording-provenance/v1
+  spec_hash: c7507a9c2aa5478ec8a56149424d06cb87634b2259ecc61a7914c02fe38850dd
+  transport_payload_hash: a31626f78428af319cfc882d20d5b3acaef805eb5790ddc89c110accb033f1c5
+  payload_identity_source: reconstructed-from-recording-revision
+  response_content_sha256: d31c2fd7c89f88922a2f26d04049977c461fbce776ed43a1286634cfd772a793
+  provenance_status: VERIFIED
+  evidence:
+    recording_revision: legacy-cassette/v1
+    earliest_commit: 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    code_revision_evidence: committed spec hash reproduced at 8b6d02f43c20ead7152f971ddf04bc8ab805e54f
+    reconstruction: recorded spec hash and transport payload identity both reproduced by the recording generation's own code
+      at its earliest committed revision
+validation:
+  schema_version: validation/v1
+  spec_hash: c7507a9c2aa5478ec8a56149424d06cb87634b2259ecc61a7914c02fe38850dd
+  transport_payload_hash: a31626f78428af319cfc882d20d5b3acaef805eb5790ddc89c110accb033f1c5
+  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+  fingerprint: canonical-source_25c80c7287e3c85c5ea722dbafa3cd9bae16309727390b50f50a02969efe76d0
+  validator: ipbox.vcr.validator/v2
+  compatibility: exact-request
+  validated_at: '2026-12-16T02:07:23.999259+00:00'
 response: '{"reviews":["REVIEW_09"],"status":"STOPPED","stops":["STOP_13"]}'
 parsed_response:
   status: STOPPED
@@ -28,9 +49,9 @@ parsed_response:
     - MF_SCALE_HISTORY
     - MF_HEALTH_HISTORY
     input_hash: 747f5d6d048cfbaf5a3ed4e804407e5c873a47854c72c43a600e5337984a5eae
-    engine_source_hash: b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
-    calculated_at: '2026-07-25T23:44:07Z'
-    code_revision: engine:b03aa6b34281109c7a2a7726f0788bbbd1368e5df1d15ca94a1791bbaf273d17
+    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    calculated_at: '2026-07-25T23:44:07.807420Z'
+    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
   result:
     rok: 2021
     przychody_roczne:

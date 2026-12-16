@@ -75,13 +75,35 @@ Szczególnie chronione regresje:
 - `rounding_steps` przyjmuje wyłącznie rzeczywisty dodatni `int`, bez booleanów, stringów i obcinania floatów;
 - naliczona odpowiedź HTTP 200 z pustą albo odrzuconą treścią trafia do niezmiennego rejestru odrzuceń wraz z kosztem.
 
-## 4. Fingerprint i unieważnienie
+## 4. Tożsamość nagrania, provenance i unieważnienie
 
-Fingerprint obejmuje treściowy hash silnika, treściowy hash harnessu VCR, scenariusz oraz pełny request hash. Zmiana któregokolwiek elementu unieważnia nagranie.
+Kaseta ma trzy rozdzielone bloki kontraktu `cassette/v2`:
+
+| Blok | Właściciel | Zmienność |
+|---|---|---|
+| `meta` | fakty nagrania (model, `recorded_at`, `request_id`, tokeny, koszt) | niezmienny |
+| `recording` | tożsamość nagrania (`spec_hash`, `transport_payload_hash`, `response_content_sha256`, `provenance_status`, evidence) | niezmienny |
+| `validation` | bieżąca walidacja offline (`spec_hash`, transport, `engine_source_hash`, fingerprint, `compatibility`, `validated_at`) | odtwarzany |
+
+`recording` jest zapisywany raz przez controlled recorder. `scripts/refresh_vcr_metadata.py` odtwarza wyłącznie `validation` i `parsed_response`; nie może nadpisać `recording`, `meta.recorded_at`, kosztu, `request_id` ani surowej odpowiedzi. Jeżeli bieżący request różni się od nagranego, kaseta jest jawnie `historical-only` i nie spełnia bramki exact-request.
+
+Tożsamości są rozdzielone domenowo:
+
+- spec identity = historyczny `request_hash` (`sha256` kanonicznego JSON specyfikacji requestu);
+- transport identity = `sha256` kanonicznego JSON payloadu przekazanego do transportu, z odrębną domeną;
+- response identity = `sha256` dokładnie zapisanego tekstu odpowiedzi modelu, z odrębną domeną.
+
+Hash transportu nie jest hashem bajtów HTTP. Repozytorium nie przechowuje surowego body odpowiedzi HTTP i nie może tego twierdzić.
+
+Fingerprint obejmuje treściowy hash silnika, treściowy hash harnessu VCR, scenariusz oraz pełny request hash. Zmiana któregokolwiek elementu unieważnia walidację nagrania, ale nie zmienia provenance.
 
 `tests/llm/models.py` nie należy do `engine_source_hash`, ponieważ profil danego modelu jest już częścią pełnego `request_hash`. Dodanie nowej rodziny nie powinno unieważniać kaset pozostałych modeli. Zmiana parametrów istniejącego modelu nadal zmienia jego request hash i unieważnia jego kasety.
 
-Nie kopiuj ręcznie odpowiedzi, hashy, fingerprintów, manifestu ani `parsed_response`. Jeżeli zmienia się wyłącznie deterministyczny kod lub metadane, `scripts/refresh_vcr_metadata.py --all-models --write` może ponownie zwalidować istniejące surowe odpowiedzi bez requestów API; każda niezgodna odpowiedź zatrzymuje proces.
+Nie kopiuj ręcznie odpowiedzi, hashy, fingerprintów, manifestu ani `parsed_response`. Jeżeli zmienia się wyłącznie deterministyczny kod lub metadane, `scripts/refresh_vcr_metadata.py --all-models --write` może ponownie zwalidować istniejące surowe odpowiedzi bez requestów API; niezgodna odpowiedź albo sprzeczna tożsamość zatrzymuje proces, a zmieniony request daje jawne `historical-only`.
+
+Zmieniony request nie zatrzymuje odświeżania: kaseta otrzymuje jawny `historical-only`, a bramka exact-request odrzuca ją przy pre-commit i playbacku. Proces zatrzymuje się przy niezgodnej semantyce odpowiedzi albo przy sprzecznej tożsamości zapisu — wtedy usuń tylko wskazane kasety i nagraj je ponownie.
+
+Migracja schematu kaset jest jednorazowa i audytowalna: `scripts/audit_vcr_legacy_provenance.py` odtwarza historyczną tożsamość requestu własnym kodem każdej generacji, a `scripts/migrate_vcr_provenance.py` wiąże starą tożsamość z nową bez zmiany surowej odpowiedzi, kosztu, `recorded_at` i `request_id`. Pełny przebieg 368 rekordów: `verified=368`, `exact=368`.
 
 ## 5. Modele i adaptery transportowe
 
@@ -208,7 +230,8 @@ Model zalicza tylko przy 46/46, a cała macierz przy 368/368. Każda kaseta musi
 - przejść lokalną strict schema decyzji;
 - zwrócić dokładny zestaw STOP/REVIEW bez duplikatów;
 - po złożeniu przejść pełny schema i evaluator;
-- mieć zgodny request hash, fingerprint i ponowne parsowanie;
+- mieć `provenance_status=VERIFIED`, zgodny zapisany `response_content_sha256` oraz exact-request `compatibility`;
+- mieć zgodny validation fingerprint i ponowne parsowanie;
 - przejść playback bez klucza API.
 
 45/46 jest diagnostyką, nie bramką wydania.

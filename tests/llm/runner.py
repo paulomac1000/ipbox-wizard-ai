@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 
-from .client import LLMClient, LLMResponse
+from .client import LLMClient, LLMResponse, TransportAttempt
 from .evaluator import Evaluator
 from .oracle import (
     REVIEW_FACT_TO_CODE,
@@ -248,10 +248,12 @@ class LLMTestRunner:
             "response_metadata": response,
         }
 
-    def _call_live(self, request: LLMRequestSpec) -> LLMResponse:
+    def _call_live(self, request: LLMRequestSpec) -> TransportAttempt:
         if self.client is None:
             raise ValueError("live mode requires LLMClient")
-        return self.client.call_with_retry(request.api_payload())
+        payload = request.api_payload()
+        response = self.client.call_with_retry(payload)
+        return TransportAttempt(response=response, payload=payload)
 
     @staticmethod
     def _save_response(

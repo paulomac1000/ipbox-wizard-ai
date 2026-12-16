@@ -26,7 +26,7 @@ from scripts.vcr_paths import (
     resolve_cassette_root,
     resolve_storage_path,
 )
-from tests.llm.client import LLMClient, PaidCostLimitError
+from tests.llm.client import LLMClient, PaidCostLimitError, TransportAttempt
 from tests.llm.models import BENCHMARK_MODELS, model_slug
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.vcr.config import VCRConfig
@@ -34,6 +34,11 @@ from tests.llm.vcr.recorder import RecordingRejectedError, VCRRecorder
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "google/gemini-3-flash-preview"
+
+
+def attempt(resp, request) -> TransportAttempt:
+    """Wrap a synthetic response in the real transport-attempt contract."""
+    return TransportAttempt(response=resp, payload=request.api_payload())
 
 
 def _request() -> LLMRequestSpec:
@@ -287,7 +292,7 @@ def test_billed_empty_response_is_preserved_as_rejected_attempt(
             scenario=scenario,
             scenario_path=scenario_path,
             request=_request(),
-            api_call=lambda _: billed,
+            api_call=lambda req: attempt(billed, req),
             validate_response=json.loads,
         )
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 — 16 grudnia 2026
+
+### Niezmienne provenance nagrań VCR i rozdzielona rewalidacja offline (#12)
+
+- Ujawniono i odtworzono lukę: `scripts/refresh_vcr_metadata.py` przepisywał `request_hash` istniejącej odpowiedzi. Zmiana promptu, schematu, profilu albo transportu mogła oznaczyć starą odpowiedź jako nagranie requestu, którego model nigdy nie otrzymał, a pre-commit przechodził. Reprodukcja na izolowanej kopii 46 kaset: po zmianie systemowego promptu 46/46 otrzymało nowy `request_hash` przy niezmienionej odpowiedzi, koszcie i `recorded_at`.
+- Wprowadzono kontrakt kasety `cassette/v2` z trzema rozdzielonymi blokami: niezmienny `meta` (fakty nagrania), niezmienny `recording` (provenance) i odtwarzany `validation` (walidacja offline).
+- Dodano kanoniczny właściciel tożsamości (`tests/llm/vcr/provenance.py`) z rozdzielonymi domenowo tożsamościami: specyfikacja requestu (`spec_hash`, historyczny `request_hash` bez zmian bajtowych), kanoniczny payload transportowy (`transport_payload_hash`) i dokładnie zapisana odpowiedź (`response_content_sha256`). Hash transportu nie jest hashem bajtów HTTP; surowe body HTTP nie jest przechowywane.
+- Recorder wiąże tożsamość z payloadem faktycznie przekazanym do transportu (`TransportAttempt`) i odrzuca nagranie, gdy materialny payload zmienił się w drodze do klienta.
+- `scripts/refresh_vcr_metadata.py` odtwarza wyłącznie `validation` i `parsed_response`; nie może zmienić `recording`, `recorded_at`, kosztu, `request_id`, modeli ani surowej odpowiedzi. Zmieniony request daje jawny `historical-only`, a niespójny zapis jest odrzucany.
+- Bramka exact-request wymaga `provenance_status=VERIFIED`, zgodnego zapisanego hasha odpowiedzi i `compatibility=exact-request`; `historical-only` i `UNKNOWN` nigdy nie są liczone jako bieżące nagranie.
+- Migracja 368 historycznych kaset: `scripts/audit_vcr_legacy_provenance.py` odtwarza tożsamość requestu własnym kodem każdej generacji (PR #2: 322/322, PR #4: 368/368, PR #8: 368/368), a `scripts/migrate_vcr_provenance.py` wiąże starą tożsamość z nową w trybie dry-run/staging, z inwentarzem maszynowym, bez częściowych zapisów i idempotentnie. Wynik: 368/368 `VERIFIED`, 368/368 exact-request, 0 zmian surowej odpowiedzi, kosztu, `recorded_at` i `request_id`.
+- `scripts/benchmark_report.py` raportuje rzeczywiste provenance (`verified`, `unknown`, `invalid`, `exact-request`, `historical-only`, `blocking`) i blokuje kompletność przy jakimkolwiek nagraniu niekwalifikowanym.
+- Capability `llm.recording.provenance.durable` jest zaimplementowane wewnątrz `deterministic.unit` z konkretnymi testami; `llm.recording.attempt_accounting.durable` pozostaje własnością #13.
+- Granica zaufania: `VERIFIED` oznacza, że zapisana tożsamość requestu jest odtwarzalna z własnej rewizji generacji nagrania. To nie jest atestacja providera ani dowód bieżącego zachowania modelu; historyczne nagrania pozostają dowodem protokołu offline, nie świeżej oceny live.
+- Zakres: bez wywołań płatnych, bez zmiany silnika podatkowego, bez zmiany macierzy 8 × 46 i bez implementacji #13/#14.
+
 Najważniejsze zmiany w kolejnych wydaniach projektu. Changelog opisuje możliwości produktu i istotne zmiany kontraktu, a nie historię wszystkich commitów.
 
 ## 0.5.2 — 15 grudnia 2026

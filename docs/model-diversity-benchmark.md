@@ -85,6 +85,8 @@ Tożsamość konkretnego wywołania chroni `request_hash`, który obejmuje międ
 
 Zmiana profilu danego modelu zmienia `request_hash` i blokuje ponowne użycie starej kasety. Osobny test regresyjny potwierdza tę granicę dla GPT-5 Mini.
 
+Nagranie ma dodatkowo niezmienny blok `recording` (`cassette/v2`) z tożsamością specyfikacji, tożsamością payloadu transportowego i hash'em dokładnie zapisanej odpowiedzi. Offline refresh odtwarza tylko blok `validation`; nie może przepisać historii nagrania. Kaseta, której request zmienił się materialnie, pozostaje `historical-only` i nie liczy się do bramki exact-request.
+
 Formularz `workflow_dispatch` w `.github/workflows/llm-benchmark.yml` wymaga statycznej listy wyboru. Test `test_paid_workflow_model_allowlist_matches_canonical_registry` pilnuje, aby ta lista była identyczna i w tej samej kolejności co `BENCHMARK_MODELS`.
 
 ## Jedno drzewo kaset
@@ -103,7 +105,7 @@ Historia macierzy ujawniła problemy architektoniczne, których nie powinno się
 2. Parser nie może naprawiać odpowiedzi, ponieważ pozorne 46/46 może ukrywać niespełniony kontrakt.
 3. Model nie powinien ponownie przypisywać kodów do STOP i REVIEW. Scenariusz 51 ujawnił tę zbędną transformację; obecny protokół przekazuje gotową `expected_decision`.
 4. Błąd transportowy providera nie jest powodem do osłabienia lokalnej schemy ani evaluatora.
-5. Sama liczba kaset nie wystarcza bez zgodnych manifestów, fingerprintów, request hashy i playbacku bez sieci.
+5. Sama liczba kaset nie wystarcza bez zgodnych manifestów, fingerprintów, request hashy, provenance i playbacku bez sieci.
 
 Syntetyczne scenariusze regresyjne są źródłem prawdy dla tych przypadków. Repozytorium nie przechowuje dokumentów ani danych rzeczywistych podatników.
 

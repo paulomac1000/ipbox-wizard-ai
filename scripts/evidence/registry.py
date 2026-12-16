@@ -241,7 +241,8 @@ CAPABILITIES: tuple[Capability, ...] = (
         limitations=(
             "Replay proves protocol portability, not current live model quality.",
             "It does not evaluate document extraction, agent behaviour or prompt-injection safety.",
-            "A passing cassette is not evidence of a truthful historical producer (owner #12).",
+            "A passing cassette is still not evidence of live provider behaviour; recording "
+            "provenance is delivered separately by llm.recording.provenance.durable (#12).",
         ),
     ),
     Capability(
@@ -257,7 +258,9 @@ CAPABILITIES: tuple[Capability, ...] = (
         evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
         limitations=(
             "Integrity of supplied data is not proof of a trustworthy producer.",
-            "Durable immutable request/response provenance remains owned by issue #12.",
+            "Durable request/response provenance is delivered by "
+            "llm.recording.provenance.durable (#12); this capability covers local tamper "
+            "detection only.",
         ),
         future_owner_issue=12,
     ),
@@ -266,10 +269,25 @@ CAPABILITIES: tuple[Capability, ...] = (
         title="Durable immutable request/response provenance",
         invariant="Recorded requests and responses need an immutable producer-written provenance.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        not_implemented=True,
-        future_owner_issue=12,
-        evidence_kinds=(EvidenceKind.CONTRACT,),
-        limitations=("Owned by issue #12; only local cassette identity is proven today.",),
+        unit_tests=(
+            "tests/unit/test_vcr_recording_provenance.py::"
+            "test_refresh_cannot_relabel_a_historical_response",
+            "tests/unit/test_vcr_recording_provenance.py::"
+            "test_recording_identity_is_bound_to_the_actual_transport_payload",
+            "tests/unit/test_vcr_recording_provenance.py::"
+            "test_material_payload_mutation_at_transport_is_rejected",
+            "tests/unit/test_vcr_recording_provenance.py::test_raw_response_tampering_is_detected",
+            "tests/unit/test_vcr_recording_provenance.py::"
+            "test_committed_audit_covers_the_full_required_matrix",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
+        limitations=(
+            "Verified origin means the committed request identity is reproducible from the "
+            "recording generation's own revision.",
+            "It is not provider attestation, not a signature and not raw HTTP wire-byte identity.",
+            "A valid exact-request historical recording does not prove current live provider "
+            "behaviour.",
+        ),
     ),
     Capability(
         capability_id="llm.recording.attempt_accounting",
