@@ -319,8 +319,7 @@ CAPABILITIES: tuple[Capability, ...] = (
             "test_cross_process_billed_failure_blocks_next_process",
             "tests/unit/test_attempt_ledger.py::"
             "test_cross_process_unknown_cost_blocks_next_process",
-            "tests/unit/test_attempt_ledger.py::"
-            "test_cross_process_remaining_budget_still_admits",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_remaining_budget_still_admits",
             "tests/unit/test_attempt_ledger.py::test_persistence_failure_fails_closed",
             "tests/unit/test_attempt_ledger.py::test_retry_attempts_are_counted_separately",
         ),
