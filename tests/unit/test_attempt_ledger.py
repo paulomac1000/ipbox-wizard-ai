@@ -315,6 +315,8 @@ TOTAL = os.environ.get("TOTAL", "1")
 MODE = os.environ.get("MODE", "call")
 FAULT = os.environ.get("FAULT", "")
 MODEL = "google/gemini-3-flash-preview"
+os.environ.setdefault("OPENROUTER_API_KEY", "test-key")
+os.environ.setdefault("LLM_PROVIDER", "openrouter")
 
 def hook(ev):
     if FAULT and ev == FAULT:

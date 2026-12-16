@@ -72,7 +72,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Initialize isolated paid-attempt state
+      - name: Initialize isolated rejected-attempt path
         # Durability boundary: this hosted runner is ephemeral. Each run attempt is
         # an explicit NEW budget scope and cross-attempt resume is NOT supported
         # here (no persistent ledger across lost runners). Local operator runs may
