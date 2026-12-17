@@ -1240,3 +1240,17 @@ def test_process_death_while_holding_lock_releases_it(tmp_path: Path) -> None:
     # flock is released on process death; a resumed process must proceed.
     resumed = AttemptLedger.resume(scope, per_model_limit=1, total_limit=1, root=root)
     assert resumed.snapshot() == {}
+
+
+def test_inaccessible_proc_stat_is_unknown_not_dead(monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    class _Denied:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def read_text(self, **kwargs) -> str:
+            raise PermissionError(13, "permission denied")
+
+    monkeypatch.setattr(mod, "Path", _Denied)
+    assert mod._proc_start(123456) == ("UNKNOWN", None)
