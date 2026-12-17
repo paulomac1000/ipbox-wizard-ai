@@ -969,3 +969,47 @@ def test_network_guard_blocks_outbound() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() != "REACHED", result.stdout
+
+
+# ---- P02/P07 additional storage/owner regressions -----------------------
+def test_missing_lock_blocks_existing_scope_operation(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.lock_path.unlink()
+    with pytest.raises(LedgerPersistenceError):
+        ledger.snapshot()
+
+
+def test_symlink_marker_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    target = tmp_path / "marker-target.json"
+    target.write_text(ledger.marker_path.read_text(encoding="utf-8"), encoding="utf-8")
+    ledger.marker_path.unlink()
+    ledger.marker_path.symlink_to(target)
+    with pytest.raises(LedgerPersistenceError, match="symlink"):
+        ledger.snapshot()
+
+
+def test_symlink_ledger_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    target = tmp_path / "ledger-target.jsonl"
+    target.write_text(ledger.ledger_path.read_text(encoding="utf-8"), encoding="utf-8")
+    ledger.ledger_path.unlink()
+    ledger.ledger_path.symlink_to(target)
+    with pytest.raises(LedgerPersistenceError, match="symlink"):
+        ledger.snapshot()
+
+
+def test_pid_reuse_is_treated_as_dead(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setattr(mod, "_proc_start", lambda pid: ("ACTIVE", "different-start"))
+    owner = {"pid": 1, "start": "recorded-start", "host": mod._host_id()}
+    assert mod._owner_state(owner) == "DEAD"
+
+
+def test_unobservable_owner_is_unknown(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setattr(mod, "_proc_start", lambda pid: ("UNKNOWN", None))
+    owner = {"pid": 1, "start": "recorded-start", "host": mod._host_id()}
+    assert mod._owner_state(owner) == "UNKNOWN"
