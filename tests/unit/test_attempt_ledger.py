@@ -830,3 +830,29 @@ def test_retry_indices_are_persisted_separately(tmp_path: Path) -> None:
     admits = [r for r in ledger._records() if r.get("kind") == "admit"]
     assert [r.get("retry") for r in admits] == [0, 1, 2]
     assert len({r["attempt_id"] for r in admits}) == 3
+
+
+def test_unresolved_scopes_reports_missing_history(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.ledger_path.unlink()
+    assert AttemptLedger.unresolved_scopes(tmp_path / "ledger") == [ledger.scope_dir.name]
+
+
+def test_unresolved_scopes_reports_valid_prefix_rollback(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    header = ledger.ledger_path.read_text(encoding="utf-8").splitlines()[0]
+    ledger.ledger_path.write_text(header + "\n", encoding="utf-8")
+    assert AttemptLedger.unresolved_scopes(tmp_path / "ledger") == [ledger.scope_dir.name]
+
+
+def test_owner_foreign_blocks_reconciliation(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    monkeypatch.setattr(mod, "_owner_state", lambda owner: "FOREIGN")
+    with pytest.raises(ReconciliationError, match="FOREIGN"):
+        ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")

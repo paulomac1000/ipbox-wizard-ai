@@ -820,11 +820,29 @@ class AttemptLedger:
                 continue
             ledger_path = scope_dir / "ledger.jsonl"
             marker_path = scope_dir / "scope.json"
-            if not ledger_path.exists() or not marker_path.exists():
+            head_path = scope_dir / "head.json"
+            if not (ledger_path.exists() and marker_path.exists() and head_path.exists()):
+                found.append(scope_dir.name)
                 continue
             try:
                 marker = json.loads(marker_path.read_text(encoding="utf-8"))
-                state = AttemptLedger(marker["scope"], base)._state(_read_records(ledger_path))
+                ledger = AttemptLedger(marker["scope"], base)
+                records = _read_records(ledger_path)
+                header = records[0] if records else None
+                if (
+                    not isinstance(header, dict)
+                    or header.get("kind") != "header"
+                    or header.get("ledgerId") != marker.get("ledgerId")
+                    or header.get("scope") != ledger.scope_id
+                ):
+                    found.append(scope_dir.name)
+                    continue
+                head = json.loads(head_path.read_text(encoding="utf-8"))
+                digest = hashlib.sha256(ledger_path.read_bytes()).hexdigest()
+                if head.get("digest") != digest or head.get("seq") != len(records) - 1:
+                    found.append(scope_dir.name)
+                    continue
+                state = ledger._state(records)
             except (OSError, ValueError, KeyError, LedgerValidationError):
                 found.append(scope_dir.name)
                 continue
