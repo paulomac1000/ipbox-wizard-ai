@@ -853,6 +853,65 @@ class AttemptLedger:
                 found.append(scope_dir.name)
         return found
 
+    @classmethod
+    def summary(cls, scope_id: str, root: str | Path | None = None) -> dict[str, Any]:
+        """Return a sanitized, integrity-aware accounting summary.
+
+        Missing history is ``unavailable`` and corrupt/rolled-back history is
+        ``invalid``; neither is reported as zero spend.
+        """
+        try:
+            ledger = cls(scope_id, root)
+        except LedgerError as exc:
+            return {"scope": scope_id, "integrity": "invalid", "reason": type(exc).__name__}
+        try:
+            if not (
+                ledger.marker_path.exists()
+                and ledger.ledger_path.exists()
+                and ledger.head_path.exists()
+            ):
+                return {"scope": scope_id, "integrity": "unavailable"}
+            ledger._validate_storage()
+            records = _read_records(ledger.ledger_path)
+            marker = ledger._read_marker()
+            header = records[0] if records else None
+            if (
+                not isinstance(header, dict)
+                or header.get("kind") != "header"
+                or header.get("ledgerId") != marker.get("ledgerId")
+                or header.get("scope") != ledger.scope_id
+                or marker.get("scope") != ledger.scope_id
+            ):
+                return {"scope": scope_id, "integrity": "invalid"}
+            head = json.loads(ledger.head_path.read_text(encoding="utf-8"))
+            digest = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
+            if head.get("digest") != digest or head.get("seq") != len(records) - 1:
+                return {"scope": scope_id, "integrity": "invalid"}
+            ledger._ledger_id = marker.get("ledgerId")
+            attempts = ledger._state(records)
+        except (OSError, ValueError, KeyError, LedgerError) as exc:
+            return {"scope": scope_id, "integrity": "invalid", "reason": type(exc).__name__}
+        total = Decimal(0)
+        per_model: dict[str, Decimal] = {}
+        unresolved = 0
+        for state in attempts.values():
+            if state["cost_state"] in (None, COST_UNKNOWN):
+                unresolved += 1
+                continue
+            total += state["cost"]
+            model = state["model"] or "unknown"
+            per_model[model] = per_model.get(model, Decimal(0)) + state["cost"]
+            if state["unresolved"]:
+                unresolved += 1
+        return {
+            "scope": scope_id,
+            "integrity": "complete",
+            "known_total": str(total),
+            "per_model": {key: str(value) for key, value in per_model.items()},
+            "unresolved": unresolved,
+            "attempts": len(attempts),
+        }
+
     def admit(
         self,
         model: str,

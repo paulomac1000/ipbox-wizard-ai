@@ -856,3 +856,44 @@ def test_owner_foreign_blocks_reconciliation(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.setattr(mod, "_owner_state", lambda owner: "FOREIGN")
     with pytest.raises(ReconciliationError, match="FOREIGN"):
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")
+
+
+# ---- P04 sanitized accounting summary --------------------------------
+def test_summary_complete_known_cost(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.4")
+    ledger.settle_terminal(attempt, "REJECTED")
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "complete"
+    assert summary["known_total"] == "0.4"
+    assert summary["unresolved"] == 0
+
+
+def test_summary_missing_history_is_not_zero(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.ledger_path.unlink()
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "unavailable"
+    assert "known_total" not in summary
+
+
+def test_summary_rollback_is_invalid(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    header = ledger.ledger_path.read_text(encoding="utf-8").splitlines()[0]
+    ledger.ledger_path.write_text(header + "\n", encoding="utf-8")
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "invalid"
+
+
+def test_summary_unresolved_unknown_cost(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.mark_unresolved(attempt, "unknown")
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "complete"
+    assert summary["unresolved"] == 1
+    assert summary["known_total"] == "0"
