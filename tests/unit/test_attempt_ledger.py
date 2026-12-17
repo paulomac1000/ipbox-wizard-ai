@@ -1207,3 +1207,36 @@ def test_journal_without_matching_head_is_detected(tmp_path: Path) -> None:
     )
     with pytest.raises(LedgerValidationError):
         ledger.snapshot()
+
+
+def test_process_death_while_holding_lock_releases_it(tmp_path: Path) -> None:
+    scope = "p06-death"
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope(scope, per_model_limit=1, total_limit=1, root=root)
+    child = (
+        "import sys,time\n"
+        "from tests.llm.attempt_ledger import AttemptLedger\n"
+        f"l=AttemptLedger.resume({scope!r}, per_model_limit=1, total_limit=1, root={str(root)!r})\n"
+        "ctx=l._lock()\n"
+        "ctx.__enter__()\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    env = os.environ.copy()
+    env.update({"PYTHONPATH": str(ROOT)})
+    proc = subprocess.Popen(
+        [sys.executable, "-c", child],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None
+    assert proc.stdout.readline().strip() == "ready"
+    proc.kill()
+    proc.wait(timeout=10)
+
+    # flock is released on process death; a resumed process must proceed.
+    resumed = AttemptLedger.resume(scope, per_model_limit=1, total_limit=1, root=root)
+    assert resumed.snapshot() == {}
