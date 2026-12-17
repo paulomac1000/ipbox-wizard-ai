@@ -897,3 +897,31 @@ def test_summary_unresolved_unknown_cost(tmp_path: Path) -> None:
     assert summary["integrity"] == "complete"
     assert summary["unresolved"] == 1
     assert summary["known_total"] == "0"
+
+
+def test_paid_accounting_summary_script(tmp_path: Path) -> None:
+    _scope(tmp_path)
+    ledger = _resume(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.3")
+    ledger.settle_terminal(attempt, "REJECTED")
+    out = tmp_path / "summary.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/paid_accounting_summary.py"),
+            "--scope",
+            "test-scope",
+            "--root",
+            str(tmp_path / "ledger"),
+            "--output",
+            str(out),
+        ],
+        check=True,
+        cwd=ROOT,
+    )
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["integrity"] == "complete"
+    assert payload["known_total"] == "0.3"
+    assert payload["unresolved"] == 0
+    assert "journal" not in out.read_text(encoding="utf-8")

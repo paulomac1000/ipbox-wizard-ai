@@ -205,13 +205,16 @@ jobs:
             python scripts/benchmark_report.py --model "$BENCHMARK_MODEL"
           fi
 
-      - name: Collect diagnostics
+      - name: Collect paid accounting evidence
         if: always()
         run: |
           set -euo pipefail
-          mkdir -p reports/rejected reports/responses
-          cp -a "$VCR_REJECTED_ROOT"/. reports/rejected/ 2>/dev/null || true
-          cp -a /tmp/ipbox_llm_responses/. reports/responses/ 2>/dev/null || true
+          # Sanitized summary from the canonical ledger. Missing/corrupt history is
+          # reported as unavailable/invalid, never as zero spend. The operational
+          # ledger and raw diagnostics are NOT uploaded.
+          python scripts/paid_accounting_summary.py \
+            --scope "${LLM_BUDGET_SCOPE_ID:-}" \
+            --output reports/paid-accounting-summary.json
 
 
       - name: Upload cassette candidates and reports
