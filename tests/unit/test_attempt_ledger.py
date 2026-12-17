@@ -429,6 +429,27 @@ print(json.dumps({"outcome": out, "post_calls": calls["n"], **tail}))
 """
 
 
+GUARDED_PROXY = "http://127.0.0.1:9"
+
+
+def network_guarded_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Return an environment whose only egress path is a dead loopback proxy."""
+    env = os.environ.copy()
+    env.update(
+        {
+            "HTTP_PROXY": GUARDED_PROXY,
+            "HTTPS_PROXY": GUARDED_PROXY,
+            "http_proxy": GUARDED_PROXY,
+            "https_proxy": GUARDED_PROXY,
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+    )
+    if extra:
+        env.update(extra)
+    return env
+
+
 def _run(
     tmp_path: Path,
     *,
@@ -442,7 +463,7 @@ def _run(
     badjson: str = "0",
     ra: str = "",
 ) -> dict:
-    env = os.environ.copy()
+    env = network_guarded_env()
     env.update(
         {
             "SCOPE": scope,
@@ -925,3 +946,26 @@ def test_paid_accounting_summary_script(tmp_path: Path) -> None:
     assert payload["known_total"] == "0.3"
     assert payload["unresolved"] == 0
     assert "journal" not in out.read_text(encoding="utf-8")
+
+
+def test_network_guard_blocks_outbound() -> None:
+    code = (
+        "import requests,sys\n"
+        "try:\n"
+        "    requests.post('https://openrouter.ai/api/v1/chat/completions',"
+        " json={}, timeout=3)\n"
+        "except Exception as exc:\n"
+        "    print(type(exc).__name__)\n"
+        "else:\n"
+        "    print('REACHED')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=network_guarded_env(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() != "REACHED", result.stdout
