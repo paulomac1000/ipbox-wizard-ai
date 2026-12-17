@@ -205,3 +205,33 @@ def test_missing_scope_fails_closed_without_transport(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert not (tmp_path / "posts.log").exists()
     assert not (tmp_path / "ledger").exists()
+
+
+def test_unknown_cost_persists_unresolved_and_blocks_retry(tmp_path: Path) -> None:
+    slugs = _models()
+    counts = {slug: 46 for slug in slugs}
+    counts[slugs[0]] = 0
+    repo = _build_repo(tmp_path, counts)
+    env = _env(tmp_path, repo, cost="not-a-number")
+    env["LLM_BUDGET_SCOPE_ID"] = "p03-unknown"
+    env["LLM_BUDGET_NEW"] = "1"
+
+    first = _run(repo, env, total="1")
+    assert first.returncode == 1
+    assert len((tmp_path / "posts.log").read_text().splitlines()) == 1
+
+    from tests.llm.attempt_ledger import AttemptLedger
+
+    summary = AttemptLedger.summary("p03-unknown", tmp_path / "ledger")
+    assert summary["integrity"] == "complete"
+    assert summary["known_total"] == "0"
+    assert summary["unresolved"] == 1
+
+    # A retry in the same scope must not start another physical attempt.
+    env.pop("LLM_BUDGET_NEW", None)
+    model_dir = repo / "tests/llm/vcr/cassettes" / slugs[0]
+    for cassette in model_dir.glob("*.yaml"):
+        cassette.unlink()
+    second = _run(repo, env, total="1")
+    assert second.returncode == 1
+    assert len((tmp_path / "posts.log").read_text().splitlines()) == 1

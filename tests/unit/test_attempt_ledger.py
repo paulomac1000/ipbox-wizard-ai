@@ -1090,3 +1090,85 @@ def test_unobservable_owner_is_unknown(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(mod, "_proc_start", lambda pid: ("UNKNOWN", None))
     owner = {"pid": 1, "start": "recorded-start", "host": mod._host_id()}
     assert mod._owner_state(owner) == "UNKNOWN"
+
+
+# ---- P02 storage hardening ------------------------------------------------
+def test_symlinked_lock_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    target = tmp_path / "lock-target"
+    target.write_text("", encoding="utf-8")
+    ledger.lock_path.unlink()
+    ledger.lock_path.symlink_to(target)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.snapshot()
+
+
+def test_replaced_storage_permissions_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.marker_path.chmod(0o666)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.snapshot()
+
+
+def test_unsafe_scope_directory_permissions_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.scope_dir.chmod(0o777)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.snapshot()
+
+
+def test_directory_fsync_failure_is_fail_closed(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    ledger = _scope(tmp_path)
+    first = ledger.admit("m", request_hash="r1")
+    ledger.settle_cost(first, COST_ZERO, 0)
+
+    real_fsync = os.fsync
+
+    def failing(fd: int) -> None:
+        raise OSError(5, "EIO")
+
+    monkeypatch.setattr(mod.os, "fsync", failing)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.admit("m", request_hash="r2")
+    monkeypatch.setattr(mod.os, "fsync", real_fsync)
+    # A durability failure must fail closed, never silently reset or truncate.
+    with pytest.raises((LedgerPersistenceError, LedgerValidationError)):
+        ledger.snapshot()
+
+
+def test_concurrent_snapshots_consistent(tmp_path: Path) -> None:
+    import threading
+
+    ledger = _scope(tmp_path, per=10, total=10)
+    for index in range(10):
+        attempt = ledger.admit("m", request_hash=f"r{index}")
+        ledger.settle_cost(attempt, COST_ZERO, 0)
+
+    results: list[dict] = []
+    errors: list[BaseException] = []
+
+    def read() -> None:
+        try:
+            results.append(ledger.snapshot())
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [threading.Thread(target=read) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+    assert len(results) == 8
+    assert all(result == results[0] for result in results)
+    assert len(results[0]) == 10
+
+
+def test_foreign_host_owner_is_not_reconcilable() -> None:
+    import tests.llm.attempt_ledger as mod
+
+    owner = {"pid": 1, "start": "x", "host": "another-host"}
+    assert mod._owner_state(owner) == "FOREIGN"
+    assert mod._owner_state(owner) not in {"ACTIVE", "DEAD"}
