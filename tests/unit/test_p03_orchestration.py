@@ -85,5 +85,5 @@ def test_all_offline_batch_never_creates_ledger(tmp_path: Path) -> None:
         text=True,
         timeout=900,
     )
-    assert result.returncode == 0, (result.stdout[-4000:] + result.stderr[-4000:])
+    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-4000:]
     assert not ledger.exists(), "offline-only batch must not touch ledger storage"
