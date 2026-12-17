@@ -486,7 +486,7 @@ def test_client_retries_only_safe_transient_failures(monkeypatch) -> None:
     import requests
 
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    client = LLMClient(require_api_key=False)
+    client = LLMClient(require_api_key=False, synthetic_transport=True)
     sleeps = []
     monkeypatch.setattr("tests.llm.client.time.sleep", sleeps.append)
 
@@ -526,7 +526,7 @@ def test_client_does_not_retry_read_timeout_or_decode_failure(monkeypatch) -> No
     import requests
 
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    client = LLMClient(require_api_key=False)
+    client = LLMClient(require_api_key=False, synthetic_transport=True)
     attempts = 0
 
     def read_timeout(payload, timeout=180):

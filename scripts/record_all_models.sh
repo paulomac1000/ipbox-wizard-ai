@@ -62,6 +62,13 @@ export LLM_BUDGET_SCOPE_ID
 printf 'Recording session started at %s; budget scope: %s; cassettes: %s; rejected: %s\n' \
   "$LLM_RECORDING_STARTED_AT" "$LLM_BUDGET_SCOPE_ID" "$VCR_CASSETTES_ROOT" "$VCR_REJECTED_ROOT"
 
+# Create the explicit NEW scope exactly once, before any model runs. Children
+# always RESUME; a child exit=0 from offline playback is not scope creation.
+if [[ "${LLM_BUDGET_NEW:-}" == "1" ]]; then
+  python scripts/record_model.py --init-scope-only "$@"
+  unset LLM_BUDGET_NEW
+fi
+
 mapfile -t models < <(python - <<'PY_MODELS'
 from tests.llm.models import BENCHMARK_MODELS
 print("\n".join(BENCHMARK_MODELS))

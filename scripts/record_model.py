@@ -230,8 +230,9 @@ def _budget_exceeded(label: str, current: float, limit: float) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--model")
     parser.add_argument("--scenario")
+    parser.add_argument("--init-scope-only", action="store_true")
     parser.add_argument(
         "--max-cost-per-model-usd",
         type=float,
@@ -246,7 +247,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     load_local_env()
-    get_model_profile(args.model)
+    if not args.init_scope_only:
+        if not args.model:
+            parser.error("--model is required unless --init-scope-only is used")
+        get_model_profile(args.model)
 
     try:
         cassette_root = _cassette_root()
@@ -281,7 +285,7 @@ def main() -> int:
             "LLM_MAX_TOTAL_COST_USD": format(total_limit, ".17g"),
         }
     )
-    model_slug = slug(args.model)
+    model_slug = slug(args.model) if args.model else ""
     model_dir = cassette_root / model_slug
     started_at = time.time()
     try:
@@ -338,6 +342,10 @@ def main() -> int:
         env[SCOPE_ENV] = scope_id
         env[LEDGER_ROOT_ENV] = str(ledger_root)
         return ledger
+
+    if args.init_scope_only:
+        _ensure_ledger()
+        return 0
 
     try:
         scenarios = select_scenarios(list(SCENARIO_DIR.glob("*.yaml")), args.scenario)

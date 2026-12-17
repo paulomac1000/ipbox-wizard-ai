@@ -121,7 +121,7 @@ def _recorder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> VCRRecorder:
 
 
 def _client(monkeypatch: pytest.MonkeyPatch) -> LLMClient:
-    return LLMClient()
+    return LLMClient(synthetic_transport=True)
 
 
 def test_nonempty_refusal_with_valid_content_is_rejected(

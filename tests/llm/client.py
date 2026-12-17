@@ -85,6 +85,7 @@ class LLMClient:
         require_api_key: bool = True,
         *,
         enforce_cost_limits: bool = False,
+        synthetic_transport: bool = False,
     ):
         provider = environ.get("LLM_PROVIDER", "openrouter")
         if provider != "openrouter":
@@ -92,7 +93,14 @@ class LLMClient:
         self.api_key = environ.get("OPENROUTER_API_KEY")
         if require_api_key and not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
+        if self.api_key and not enforce_cost_limits and not synthetic_transport:
+            raise ValueError(
+                "real paid transport requires the durable attempt ledger; "
+                "use enforce_cost_limits=True or an explicit synthetic_transport"
+            )
         self._last_model = ""
+        self.scenario_id: str | None = None
+        self._retry_index = 0
         if enforce_cost_limits:
             self.ledger: AttemptLedger | None = AttemptLedger.from_environment(
                 per_model_limit=_env_limit("LLM_MAX_COST_PER_MODEL_USD"),
@@ -128,6 +136,7 @@ class LLMClient:
                 },
                 json=payload,
                 timeout=timeout,
+                allow_redirects=False,
             )
         except requests.ConnectTimeout:
             # Connect phase timed out before request bytes were sent: no charge.
@@ -145,6 +154,7 @@ class LLMClient:
                     attempt_id, f"ambiguous transport failure: {type(exc).__name__}"
                 )
             raise
+        redirected = 300 <= response.status_code < 400
         http_error: requests.HTTPError | None = None
         try:
             response.raise_for_status()
@@ -171,6 +181,10 @@ class LLMClient:
             self.ledger.settle_cost(attempt_id, cost_state, cost_value)
             if cost_state == COST_UNKNOWN:
                 self.ledger.mark_unresolved(attempt_id, "missing or invalid provider cost")
+        if redirected:
+            if attempt_id is not None:
+                self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
+            raise ProviderResponseError("provider redirect is not admitted")
         if http_error is not None:
             if attempt_id is not None:
                 self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
@@ -295,6 +309,7 @@ class LLMClient:
         last_error: Exception | None = None
         for attempt in range(retries + 1):
             sleep_seconds: float | None = None
+            self._retry_index = attempt
             try:
                 return self.call(payload, timeout=timeout)
             except requests.HTTPError as exc:

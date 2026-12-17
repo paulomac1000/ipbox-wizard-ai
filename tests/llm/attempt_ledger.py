@@ -16,10 +16,13 @@ retry/resume cannot silently reset a budget. Cost is stored and compared as
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
+import socket
+import stat as stat_module
 import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -48,6 +51,9 @@ _OUTCOMES = frozenset({OUTCOME_REJECTED, OUTCOME_NOT_SENT, OUTCOME_RESPONSE_RETU
 
 _KINDS = frozenset({"admit", "cost", "terminal", "unresolved", "reconcile"})
 _MAX_COST = Decimal("1000000")
+_MAX_COST_STR = 64
+_MAX_SCALE = 12
+_MAX_EXPONENT = 6
 _SCOPE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _AUTHORITY_RE = re.compile(r"^operator:[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
@@ -112,7 +118,7 @@ def _decimal(value: object) -> Decimal | None:
         number = Decimal(str(value))
     elif isinstance(value, str):
         text = value.strip()
-        if not text:
+        if not text or len(text) > _MAX_COST_STR:
             return None
         try:
             number = Decimal(text)
@@ -121,6 +127,12 @@ def _decimal(value: object) -> Decimal | None:
     else:
         return None
     if not number.is_finite() or number < 0 or number > _MAX_COST:
+        return None
+    tup = number.as_tuple()
+    exponent = tup.exponent
+    if not isinstance(exponent, int) or exponent < -_MAX_SCALE or exponent > _MAX_EXPONENT:
+        return None
+    if len(tup.digits) > 24:
         return None
     return number
 
@@ -137,6 +149,40 @@ def classify_cost(value: object) -> tuple[str, Decimal]:
 
 def _canonical_cost(number: Decimal) -> str:
     return format(number, "f")
+
+
+def _host_id() -> str:
+    return hashlib.sha256(socket.gethostname().encode("utf-8")).hexdigest()[:16]
+
+
+def _proc_start(pid: int) -> str | None:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        return raw[raw.rindex(")") + 2 :].split()[19]
+    except (ValueError, IndexError):
+        return None
+
+
+def _owner_record() -> dict[str, Any]:
+    pid = os.getpid()
+    return {"pid": pid, "start": _proc_start(pid) or "", "host": _host_id()}
+
+
+def _owner_alive(owner: object) -> bool:
+    if not isinstance(owner, dict):
+        return False
+    if owner.get("host") != _host_id():
+        return True  # cannot prove abandonment for another host
+    pid = owner.get("pid")
+    if not isinstance(pid, int):
+        return False
+    start = _proc_start(pid)
+    if start is None:
+        return False
+    return start == owner.get("start")
 
 
 def request_identity(payload: dict[str, Any]) -> str:
@@ -246,6 +292,7 @@ class AttemptLedger:
         self.lock_path = self.scope_dir / "ledger.lock"
         self._fault = fault_hook
         self._limits: tuple[Decimal, Decimal] | None = None
+        self._ledger_id: str | None = None
 
     @classmethod
     def new_scope(
@@ -264,17 +311,35 @@ class AttemptLedger:
             raise LedgerValidationError("scope limits must be finite positive numbers")
         ledger._ensure_dir()
         with ledger._lock():
-            if ledger.marker_path.exists():
+            if ledger.marker_path.exists() or ledger.ledger_path.exists():
                 raise ScopeExistsError(f"budget scope already exists: {ledger.scope_id}")
+            ledger._validate_storage()
+            ledger_id = uuid.uuid4().hex
+            try:
+                with ledger.ledger_path.open("x", encoding="utf-8") as handle:
+                    header = {
+                        "schema": SCHEMA_VERSION,
+                        "scope": ledger.scope_id,
+                        "kind": "header",
+                        "ledgerId": ledger_id,
+                        "attempt_id": "header",
+                    }
+                    handle.write(json.dumps(header, sort_keys=True, separators=(",", ":")) + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except OSError as exc:
+                raise LedgerPersistenceError(f"cannot persist ledger header: {exc}") from exc
             ledger._write_marker(
                 {
                     "schema": SCHEMA_VERSION,
                     "scope": ledger.scope_id,
+                    "ledgerId": ledger_id,
                     "perModelLimit": _canonical_cost(per_model),
                     "totalLimit": _canonical_cost(total),
                 }
             )
             ledger._limits = (per_model, total)
+            ledger._ledger_id = ledger_id
         return ledger
 
     @classmethod
@@ -297,7 +362,30 @@ class AttemptLedger:
                 f"budget scope {ledger.scope_id!r} has no durable history; "
                 "create a new authorized scope instead of resuming"
             )
+        ledger._validate_storage()
         marker = ledger._read_marker()
+        if marker["scope"] != ledger.scope_id:
+            raise LedgerValidationError("scope marker identity does not match the scope")
+        ledger_id = marker.get("ledgerId")
+        if not isinstance(ledger_id, str) or not ledger_id:
+            raise LedgerValidationError("scope marker has no ledger identity")
+        if not ledger.ledger_path.exists():
+            raise LedgerValidationError(
+                "ledger history is missing for an existing scope; "
+                "refusing to treat it as zero spend"
+            )
+        records = _read_records(ledger.ledger_path)
+        header = records[0] if records else None
+        if (
+            not isinstance(header, dict)
+            or header.get("kind") != "header"
+            or header.get("ledgerId") != ledger_id
+            or header.get("scope") != ledger.scope_id
+            or header.get("schema") != SCHEMA_VERSION
+        ):
+            raise LedgerValidationError(
+                "ledger history does not match the scope marker; refusing to resume"
+            )
         stored_per_model = _decimal(marker["perModelLimit"])
         stored_total = _decimal(marker["totalLimit"])
         if stored_per_model is None or stored_total is None:
@@ -308,6 +396,7 @@ class AttemptLedger:
                 "for a new authorization"
             )
         ledger._limits = (per_model, total)
+        ledger._ledger_id = ledger_id
         return ledger
 
     @classmethod
@@ -326,6 +415,33 @@ class AttemptLedger:
             root=root,
             fault_hook=fault_hook,
         )
+
+    @staticmethod
+    def _check_owned_private(path: Path, *, directory: bool) -> None:
+        try:
+            info = os.lstat(path)
+        except OSError as exc:
+            raise LedgerPersistenceError(f"cannot inspect ledger storage: {exc}") from exc
+        if stat_module.S_ISLNK(info.st_mode):
+            raise LedgerPersistenceError(f"ledger storage must not be a symlink: {path}")
+        if directory and not stat_module.S_ISDIR(info.st_mode):
+            raise LedgerPersistenceError(f"ledger storage must be a directory: {path}")
+        if not directory and not stat_module.S_ISREG(info.st_mode):
+            raise LedgerPersistenceError(f"ledger storage must be a regular file: {path}")
+        if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
+            raise LedgerPersistenceError(
+                f"ledger storage must be owned by the current user: {path}"
+            )
+        if info.st_mode & 0o022:
+            raise LedgerPersistenceError(f"ledger storage must not be group/world writable: {path}")
+
+    def _validate_storage(self) -> None:
+        if self.root.exists():
+            self._check_owned_private(self.root, directory=True)
+        self._check_owned_private(self.scope_dir, directory=True)
+        for path in (self.marker_path, self.ledger_path, self.lock_path):
+            if path.exists() or path.is_symlink():
+                self._check_owned_private(path, directory=False)
 
     def _ensure_dir(self) -> None:
         try:
@@ -358,8 +474,9 @@ class AttemptLedger:
             return
         try:
             os.fsync(dir_fd)
-        except OSError:  # pragma: no cover
-            pass
+        except OSError as exc:
+            if exc.errno not in {errno.EINVAL, errno.ENOTSUP}:
+                raise LedgerPersistenceError(f"directory fsync failed: {exc}") from exc
         finally:
             os.close(dir_fd)
 
@@ -388,6 +505,7 @@ class AttemptLedger:
         if not isinstance(marker, dict) or marker.get("schema") != SCHEMA_VERSION:
             raise LedgerValidationError("scope marker has an unsupported schema")
         _require_str(marker, "scope")
+        _require_str(marker, "ledgerId")
         _require_str(marker, "perModelLimit")
         _require_str(marker, "totalLimit")
         return marker
@@ -417,18 +535,25 @@ class AttemptLedger:
             if record.get("scope") != self.scope_id:
                 raise LedgerValidationError("ledger record belongs to a foreign scope")
             kind = record.get("kind")
+            if kind == "header":
+                if self._ledger_id is not None and record.get("ledgerId") != self._ledger_id:
+                    raise LedgerValidationError("ledger header identity does not match the marker")
+                continue
             if kind not in _KINDS:
                 raise LedgerValidationError(f"unknown ledger record kind: {kind!r}")
             attempt_id = _require_str(record, "attempt_id")
             if kind == "admit":
                 if attempt_id in attempts:
                     raise LedgerValidationError(f"duplicate admission for {attempt_id}")
+                owner = record.get("owner")
                 attempts[attempt_id] = {
                     "model": _require_str(record, "model"),
                     "cost_state": None,
                     "cost": Decimal(0),
                     "outcome": None,
                     "unresolved": False,
+                    "reconciled": False,
+                    "owner": owner if isinstance(owner, dict) else None,
                 }
                 continue
             state = attempts.get(attempt_id)
@@ -436,6 +561,8 @@ class AttemptLedger:
                 raise LedgerValidationError(f"orphan {kind} record for {attempt_id}")
             if kind == "cost":
                 cost_state, amount = _require_cost(record)
+                if state["reconciled"]:
+                    continue
                 if state["cost_state"] is not None:
                     if state["cost_state"] != cost_state or state["cost"] != amount:
                         state["unresolved"] = True
@@ -457,9 +584,13 @@ class AttemptLedger:
                 cost_state, amount = _require_cost(record)
                 if cost_state == COST_UNKNOWN:
                     raise LedgerValidationError("reconcile must resolve to a known cost state")
+                authority = record.get("authority_ref")
+                if not isinstance(authority, str) or not _AUTHORITY_RE.match(authority):
+                    raise LedgerValidationError("persisted reconcile has an invalid authority")
                 state["cost_state"] = cost_state
                 state["cost"] = amount
                 state["unresolved"] = False
+                state["reconciled"] = True
         return attempts
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
@@ -471,12 +602,14 @@ class AttemptLedger:
         total = Decimal(0)
         unresolved = 0
         for state in attempts.values():
-            if state["unresolved"] or state["cost_state"] in (None, COST_UNKNOWN):
+            if state["cost_state"] in (None, COST_UNKNOWN):
                 unresolved += 1
                 continue
             total += state["cost"]
             model = state["model"] or "unknown"
             per_model[model] = per_model.get(model, Decimal(0)) + state["cost"]
+            if state["unresolved"]:
+                unresolved += 1
         if total > _MAX_COST or any(value > _MAX_COST for value in per_model.values()):
             raise LedgerValidationError("ledger aggregate cost overflow")
         return {
@@ -499,15 +632,21 @@ class AttemptLedger:
 
     def _evaluate(self, attempts: dict[str, dict[str, Any]], model: str) -> None:
         per_model_limit, total_limit = self._limits_or_raise()
+        unsettled = [
+            attempt_id for attempt_id, state in attempts.items() if state["cost_state"] is None
+        ]
         unresolved = [
             attempt_id
             for attempt_id, state in attempts.items()
-            if state["unresolved"] or state["cost_state"] in (None, COST_UNKNOWN)
+            if state["cost_state"] == COST_UNKNOWN or state["unresolved"]
         ]
-        if unresolved:
+        if unsettled or unresolved:
+            active = [item for item in unsettled if _owner_alive(attempts[item].get("owner"))]
+            abandoned = [item for item in unsettled if item not in active]
             raise UnknownCostBlockedError(
-                f"unresolved paid attempt(s) block scope {self.scope_id}: "
-                + ", ".join(sorted(unresolved)[:5])
+                f"unsettled/unresolved attempt(s) block scope {self.scope_id}: "
+                f"active={sorted(active)[:3]} abandoned={sorted(abandoned)[:3]} "
+                f"unresolved={sorted(unresolved)[:3]}"
             )
         model_cost = Decimal(0)
         total_cost = Decimal(0)
@@ -575,7 +714,14 @@ class AttemptLedger:
                 found.append(scope_dir.name)
         return found
 
-    def admit(self, model: str, *, request_hash: str) -> str:
+    def admit(
+        self,
+        model: str,
+        *,
+        request_hash: str,
+        scenario_id: str | None = None,
+        retry_index: int = 0,
+    ) -> str:
         if not isinstance(model, str) or not model.strip():
             raise LedgerValidationError("model must be a non-empty string")
         with self._lock():
@@ -591,6 +737,9 @@ class AttemptLedger:
                     "model": model,
                     "sequence": sequence,
                     "request_hash": request_hash,
+                    "owner": _owner_record(),
+                    "scenario": scenario_id if isinstance(scenario_id, str) else None,
+                    "retry": int(retry_index),
                 }
             )
             if self._fault is not None:
@@ -679,6 +828,10 @@ class AttemptLedger:
             raise ReconciliationError(
                 "reconcile requires a qualified authority reference (operator:<token>)"
             )
+        if os.environ.get("LLM_RECONCILE_AUTHORITY") != authority_ref:
+            raise ReconciliationError(
+                "reconcile requires the operator authority environment value to match"
+            )
         amount = _decimal(cost)
         if cost_state not in (COST_ZERO, COST_KNOWN_NONZERO) or amount is None:
             raise ReconciliationError("reconcile requires a valid known cost")
@@ -691,17 +844,19 @@ class AttemptLedger:
             state = attempts.get(attempt_id)
             if state is None:
                 raise ReconciliationError(f"unknown attempt_id: {attempt_id}")
-            if state["cost_state"] is None:
-                raise ReconciliationError("cannot reconcile an in-flight attempt")
-            already_known = (
-                state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO) and not state["unresolved"]
-            )
-            if already_known:
+            if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
+                # Known cost is immutable regardless of an outcome conflict.
                 if state["cost_state"] == cost_state and state["cost"] == amount:
                     return
                 raise ReconciliationError(
                     "reconcile may not rewrite an already accounted known cost"
                 )
+            owner_alive = _owner_alive(state.get("owner"))
+            if state["cost_state"] is None:
+                if owner_alive:
+                    raise ReconciliationError("cannot reconcile an active attempt")
+            elif state["outcome"] is None and owner_alive:
+                raise ReconciliationError("cannot reconcile an attempt whose owner is still active")
             self._append(
                 {
                     "kind": "reconcile",

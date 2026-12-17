@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -226,7 +227,8 @@ def test_exact_boundary_blocks_next(tmp_path: Path) -> None:
 
 
 # ---- R1-F02 reconciliation ----------------------------------------------
-def test_known_cost_cannot_be_lowered(tmp_path: Path) -> None:
+def test_known_cost_cannot_be_lowered(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-1")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
@@ -236,11 +238,13 @@ def test_known_cost_cannot_be_lowered(tmp_path: Path) -> None:
     assert ledger.totals()["total"] == Decimal("0.5")
 
 
-def test_unknown_resolved_with_qualified_authority(tmp_path: Path) -> None:
+def test_unknown_resolved_with_qualified_authority(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-2")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_UNKNOWN, 0)
     ledger.mark_unresolved(attempt, "unknown")
+    ledger.settle_terminal(attempt, "REJECTED")
     ledger.reconcile(
         attempt, cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:ticket-2"
     )
@@ -256,7 +260,8 @@ def test_unqualified_authority_rejected(tmp_path: Path) -> None:
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="whatever")
 
 
-def test_zero_with_positive_amount_rejected(tmp_path: Path) -> None:
+def test_zero_with_positive_amount_rejected(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_UNKNOWN, 0)
@@ -264,7 +269,8 @@ def test_zero_with_positive_amount_rejected(tmp_path: Path) -> None:
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="1", authority_ref="operator:t")
 
 
-def test_known_with_zero_rejected(tmp_path: Path) -> None:
+def test_known_with_zero_rejected(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_UNKNOWN, 0)
@@ -274,27 +280,32 @@ def test_known_with_zero_rejected(tmp_path: Path) -> None:
         )
 
 
-def test_duplicate_identical_reconcile_idempotent(tmp_path: Path) -> None:
+def test_duplicate_identical_reconcile_idempotent(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.settle_terminal(attempt, "REJECTED")
     kwargs = dict(cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:t")
     ledger.reconcile(attempt, **kwargs)
     ledger.reconcile(attempt, **kwargs)
     assert ledger.totals()["total"] == Decimal("0.3")
 
 
-def test_cannot_reconcile_in_flight(tmp_path: Path) -> None:
+def test_cannot_reconcile_in_flight(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
-    with pytest.raises(ReconciliationError, match="in-flight"):
+    with pytest.raises(ReconciliationError, match="active attempt"):
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")
 
 
-def test_restart_after_reconcile_preserved(tmp_path: Path) -> None:
+def test_restart_after_reconcile_preserved(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.settle_terminal(attempt, "REJECTED")
     ledger.reconcile(attempt, cost_state=COST_KNOWN_NONZERO, cost="0.2", authority_ref="operator:t")
     assert _resume(tmp_path).totals()["total"] == Decimal("0.2")
 
@@ -335,6 +346,8 @@ COST = float(os.environ.get("COST", "0.1"))
 STATUS = int(os.environ.get("STATUS", "200"))
 BAD = os.environ.get("BADJSON") == "1"
 RA = os.environ.get("RA", "")
+WAIT_READY = os.environ.get("WAIT_READY", "")
+WAIT_GO = os.environ.get("WAIT_GO", "")
 
 class R:
     def __init__(self):
@@ -381,6 +394,20 @@ elif MODE == "retry":
 elif MODE == "admit_settle":
     try:
         aid = ledger.admit(MODEL, request_hash="h")
+        ledger.settle_cost(aid, "KNOWN_NONZERO", COST)
+        ledger.settle_terminal(aid, "REJECTED")
+        out = "ok"
+    except BaseException as e:
+        out = type(e).__name__
+elif MODE == "admit_settle_wait":
+    import time
+    try:
+        aid = ledger.admit(MODEL, request_hash="h")
+        if WAIT_READY:
+            open(WAIT_READY, "w").close()
+        deadline = time.time() + 30
+        while WAIT_GO and not os.path.exists(WAIT_GO) and time.time() < deadline:
+            time.sleep(0.02)
         ledger.settle_cost(aid, "KNOWN_NONZERO", COST)
         ledger.settle_terminal(aid, "REJECTED")
         out = "ok"
@@ -525,6 +552,8 @@ def test_crash_after_cost_preserves_cost(tmp_path: Path) -> None:
 
 def test_concurrent_processes_no_double_count(tmp_path: Path) -> None:
     _scope(tmp_path, "cp-scope", per=1, total=1)
+    ready = tmp_path / "ready"
+    go = tmp_path / "go"
     env = os.environ.copy()
     env.update(
         {
@@ -532,30 +561,48 @@ def test_concurrent_processes_no_double_count(tmp_path: Path) -> None:
             "ROOT": str(tmp_path / "ledger"),
             "PER": "1",
             "TOTAL": "1",
-            "MODE": "admit_settle",
+            "MODE": "admit_settle_wait",
             "COST": "0.1",
             "PYTHONPATH": str(ROOT),
+            "WAIT_READY": str(ready),
+            "WAIT_GO": str(go),
         }
     )
-    procs = [
-        subprocess.Popen(
-            [sys.executable, "-c", _CHILD],
-            cwd=ROOT,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        for _ in range(2)
-    ]
-    for proc in procs:
-        out, err = proc.communicate(timeout=120)
-        assert proc.returncode == 0, err
+    sender = subprocess.Popen(
+        [sys.executable, "-c", _CHILD],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = 15.0
+        import time as _time
+
+        start_at = _time.time()
+        while not ready.exists() and _time.time() - start_at < deadline:
+            _time.sleep(0.02)
+        assert ready.exists(), "sender did not admit before timeout"
+        blocked = _run(tmp_path, per="1", total="1", cost="0.1", status="200")
+        assert blocked["post_calls"] == 0
+        assert blocked["outcome"].startswith(("PaidCostLimitError", "UnknownCostBlockedError"))
+        assert blocked["outcome"] != "ScopeLimitError"
+        go.write_text("go", encoding="utf-8")
+        out, err = sender.communicate(timeout=60)
+        assert sender.returncode == 0, err
         assert json.loads(out.strip().splitlines()[-1])["outcome"] == "ok"
-    totals = _resume(tmp_path, "cp-scope", per=1, total=1).totals()
-    assert totals["attempts"] == 2
-    assert totals["total"] == Decimal("0.2")
-    assert totals["unresolved"] == 0
+        second = _run(tmp_path, per="1", total="1", cost="0.1", status="200")
+        assert second["post_calls"] == 1
+        assert second["outcome"] == "no_raise"
+        totals = _resume(tmp_path, "cp-scope", per=1, total=1).totals()
+        assert totals["attempts"] == 2
+        assert totals["total"] == Decimal("0.2")
+        assert totals["unresolved"] == 0
+    finally:
+        if sender.poll() is None:
+            sender.kill()
+            sender.communicate()
 
 
 def test_persistence_failure_fails_closed(tmp_path: Path) -> None:
@@ -571,3 +618,105 @@ def test_retry_attempts_are_counted_separately(tmp_path: Path) -> None:
     assert out["post_calls"] == 3
     assert out["attempts"] == 3
     assert out["total"] == "0.3"
+
+
+# ---- R2-F01 history binding ---------------------------------------------
+def test_resume_blocks_when_ledger_deleted(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    ledger.settle_terminal(attempt, "REJECTED")
+    ledger.ledger_path.unlink()
+    with pytest.raises(LedgerValidationError, match="history is missing"):
+        _resume(tmp_path)
+
+
+def test_new_scope_refuses_when_history_exists_without_marker(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.marker_path.unlink()
+    with pytest.raises(ScopeExistsError):
+        _scope(tmp_path)
+
+
+def test_resume_rejects_foreign_marker(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    marker = json.loads(ledger.marker_path.read_text(encoding="utf-8"))
+    marker["scope"] = "other-scope"
+    ledger.marker_path.write_text(json.dumps(marker), encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="does not match"):
+        _resume(tmp_path)
+
+
+def test_resume_rejects_invalid_limits(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    marker = json.loads(ledger.marker_path.read_text(encoding="utf-8"))
+    marker["perModelLimit"] = "abc"
+    ledger.marker_path.write_text(json.dumps(marker), encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="limits"):
+        _resume(tmp_path)
+
+
+def test_resume_at_wrong_root_fails_closed(tmp_path: Path) -> None:
+    _scope(tmp_path)
+    with pytest.raises(ScopeNotFoundError):
+        AttemptLedger.resume(
+            "test-scope", per_model_limit=1, total_limit=1, root=tmp_path / "other"
+        )
+
+
+# ---- R2-F06 storage trust + arithmetic ----------------------------------
+def test_symlinked_scope_dir_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    target = tmp_path / "target"
+    target.mkdir()
+    digest = hashlib.sha256(b"s").hexdigest()[:16]
+    (root / digest).symlink_to(target, target_is_directory=True)
+    with pytest.raises(LedgerPersistenceError, match="symlink"):
+        AttemptLedger.new_scope("s", per_model_limit=1, total_limit=1, root=root)
+
+
+def test_world_writable_root_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    root.chmod(0o777)
+    with pytest.raises(LedgerPersistenceError, match="group/world writable"):
+        AttemptLedger.new_scope("s", per_model_limit=1, total_limit=1, root=root)
+
+
+@pytest.mark.parametrize(
+    "value", ["1000001", "0.0000000000001", "1" * 100, "1e9", "-0.1", "nan", "abc"]
+)
+def test_cost_bounds_reject_extreme_or_invalid(value: str) -> None:
+    assert classify_cost(value)[0] == COST_UNKNOWN
+
+
+def test_post_response_exact_limit_qualifies_but_overflow_does_not(tmp_path: Path) -> None:
+    exact = _scope(tmp_path, "exact", per=0.10, total=1)
+    attempt = exact.admit(MODEL, request_hash="h")
+    exact.settle_cost(attempt, COST_KNOWN_NONZERO, "0.10")
+    exact.settle_terminal(attempt, "REJECTED")
+    exact.assert_qualified(MODEL)  # exact limit still qualifies the last request
+
+    over = _scope(tmp_path, "over", per=1, total=0.05)
+    attempt2 = over.admit(MODEL, request_hash="h")
+    over.settle_cost(attempt2, COST_KNOWN_NONZERO, "0.10")
+    over.settle_terminal(attempt2, "REJECTED")
+    with pytest.raises(BudgetBlockedError):
+        over.assert_qualified(MODEL)
+
+
+# ---- R2-F07 physical transport admission --------------------------------
+def test_real_client_without_ledger_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.llm.client import LLMClient
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    with pytest.raises(ValueError, match="durable attempt ledger"):
+        LLMClient()
+
+
+def test_redirect_is_rejected_without_followup(tmp_path: Path) -> None:
+    _scope(tmp_path, "cp-scope", per=1, total=1)
+    out = _run(tmp_path, per="1", total="1", cost="0.1", status="307")
+    assert out["post_calls"] == 1
+    assert out["outcome"].startswith("ProviderResponseError")

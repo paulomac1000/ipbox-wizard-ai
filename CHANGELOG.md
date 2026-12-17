@@ -15,6 +15,10 @@
 - Utwardzono zakres budżetu: jawny `LLM_BUDGET_SCOPE_ID`; nowy scope wymaga `LLM_BUDGET_NEW=1`, a sam identyfikator oznacza RESUME i brak historii jest twardym błędem — retry/resume nie resetuje budżetu.
 - Reconciliation wymaga referencji `operator:<token>`, nie obniża znanego kosztu i nie dotyczy prób in-flight; ledger waliduje schema, przejścia i kwoty jako `Decimal`, a brak kosztu nie jest zerem.
 - Retry ograniczono do 429/503/ConnectTimeout z ograniczonym `Retry-After`; read timeout i zerwane połączenie pozostają `UNKNOWN`. Diagnostyka odmowy to wyłącznie digest.
+- Utwardzono scope: `NEW` wiąże marker z nagłówkiem `ledgerId`; `RESUME` wymaga zgodnej historii i nie traktuje jej braku jako zerowego spendu. Storage jest walidowany (właściciel, uprawnienia, brak symlinków).
+- Reconciliation wymaga `LLM_RECONCILE_AUTHORITY` zgodnego z `operator:<token>`, nie obniża znanego kosztu i nie dotyczy aktywnej próby; znany koszt pozostaje widoczny także przy konflikcie outcome.
+- Transport: redirecty 3xx są odrzucane bez follow-up POST; klient z kluczem API bez ledgera jest odrzucany; `Retry-After` ograniczony.
+- Orkiestracja: scope tworzony dokładnie raz (`--init-scope-only`), dzieci wznawiają; workflow nie resetuje budżetu przy rerunie i nie publikuje operacyjnego ledgera.
 - Zakres: bez płatnych wywołań, bez zmiany silnika podatkowego, bez implementacji #14/#18.
 
 ## 0.6.0 — 16 grudnia 2026

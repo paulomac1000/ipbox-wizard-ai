@@ -197,6 +197,11 @@ Każde fizyczne wywołanie transportowe otrzymuje trwały `attempt_id` przed wys
 - **Reconciliation:** tylko dla nierozliczonej próby, z referencją `operator:<token>`; nie może obniżyć już rozliczonego znanego kosztu ani ruszyć próby in-flight. Idempotentna dla identycznego wyniku, sprzeczna kończy się fail-closed.
 - **Retry:** wyłącznie 429/503/`ConnectTimeout`; `ConnectTimeout` to `NOT_SENT`/`ZERO`, a read timeout, zerwane połączenie i niejednoznaczne zakończenie pozostają `UNKNOWN`. `Retry-After` jest ograniczony (delta/HTTP-date, max 300 s).
 - **Prywatność:** tekst odmowy nie jest utrwalany — wyłącznie skrócony digest; ledger i diagnostyka nie zawierają sekretów ani prywatnych payloadów.
+- **Historia scope:** `NEW` zapisuje nagłówek (`ledgerId`) w `ledger.jsonl` i w markerze. `RESUME` wymaga obu, zgodnych co do scope i `ledgerId`; brak/utrata historii lub obcy marker to twardy błąd, nie zerowy spend.
+- **Zaufanie storage:** katalog scope i pliki muszą być zwykłymi, należącymi do użytkownika i nie group/world-writable; symlinki są odrzucane.
+- **Reconciliation authority:** `reconcile` wymaga `authority_ref` = `operator:<token>` ORAZ zgodnej wartości `LLM_RECONCILE_AUTHORITY` w środowisku operatora. Nie obniża znanego kosztu, nie rusza aktywnej próby (właściciel żyje) i jest idempotentny.
+- **Transport:** redirecty 3xx nie są admitowane; każdy fizyczny POST ma trwały attempt; klient z kluczem API bez ledgera jest odrzucany (syntetyczne testy używają `synthetic_transport=True`).
+- **Rerun:** hosted workflow używa scope `gh-<run_id>`; tylko attempt 1 tworzy nowy scope, rerun wznawia (i fail-closed na efemerycznym runnerze). Operacyjny ledger nie jest publikowany jako artefakt.
 
 
 Nie ma `--force`. Nie ponawiaj błędu semantycznego aż do uzyskania „szczęśliwej” odpowiedzi.

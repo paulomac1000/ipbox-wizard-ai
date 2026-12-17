@@ -83,9 +83,13 @@ jobs:
           ledger_root="$RUNNER_TEMP/ipbox_llm_attempts_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           printf 'VCR_REJECTED_ROOT=%s\n' "$rejected_root" >> "$GITHUB_ENV"
           printf 'LLM_ATTEMPT_LEDGER_ROOT=%s\n' "$ledger_root" >> "$GITHUB_ENV"
-          printf 'LLM_BUDGET_SCOPE_ID=gh-%s-%s\n' \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
-          printf 'LLM_BUDGET_NEW=1\n' >> "$GITHUB_ENV"
+          printf 'LLM_BUDGET_SCOPE_ID=gh-%s\n' "$GITHUB_RUN_ID" >> "$GITHUB_ENV"
+          # A rerun is not a new budget authorization. Only attempt 1 may create a
+          # new scope; a rerun resumes (and fails closed on an ephemeral runner
+          # with no persisted history) instead of silently resetting the budget.
+          if [[ "${GITHUB_RUN_ATTEMPT}" == "1" ]]; then
+            printf 'LLM_BUDGET_NEW=1\n' >> "$GITHUB_ENV"
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -208,16 +212,13 @@ jobs:
           mkdir -p reports/rejected reports/responses
           cp -a "$VCR_REJECTED_ROOT"/. reports/rejected/ 2>/dev/null || true
           cp -a /tmp/ipbox_llm_responses/. reports/responses/ 2>/dev/null || true
-          if [ -n "${LLM_ATTEMPT_LEDGER_ROOT:-}" ]; then
-            mkdir -p reports/paid-ledger
-            cp -a "$LLM_ATTEMPT_LEDGER_ROOT"/. reports/paid-ledger/ 2>/dev/null || true
-          fi
+
 
       - name: Upload cassette candidates and reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: llm-benchmark-${{ github.run_id }}
+          name: llm-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             tests/llm/vcr/cassettes/
             reports/

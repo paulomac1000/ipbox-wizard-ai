@@ -549,7 +549,7 @@ def _fake_openrouter(monkeypatch, content: str):
                 },
             }
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
         captured["payload"] = json
         return _FakeResponse()
 
@@ -574,7 +574,7 @@ def test_recording_identity_is_bound_to_the_actual_transport_payload(monkeypatch
     captured = _fake_openrouter(monkeypatch, _decision_content(scenario))
     _env(monkeypatch, tmp_path, "record")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    runner = LLMTestRunner(LLMClient(require_api_key=False))
+    runner = LLMTestRunner(LLMClient(require_api_key=False, synthetic_transport=True))
     runner.run_scenario(scenario_path)
 
     cassette = Cassette.load(VCRConfig().cassette_path(str(scenario["meta"]["id"])))
@@ -611,7 +611,7 @@ def test_material_payload_mutation_at_transport_is_rejected(monkeypatch, tmp_pat
                 },
             }
 
-    def mutating_post(url, headers=None, json=None, timeout=None):
+    def mutating_post(url, headers=None, json=None, timeout=None, **kwargs):
         # A transport that silently changes the material payload.
         json["temperature"] = 0.99
         return _FakeResponse()
@@ -619,7 +619,7 @@ def test_material_payload_mutation_at_transport_is_rejected(monkeypatch, tmp_pat
     monkeypatch.setattr(requests, "post", mutating_post)
     _env(monkeypatch, tmp_path, "record")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    runner = LLMTestRunner(LLMClient(require_api_key=False))
+    runner = LLMTestRunner(LLMClient(require_api_key=False, synthetic_transport=True))
     with pytest.raises(RecordingRejectedError, match="transport payload identity"):
         runner.run_scenario(scenario_path)
     assert not VCRConfig().cassette_path(str(scenario["meta"]["id"])).exists()
