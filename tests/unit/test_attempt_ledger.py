@@ -33,6 +33,16 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL = "google/gemini-3-flash-preview"
 
 
+def _raw_append(ledger: AttemptLedger, record: dict) -> None:
+    line = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    with ledger.ledger_path.open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    head = ledger._read_head()
+    ledger._write_head(head["seq"] + 1, hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest())
+
+
 def _scope(tmp_path: Path, scope: str = "test-scope", per: object = 1.0, total: object = 1.0):
     return AttemptLedger.new_scope(
         scope, per_model_limit=per, total_limit=total, root=tmp_path / "ledger"
@@ -132,19 +142,16 @@ def test_missing_cost_in_cost_record_rejected(tmp_path: Path) -> None:
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
     ledger._ensure_dir()
-    with ledger.ledger_path.open("a", encoding="utf-8") as handle:
-        handle.write(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "scope": ledger.scope_id,
-                    "kind": "cost",
-                    "attempt_id": attempt,
-                    "cost_state": "KNOWN_NONZERO",
-                }
-            )
-            + "\n"
-        )
+    _raw_append(
+        ledger,
+        {
+            "schema": 1,
+            "scope": ledger.scope_id,
+            "kind": "cost",
+            "attempt_id": attempt,
+            "cost_state": "KNOWN_NONZERO",
+        },
+    )
     with pytest.raises(LedgerValidationError, match="decimal string"):
         ledger.snapshot()
 
@@ -152,20 +159,17 @@ def test_missing_cost_in_cost_record_rejected(tmp_path: Path) -> None:
 def test_orphan_cost_record_rejected(tmp_path: Path) -> None:
     ledger = _scope(tmp_path)
     ledger._ensure_dir()
-    with ledger.ledger_path.open("a", encoding="utf-8") as handle:
-        handle.write(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "scope": ledger.scope_id,
-                    "kind": "cost",
-                    "attempt_id": "ghost",
-                    "cost_state": "ZERO",
-                    "cost": "0",
-                }
-            )
-            + "\n"
-        )
+    _raw_append(
+        ledger,
+        {
+            "schema": 1,
+            "scope": ledger.scope_id,
+            "kind": "cost",
+            "attempt_id": "ghost",
+            "cost_state": "ZERO",
+            "cost": "0",
+        },
+    )
     with pytest.raises(LedgerValidationError, match="orphan"):
         ledger.snapshot()
 
@@ -173,21 +177,18 @@ def test_orphan_cost_record_rejected(tmp_path: Path) -> None:
 def test_foreign_scope_record_rejected(tmp_path: Path) -> None:
     ledger = _scope(tmp_path)
     ledger._ensure_dir()
-    with ledger.ledger_path.open("a", encoding="utf-8") as handle:
-        handle.write(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "scope": "someone-else",
-                    "kind": "admit",
-                    "attempt_id": "x",
-                    "model": MODEL,
-                    "sequence": 1,
-                    "request_hash": "h",
-                }
-            )
-            + "\n"
-        )
+    _raw_append(
+        ledger,
+        {
+            "schema": 1,
+            "scope": "someone-else",
+            "kind": "admit",
+            "attempt_id": "x",
+            "model": MODEL,
+            "sequence": 1,
+            "request_hash": "h",
+        },
+    )
     with pytest.raises(LedgerValidationError, match="foreign scope"):
         ledger.snapshot()
 
@@ -195,8 +196,7 @@ def test_foreign_scope_record_rejected(tmp_path: Path) -> None:
 def test_invalid_schema_rejected(tmp_path: Path) -> None:
     ledger = _scope(tmp_path)
     ledger._ensure_dir()
-    with ledger.ledger_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"schema": 99, "scope": ledger.scope_id, "kind": "x"}) + "\n")
+    _raw_append(ledger, {"schema": 99, "scope": ledger.scope_id, "kind": "x"})
     with pytest.raises(LedgerValidationError, match="schema"):
         ledger.snapshot()
 
@@ -546,8 +546,10 @@ def test_crash_after_cost_preserves_cost(tmp_path: Path) -> None:
     assert out["crashed"] is True
     resumed = _resume(tmp_path, "cp-scope", per=1, total=0.1)
     assert resumed.totals()["total"] == Decimal("0.1")
-    blocked = _run(tmp_path, cost="0.1", status="200")
+    blocked = _run(tmp_path, per="1", total="0.1", cost="0.1", status="200")
     assert blocked["post_calls"] == 0
+    assert blocked["outcome"].startswith(("PaidCostLimitError", "BudgetBlockedError"))
+    assert blocked["outcome"] != "ScopeLimitError"
 
 
 def test_concurrent_processes_no_double_count(tmp_path: Path) -> None:
@@ -748,3 +750,24 @@ def test_owner_unknown_blocks_reconciliation(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.setattr(mod, "_proc_start", lambda pid: ("UNKNOWN", None))
     with pytest.raises(ReconciliationError, match="UNKNOWN"):
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")
+
+
+def test_valid_prefix_rollback_detected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    ledger.settle_terminal(attempt, "REJECTED")
+    header = ledger.ledger_path.read_text(encoding="utf-8").splitlines()[0]
+    ledger.ledger_path.write_text(header + "\n", encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="continuity"):
+        ledger.snapshot()
+    with pytest.raises(LedgerValidationError, match="continuity"):
+        ledger.admit(MODEL, request_hash="h2")
+
+
+def test_marker_deletion_blocks_open_handle(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.admit(MODEL, request_hash="h")
+    ledger.marker_path.unlink()
+    with pytest.raises(LedgerValidationError, match="marker"):
+        ledger.snapshot()

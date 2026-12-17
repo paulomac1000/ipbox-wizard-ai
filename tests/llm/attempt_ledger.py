@@ -155,12 +155,20 @@ def _host_id() -> str:
     return hashlib.sha256(socket.gethostname().encode("utf-8")).hexdigest()[:16]
 
 
+def _procfs_available() -> bool:
+    return Path("/proc/self/stat").exists()
+
+
 def _proc_start(pid: int) -> tuple[str, str | None]:
-    """Return (state, starttime); state is ACTIVE, DEAD or UNKNOWN."""
+    """Return (state, starttime); state is ACTIVE, DEAD or UNKNOWN.
+
+    A missing /proc/<pid>/stat proves death only when procfs itself is readable.
+    Without procfs the observation is UNKNOWN, never abandonment.
+    """
     try:
         raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except FileNotFoundError:
-        return "DEAD", None
+        return ("DEAD" if _procfs_available() else "UNKNOWN"), None
     except PermissionError:
         return "UNKNOWN", None
     except OSError:
@@ -305,6 +313,7 @@ class AttemptLedger:
         self.scope_dir = self.root / digest
         self.ledger_path = self.scope_dir / "ledger.jsonl"
         self.marker_path = self.scope_dir / "scope.json"
+        self.head_path = self.scope_dir / "head.json"
         self.lock_path = self.scope_dir / "ledger.lock"
         self._fault = fault_hook
         self._limits: tuple[Decimal, Decimal] | None = None
@@ -354,6 +363,7 @@ class AttemptLedger:
                     "totalLimit": _canonical_cost(total),
                 }
             )
+            ledger._write_head(0, hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest())
             ledger._limits = (per_model, total)
             ledger._ledger_id = ledger_id
         return ledger
@@ -390,6 +400,10 @@ class AttemptLedger:
                 "ledger history is missing for an existing scope; "
                 "refusing to treat it as zero spend"
             )
+        if not ledger.lock_path.exists():
+            raise LedgerValidationError("scope lock identity is missing")
+        if not ledger.head_path.exists():
+            raise LedgerValidationError("ledger continuity head is missing")
         records = _read_records(ledger.ledger_path)
         header = records[0] if records else None
         if (
@@ -455,7 +469,7 @@ class AttemptLedger:
         if self.root.exists():
             self._check_owned_private(self.root, directory=True)
         self._check_owned_private(self.scope_dir, directory=True)
-        for path in (self.marker_path, self.ledger_path, self.lock_path):
+        for path in (self.marker_path, self.ledger_path, self.head_path, self.lock_path):
             if path.exists() or path.is_symlink():
                 self._check_owned_private(path, directory=False)
 
@@ -470,8 +484,11 @@ class AttemptLedger:
         if fcntl is None:  # pragma: no cover
             raise LedgerPersistenceError("durable ledger requires POSIX flock support")
         self._ensure_dir()
+        self._validate_storage()
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
         try:
-            handle = self.lock_path.open("a+", encoding="utf-8")
+            fd = os.open(self.lock_path, flags, 0o600)
+            handle = os.fdopen(fd, "a+", encoding="utf-8")
         except OSError as exc:
             raise LedgerPersistenceError(f"cannot open ledger lock: {exc}") from exc
         try:
@@ -495,6 +512,35 @@ class AttemptLedger:
                 raise LedgerPersistenceError(f"directory fsync failed: {exc}") from exc
         finally:
             os.close(dir_fd)
+
+    def _write_head(self, seq: int, digest: str) -> None:
+        tmp = self.head_path.with_suffix(".json.tmp")
+        try:
+            with tmp.open("w", encoding="utf-8") as handle:
+                json.dump({"schema": SCHEMA_VERSION, "seq": seq, "digest": digest}, handle)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, self.head_path)
+        except OSError as exc:
+            raise LedgerPersistenceError(f"cannot persist ledger head: {exc}") from exc
+        self._fsync_dir()
+
+    def _read_head(self) -> dict[str, Any]:
+        try:
+            head = json.loads(self.head_path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise LedgerValidationError(f"ledger head is missing: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise LedgerValidationError(f"ledger head is invalid: {exc}") from exc
+        if (
+            not isinstance(head, dict)
+            or head.get("schema") != SCHEMA_VERSION
+            or not isinstance(head.get("seq"), int)
+            or not isinstance(head.get("digest"), str)
+        ):
+            raise LedgerValidationError("ledger head has an invalid shape")
+        return head
 
     def _write_marker(self, marker: dict[str, Any]) -> None:
         tmp = self.marker_path.with_suffix(".json.tmp")
@@ -529,6 +575,8 @@ class AttemptLedger:
     def _append(self, record: dict[str, Any]) -> None:
         if self._fault is not None:
             self._fault("before_append")
+        if not self.ledger_path.exists():
+            raise LedgerPersistenceError("refusing to recreate a missing journal")
         full = {"schema": SCHEMA_VERSION, "scope": self.scope_id, **record}
         line = json.dumps(full, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         try:
@@ -538,10 +586,17 @@ class AttemptLedger:
                 os.fsync(handle.fileno())
         except OSError as exc:
             raise LedgerPersistenceError(f"cannot persist ledger record: {exc}") from exc
+        head = self._read_head()
+        self._write_head(head["seq"] + 1, hashlib.sha256(self.ledger_path.read_bytes()).hexdigest())
         self._fsync_dir()
 
     def _records(self) -> list[dict[str, Any]]:
         self._validate_storage()
+        if not self.marker_path.exists():
+            raise LedgerValidationError("scope marker is missing for the running handle")
+        marker = self._read_marker()
+        if marker["scope"] != self.scope_id or marker.get("ledgerId") != self._ledger_id:
+            raise LedgerValidationError("scope marker identity changed under the running handle")
         if not self.ledger_path.exists():
             raise LedgerValidationError("ledger history is missing for an existing scope")
         records = _read_records(self.ledger_path)
@@ -556,6 +611,10 @@ class AttemptLedger:
             or header.get("schema") != SCHEMA_VERSION
         ):
             raise LedgerValidationError("ledger header does not match the scope marker")
+        head = self._read_head()
+        actual = hashlib.sha256(self.ledger_path.read_bytes()).hexdigest()
+        if head["digest"] != actual or head["seq"] != len(records) - 1:
+            raise LedgerValidationError("ledger history continuity violated")
         return records
 
     def _state(self, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -889,10 +948,15 @@ class AttemptLedger:
             state = attempts.get(attempt_id)
             if state is None:
                 raise ReconciliationError(f"unknown attempt_id: {attempt_id}")
+            owner_state = _owner_state(state.get("owner"))
             if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
                 # Known cost is immutable regardless of an outcome conflict.
                 if state["cost_state"] == cost_state and state["cost"] == amount:
                     if state["unresolved"]:
+                        if owner_state != "DEAD":
+                            raise ReconciliationError(
+                                f"cannot resolve an outcome conflict while owner is {owner_state}"
+                            )
                         # A qualified same-cost resolution may clear an unrelated
                         # outcome conflict without altering the observed charge.
                         self._append(
@@ -908,7 +972,6 @@ class AttemptLedger:
                 raise ReconciliationError(
                     "reconcile may not rewrite an already accounted known cost"
                 )
-            owner_state = _owner_state(state.get("owner"))
             if state["cost_state"] is None:
                 if owner_state != "DEAD":
                     raise ReconciliationError(

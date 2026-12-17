@@ -100,6 +100,10 @@ class LLMClient:
         self.api_key = environ.get("OPENROUTER_API_KEY")
         if require_api_key and not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
+        if transport is not None and not synthetic_transport:
+            raise ValueError("an injected transport requires synthetic_transport=True")
+        if synthetic_transport and transport is requests.post:
+            raise ValueError("synthetic transport must not be requests.post")
         if synthetic_transport and transport is None:
             raise ValueError("synthetic_transport requires an explicit fake transport")
         if transport is None and self.api_key and not enforce_cost_limits:
