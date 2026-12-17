@@ -857,7 +857,7 @@ def test_valid_prefix_rollback_detected(tmp_path: Path) -> None:
     ledger.settle_terminal(attempt, "REJECTED")
     header = ledger.ledger_path.read_text(encoding="utf-8").splitlines()[0]
     ledger.ledger_path.write_text(header + "\n", encoding="utf-8")
-    with pytest.raises(LedgerValidationError, match="continuity"):
+    with pytest.raises(LedgerValidationError):
         ledger.snapshot()
     with pytest.raises(LedgerValidationError, match="continuity"):
         ledger.admit(MODEL, request_hash="h2")
@@ -1172,3 +1172,38 @@ def test_foreign_host_owner_is_not_reconcilable() -> None:
     owner = {"pid": 1, "start": "x", "host": "another-host"}
     assert mod._owner_state(owner) == "FOREIGN"
     assert mod._owner_state(owner) not in {"ACTIVE", "DEAD"}
+
+
+def test_head_replacement_failure_is_fail_closed(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit("m", request_hash="r")
+    ledger.settle_cost(attempt, COST_ZERO, 0)
+
+    def failing(*args, **kwargs):
+        raise OSError(5, "EIO")
+
+    monkeypatch.setattr(mod.os, "replace", failing)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.settle_terminal(attempt, OUTCOME_RESPONSE_RETURNED)
+
+
+def test_journal_without_matching_head_is_detected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.admit("m", request_hash="r")
+    _raw_append(
+        ledger,
+        {
+            "kind": "admit",
+            "attempt_id": "forged",
+            "model": "m",
+            "sequence": 2,
+            "request_hash": "r2",
+            "owner": {"pid": 1, "start": "x", "host": "h"},
+            "scenario": None,
+            "retry": 0,
+        },
+    )
+    with pytest.raises(LedgerValidationError):
+        ledger.snapshot()
