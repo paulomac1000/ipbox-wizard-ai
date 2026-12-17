@@ -16,6 +16,7 @@ from tests.llm.attempt_ledger import (
     COST_KNOWN_NONZERO,
     COST_UNKNOWN,
     COST_ZERO,
+    OUTCOME_RESPONSE_RETURNED,
     AttemptLedger,
     BudgetBlockedError,
     LedgerConflictError,
@@ -571,6 +572,82 @@ def test_crash_after_cost_preserves_cost(tmp_path: Path) -> None:
     assert blocked["post_calls"] == 0
     assert blocked["outcome"].startswith(("PaidCostLimitError", "BudgetBlockedError"))
     assert blocked["outcome"] != "ScopeLimitError"
+
+
+class _FaultError(Exception):
+    pass
+
+
+def _raising_fault(phase: str):
+    def hook(name: str) -> None:
+        if name == phase:
+            raise _FaultError(name)
+
+    return hook
+
+
+def test_crash_before_admit_persists_nothing(tmp_path: Path) -> None:
+    ledger = AttemptLedger.new_scope(
+        "fa",
+        per_model_limit=1,
+        total_limit=1,
+        root=tmp_path / "l",
+        fault_hook=_raising_fault("before_admit"),
+    )
+    with pytest.raises(_FaultError):
+        ledger.admit("m", request_hash="r")
+    assert ledger.totals()["attempts"] == 0
+    assert AttemptLedger.summary("fa", ledger.root)["known_total"] == "0"
+
+
+def test_crash_before_settle_cost_persists_admit_without_cost(tmp_path: Path) -> None:
+    ledger = AttemptLedger.new_scope(
+        "fs",
+        per_model_limit=1,
+        total_limit=1,
+        root=tmp_path / "l",
+        fault_hook=_raising_fault("before_settle_cost"),
+    )
+    attempt = ledger.admit("m", request_hash="r")
+    with pytest.raises(_FaultError):
+        ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.2")
+    state = ledger._state(ledger._records())[attempt]
+    assert state["cost_state"] is None
+    assert ledger.totals()["unresolved"] == 1
+    assert AttemptLedger.summary("fs", ledger.root)["known_total"] == "0"
+
+
+def test_crash_before_terminal_preserves_known_cost(tmp_path: Path) -> None:
+    ledger = AttemptLedger.new_scope(
+        "ft",
+        per_model_limit=1,
+        total_limit=1,
+        root=tmp_path / "l",
+        fault_hook=_raising_fault("before_terminal"),
+    )
+    attempt = ledger.admit("m", request_hash="r")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.2")
+    with pytest.raises(_FaultError):
+        ledger.settle_terminal(attempt, OUTCOME_RESPONSE_RETURNED)
+    state = ledger._state(ledger._records())[attempt]
+    assert state["cost"] == Decimal("0.2")
+    assert state["outcome"] is None
+    assert AttemptLedger.summary("ft", ledger.root)["known_total"] == "0.2"
+
+
+def test_crash_during_append_keeps_prior_head_consistent(tmp_path: Path) -> None:
+    ledger = AttemptLedger.new_scope("fj", per_model_limit=10, total_limit=10, root=tmp_path / "l")
+    first = ledger.admit("m", request_hash="r1")
+    ledger.settle_cost(first, COST_ZERO, 0)
+    ledger._fault = _raising_fault("before_append")
+    with pytest.raises(_FaultError):
+        ledger.settle_terminal(first, OUTCOME_RESPONSE_RETURNED)
+    ledger._fault = None
+    records = ledger._records()
+    kinds = [r["kind"] for r in records if r["kind"] != "header"]
+    assert kinds == ["admit", "cost"]
+    assert next(r for r in records if r["kind"] == "admit")["attempt_id"] == first
+    assert ledger.totals()["total"] == Decimal("0")
 
 
 def test_concurrent_processes_no_double_count(tmp_path: Path) -> None:
