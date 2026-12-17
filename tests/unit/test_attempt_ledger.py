@@ -1254,3 +1254,74 @@ def test_inaccessible_proc_stat_is_unknown_not_dead(monkeypatch) -> None:
 
     monkeypatch.setattr(mod, "Path", _Denied)
     assert mod._proc_start(123456) == ("UNKNOWN", None)
+
+
+def test_concurrent_resume_no_double_count(tmp_path: Path) -> None:
+    import threading
+
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope("p06-resume", per_model_limit=10, total_limit=10, root=root)
+    attempts: list[str] = []
+    errors: list[BaseException] = []
+
+    def worker(index: int) -> None:
+        try:
+            ledger = AttemptLedger.resume(
+                "p06-resume", per_model_limit=10, total_limit=10, root=root
+            )
+            attempt = ledger.admit("m", request_hash=f"r{index}")
+            ledger.settle_cost(attempt, COST_ZERO, 0)
+            attempts.append(attempt)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(index,)) for index in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    # One scope admits at most one in-flight attempt; the rest fail closed.
+    assert len(set(attempts)) == 1
+    assert errors
+    assert all(type(exc).__name__ == "UnknownCostBlockedError" for exc in errors)
+
+
+def test_concurrent_reconcile_is_idempotent(tmp_path: Path, monkeypatch) -> None:
+    import threading
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:test")
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope("p06-reconcile", per_model_limit=1, total_limit=1, root=root)
+    root_literal = repr(str(root))
+    child = (
+        "from tests.llm.attempt_ledger import AttemptLedger\n"
+        "l=AttemptLedger.resume('p06-reconcile', per_model_limit=1, total_limit=1, "
+        f"root={root_literal})\n"
+        "a=l.admit('m', request_hash='r')\n"
+        "l.settle_cost(a, 'UNKNOWN', 0)\n"
+        "print(a, flush=True)\n"
+    )
+    env = os.environ.copy()
+    env.update({"PYTHONPATH": str(ROOT)})
+    proc = subprocess.run(
+        [sys.executable, "-c", child], cwd=ROOT, env=env, capture_output=True, text=True, check=True
+    )
+    attempt = proc.stdout.strip()
+
+    ledger = AttemptLedger.resume("p06-reconcile", per_model_limit=1, total_limit=1, root=root)
+    assert ledger._state(ledger._records())[attempt]["cost_state"] == COST_UNKNOWN
+
+    def reconcile() -> None:
+        ledger.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:test"
+        )
+
+    threads = [threading.Thread(target=reconcile) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    records = ledger._records()
+    assert sum(1 for r in records if r["kind"] == "reconcile") == 1
+    assert AttemptLedger.summary("p06-reconcile", root)["known_total"] == "0.3"
