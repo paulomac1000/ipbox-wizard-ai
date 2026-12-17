@@ -771,3 +771,62 @@ def test_marker_deletion_blocks_open_handle(tmp_path: Path) -> None:
     ledger.marker_path.unlink()
     with pytest.raises(LedgerValidationError, match="marker"):
         ledger.snapshot()
+
+
+# ---- P01 financial vs outcome conflict / P05 attribution -----------------
+def test_financial_cost_conflict_cannot_be_cleared(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    ledger.settle_terminal(attempt, "REJECTED")
+    # Inject a conflicting second cost observation through the raw journal.
+    _raw_append(
+        ledger,
+        {
+            "schema": 1,
+            "scope": ledger.scope_id,
+            "kind": "cost",
+            "attempt_id": attempt,
+            "cost_state": "KNOWN_NONZERO",
+            "cost": "0.7",
+        },
+    )
+    assert ledger.totals()["total"] == Decimal("0.5")
+    monkeypatch.setattr(mod, "_owner_state", lambda owner: "DEAD")
+    with pytest.raises(ReconciliationError, match="financial"):
+        ledger.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t"
+        )
+
+
+def test_outcome_conflict_same_cost_requires_dead_owner(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    ledger.settle_terminal(attempt, "REJECTED")
+    with pytest.raises(LedgerConflictError):
+        ledger.settle_terminal(attempt, "RESPONSE_RETURNED")
+    monkeypatch.setattr(mod, "_owner_state", lambda owner: "ACTIVE")
+    with pytest.raises(ReconciliationError, match="ACTIVE"):
+        ledger.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t"
+        )
+    monkeypatch.setattr(mod, "_owner_state", lambda owner: "DEAD")
+    ledger.reconcile(attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t")
+    assert ledger.totals()["unresolved"] == 0
+    assert ledger.totals()["total"] == Decimal("0.5")
+
+
+def test_retry_indices_are_persisted_separately(tmp_path: Path) -> None:
+    _scope(tmp_path, "cp-scope", per=1, total=1)
+    _run(tmp_path, mode="retry", per="1", total="1", cost="0.1", status="503")
+    ledger = _resume(tmp_path, "cp-scope", per=1, total=1)
+    admits = [r for r in ledger._records() if r.get("kind") == "admit"]
+    assert [r.get("retry") for r in admits] == [0, 1, 2]
+    assert len({r["attempt_id"] for r in admits}) == 3

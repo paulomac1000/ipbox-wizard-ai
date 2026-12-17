@@ -131,7 +131,12 @@ class LLMClient:
         attempt_id: str | None = None
         if self.ledger is not None:
             try:
-                attempt_id = self.ledger.admit(model, request_hash=_transport_identity(payload))
+                attempt_id = self.ledger.admit(
+                    model,
+                    request_hash=_transport_identity(payload),
+                    scenario_id=self.scenario_id,
+                    retry_index=self._retry_index,
+                )
             except BudgetBlockedError as exc:
                 raise PaidCostLimitError(f"{exc}. No further provider request is allowed.") from exc
             except UnknownCostBlockedError as exc:

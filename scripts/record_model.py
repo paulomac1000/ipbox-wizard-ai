@@ -415,7 +415,7 @@ def main() -> int:
             failures.append(path.stem)
             break
         try:
-            active_ledger.check_budget(args.model)
+            active_ledger.assert_qualified(args.model)
         except (BudgetBlockedError, UnknownCostBlockedError) as exc:
             print(
                 f"COST GUARD EXCEEDED: {exc}. The request that crossed the limit was "

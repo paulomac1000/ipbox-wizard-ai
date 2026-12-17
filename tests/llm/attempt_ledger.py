@@ -335,7 +335,7 @@ class AttemptLedger:
         if per_model is None or per_model <= 0 or total is None or total <= 0:
             raise LedgerValidationError("scope limits must be finite positive numbers")
         ledger._ensure_dir()
-        with ledger._lock():
+        with ledger._lock(create=True):
             if ledger.marker_path.exists() or ledger.ledger_path.exists():
                 raise ScopeExistsError(f"budget scope already exists: {ledger.scope_id}")
             ledger._validate_storage()
@@ -480,12 +480,14 @@ class AttemptLedger:
             raise LedgerPersistenceError(f"cannot create ledger scope directory: {exc}") from exc
 
     @contextmanager
-    def _lock(self):
+    def _lock(self, *, create: bool = False):
         if fcntl is None:  # pragma: no cover
             raise LedgerPersistenceError("durable ledger requires POSIX flock support")
         self._ensure_dir()
         self._validate_storage()
-        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        if create:
+            flags |= os.O_CREAT
         try:
             fd = os.open(self.lock_path, flags, 0o600)
             handle = os.fdopen(fd, "a+", encoding="utf-8")
@@ -503,8 +505,8 @@ class AttemptLedger:
     def _fsync_dir(self) -> None:
         try:
             dir_fd = os.open(self.scope_dir, os.O_RDONLY)
-        except OSError:  # pragma: no cover
-            return
+        except OSError as exc:
+            raise LedgerPersistenceError(f"cannot open ledger scope directory: {exc}") from exc
         try:
             os.fsync(dir_fd)
         except OSError as exc:
@@ -642,6 +644,8 @@ class AttemptLedger:
                     "cost": Decimal(0),
                     "outcome": None,
                     "unresolved": False,
+                    "cost_conflict": False,
+                    "outcome_conflict": False,
                     "reconciled": False,
                     "owner": owner if isinstance(owner, dict) else None,
                 }
@@ -655,6 +659,7 @@ class AttemptLedger:
                     continue
                 if state["cost_state"] is not None:
                     if state["cost_state"] != cost_state or state["cost"] != amount:
+                        state["cost_conflict"] = True
                         state["unresolved"] = True
                     continue
                 state["cost_state"] = cost_state
@@ -666,10 +671,16 @@ class AttemptLedger:
                 if state["cost_state"] is None:
                     raise LedgerValidationError("terminal record precedes cost settlement")
                 if state["outcome"] is not None and state["outcome"] != outcome:
+                    state["outcome_conflict"] = True
                     state["unresolved"] = True
                 state["outcome"] = outcome
             elif kind == "unresolved":
                 state["unresolved"] = True
+                reason = str(record.get("reason") or "")
+                if "terminal" in reason:
+                    state["outcome_conflict"] = True
+                elif "cost" in reason:
+                    state["cost_conflict"] = True
             elif kind == "reconcile":
                 cost_state, amount = _require_cost(record)
                 if cost_state == COST_UNKNOWN:
@@ -677,9 +688,14 @@ class AttemptLedger:
                 authority = record.get("authority_ref")
                 if not isinstance(authority, str) or not _AUTHORITY_RE.match(authority):
                     raise LedgerValidationError("persisted reconcile has an invalid authority")
+                if state["cost_conflict"]:
+                    raise LedgerValidationError(
+                        "persisted reconcile may not clear a financial cost conflict"
+                    )
                 if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
                     if state["cost_state"] == cost_state and state["cost"] == amount:
                         state["reconciled"] = True
+                        state["outcome_conflict"] = False
                         state["unresolved"] = False
                         continue
                     # Replay must enforce the same known-cost immutability as the
@@ -694,7 +710,8 @@ class AttemptLedger:
         return attempts
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
-        return self._state(self._records())
+        with self._lock():
+            return self._state(self._records())
 
     def totals(self) -> dict[str, Any]:
         attempts = self.snapshot()
@@ -950,9 +967,13 @@ class AttemptLedger:
                 raise ReconciliationError(f"unknown attempt_id: {attempt_id}")
             owner_state = _owner_state(state.get("owner"))
             if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
+                if state["cost_conflict"]:
+                    raise ReconciliationError(
+                        "a financial cost conflict requires documented operator review"
+                    )
                 # Known cost is immutable regardless of an outcome conflict.
                 if state["cost_state"] == cost_state and state["cost"] == amount:
-                    if state["unresolved"]:
+                    if state["outcome_conflict"]:
                         if owner_state != "DEAD":
                             raise ReconciliationError(
                                 f"cannot resolve an outcome conflict while owner is {owner_state}"
