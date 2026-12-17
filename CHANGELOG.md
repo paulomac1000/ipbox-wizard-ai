@@ -19,6 +19,7 @@
 - Reconciliation wymaga `LLM_RECONCILE_AUTHORITY` zgodnego z `operator:<token>`, nie obniża znanego kosztu i nie dotyczy aktywnej próby; znany koszt pozostaje widoczny także przy konflikcie outcome.
 - Transport: redirecty 3xx są odrzucane bez follow-up POST; klient z kluczem API bez ledgera jest odrzucany; `Retry-After` ograniczony.
 - Orkiestracja: scope tworzony dokładnie raz (`--init-scope-only`), dzieci wznawiają; workflow nie resetuje budżetu przy rerunie i nie publikuje operacyjnego ledgera.
+- Domknięto kontrakt: historia ledgera jest weryfikowana przy każdym dostępie (otwarty handle po utracie dziennika fail-closed), właściciel próby ma jawną klasyfikację ACTIVE/DEAD/UNKNOWN/FOREIGN, a syntetyczny transport wymaga wstrzykniętego fake'a. Ledger używa kanonicznego `transport_identity` #12.
 - Zakres: bez płatnych wywołań, bez zmiany silnika podatkowego, bez implementacji #14/#18.
 
 ## 0.6.0 — 16 grudnia 2026

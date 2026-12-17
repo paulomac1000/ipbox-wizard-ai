@@ -38,6 +38,10 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL = "google/gemini-3-flash-preview"
 
 
+def _post(*args, **kwargs):
+    return requests.post(*args, **kwargs)
+
+
 def _paid_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> LLMClient:
     per = os.environ["LLM_MAX_COST_PER_MODEL_USD"]
     total = os.environ["LLM_MAX_TOTAL_COST_USD"]
@@ -289,7 +293,7 @@ def test_billed_empty_response_is_preserved_as_rejected_attempt(
         lambda *args, **kwargs: _Response(),
     )
 
-    billed = LLMClient(synthetic_transport=True).call({"model": MODEL})
+    billed = LLMClient(synthetic_transport=True, transport=_post).call({"model": MODEL})
     assert billed.content == ""
     assert billed.cost == pytest.approx(0.12)
     assert billed.provider_error.startswith("non-string content; refusal_sha256=")

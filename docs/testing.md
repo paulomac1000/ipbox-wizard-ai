@@ -202,6 +202,10 @@ Każde fizyczne wywołanie transportowe otrzymuje trwały `attempt_id` przed wys
 - **Reconciliation authority:** `reconcile` wymaga `authority_ref` = `operator:<token>` ORAZ zgodnej wartości `LLM_RECONCILE_AUTHORITY` w środowisku operatora. Nie obniża znanego kosztu, nie rusza aktywnej próby (właściciel żyje) i jest idempotentny.
 - **Transport:** redirecty 3xx nie są admitowane; każdy fizyczny POST ma trwały attempt; klient z kluczem API bez ledgera jest odrzucany (syntetyczne testy używają `synthetic_transport=True`).
 - **Rerun:** hosted workflow używa scope `gh-<run_id>`; tylko attempt 1 tworzy nowy scope, rerun wznawia (i fail-closed na efemerycznym runnerze). Operacyjny ledger nie jest publikowany jako artefakt.
+- **Historia przy każdym dostępie:** każdy odczyt/admission/settlement wymaga markera i zgodnego nagłówka `ledgerId`; usunięcie/obcięcie dziennika na otwartym handle kończy się fail-closed, nie zerowym spendem.
+- **Właściciel próby:** `ACTIVE`/`DEAD`/`UNKNOWN`/`FOREIGN`; tylko `DEAD` pozwala na reconciliation. Brak/permission/obcy host to `UNKNOWN`/`FOREIGN` i blokują odzyskanie.
+- **Transport syntetyczny:** `synthetic_transport=True` wymaga jawnego wstrzykniętego `transport`; nigdy nie spada po cichu do `requests.post`. Realny transport z kluczem wymaga ledgera.
+- **Tożsamość:** ledger używa kanonicznego `transport_identity` z #12 (nie konkurencyjnego hasha).
 
 
 Nie ma `--force`. Nie ponawiaj błędu semantycznego aż do uzyskania „szczęśliwej” odpowiedzi.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -23,7 +24,6 @@ from .attempt_ledger import (
     BudgetBlockedError,
     UnknownCostBlockedError,
     classify_cost,
-    request_identity,
 )
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1/chat/completions"
@@ -49,6 +49,12 @@ def _env_limit(name: str) -> float:
     if not math.isfinite(number) or number <= 0:
         raise ValueError(f"{name} must be a finite positive number")
     return number
+
+
+def _transport_identity(payload: dict[str, Any]) -> str:
+    from .vcr.provenance import transport_identity
+
+    return transport_identity(payload)
 
 
 def _refusal_digest(refusal: object) -> str:
@@ -86,6 +92,7 @@ class LLMClient:
         *,
         enforce_cost_limits: bool = False,
         synthetic_transport: bool = False,
+        transport: Callable[..., object] | None = None,
     ):
         provider = environ.get("LLM_PROVIDER", "openrouter")
         if provider != "openrouter":
@@ -93,11 +100,14 @@ class LLMClient:
         self.api_key = environ.get("OPENROUTER_API_KEY")
         if require_api_key and not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
-        if self.api_key and not enforce_cost_limits and not synthetic_transport:
+        if synthetic_transport and transport is None:
+            raise ValueError("synthetic_transport requires an explicit fake transport")
+        if transport is None and self.api_key and not enforce_cost_limits:
             raise ValueError(
                 "real paid transport requires the durable attempt ledger; "
-                "use enforce_cost_limits=True or an explicit synthetic_transport"
+                "use enforce_cost_limits=True or inject an explicit fake transport"
             )
+        self._transport = transport
         self._last_model = ""
         self.scenario_id: str | None = None
         self._retry_index = 0
@@ -117,7 +127,7 @@ class LLMClient:
         attempt_id: str | None = None
         if self.ledger is not None:
             try:
-                attempt_id = self.ledger.admit(model, request_hash=request_identity(payload))
+                attempt_id = self.ledger.admit(model, request_hash=_transport_identity(payload))
             except BudgetBlockedError as exc:
                 raise PaidCostLimitError(f"{exc}. No further provider request is allowed.") from exc
             except UnknownCostBlockedError as exc:
@@ -125,8 +135,9 @@ class LLMClient:
                     f"paid response could not be cost-accounted fail-closed: {exc}. "
                     "No further provider request is allowed."
                 ) from exc
+        post = self._transport if self._transport is not None else requests.post
         try:
-            response = requests.post(
+            response = post(
                 OPENROUTER_BASE,
                 headers={
                     "Authorization": f"Bearer {self.api_key}",

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
+import requests
 import yaml
 
 from scripts.migrate_vcr_provenance import (
@@ -574,7 +575,8 @@ def test_recording_identity_is_bound_to_the_actual_transport_payload(monkeypatch
     captured = _fake_openrouter(monkeypatch, _decision_content(scenario))
     _env(monkeypatch, tmp_path, "record")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    runner = LLMTestRunner(LLMClient(require_api_key=False, synthetic_transport=True))
+    client = LLMClient(require_api_key=False, synthetic_transport=True, transport=_post)
+    runner = LLMTestRunner(client)
     runner.run_scenario(scenario_path)
 
     cassette = Cassette.load(VCRConfig().cassette_path(str(scenario["meta"]["id"])))
@@ -619,7 +621,8 @@ def test_material_payload_mutation_at_transport_is_rejected(monkeypatch, tmp_pat
     monkeypatch.setattr(requests, "post", mutating_post)
     _env(monkeypatch, tmp_path, "record")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    runner = LLMTestRunner(LLMClient(require_api_key=False, synthetic_transport=True))
+    client = LLMClient(require_api_key=False, synthetic_transport=True, transport=_post)
+    runner = LLMTestRunner(client)
     with pytest.raises(RecordingRejectedError, match="transport payload identity"):
         runner.run_scenario(scenario_path)
     assert not VCRConfig().cassette_path(str(scenario["meta"]["id"])).exists()
@@ -1076,3 +1079,7 @@ def test_audit_summary_requires_the_match_at_the_earliest_commit() -> None:
     missing_response = record(True)
     missing_response["historical_response_sha256"] = None
     assert count_qualified_records({"no-response": missing_response}) == 0
+
+
+def _post(*args, **kwargs):
+    return requests.post(*args, **kwargs)

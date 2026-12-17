@@ -296,7 +296,7 @@ def test_cannot_reconcile_in_flight(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
     ledger = _scope(tmp_path)
     attempt = ledger.admit(MODEL, request_hash="h")
-    with pytest.raises(ReconciliationError, match="active attempt"):
+    with pytest.raises(ReconciliationError, match="ACTIVE|active"):
         ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")
 
 
@@ -720,3 +720,31 @@ def test_redirect_is_rejected_without_followup(tmp_path: Path) -> None:
     out = _run(tmp_path, per="1", total="1", cost="0.1", status="307")
     assert out["post_calls"] == 1
     assert out["outcome"].startswith("ProviderResponseError")
+
+
+# ---- R3-F01 running-handle history / R3-F03 owner UNKNOWN ----------------
+def test_open_handle_blocks_after_ledger_deletion(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.admit(MODEL, request_hash="h")
+    ledger.ledger_path.unlink()
+    with pytest.raises(LedgerValidationError, match="history is missing"):
+        ledger.admit(MODEL, request_hash="h2")
+
+
+def test_open_handle_blocks_after_truncation(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.admit(MODEL, request_hash="h")
+    ledger.ledger_path.write_text("", encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="empty"):
+        ledger.snapshot()
+
+
+def test_owner_unknown_blocks_reconciliation(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    monkeypatch.setattr(mod, "_proc_start", lambda pid: ("UNKNOWN", None))
+    with pytest.raises(ReconciliationError, match="UNKNOWN"):
+        ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")

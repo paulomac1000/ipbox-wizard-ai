@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import requests
 import yaml
 
 from tests.llm.client import LLMClient, LLMResponse, TransportAttempt
@@ -395,7 +396,7 @@ def test_client_requires_key_and_rejects_provider(monkeypatch) -> None:
         LLMClient()
     monkeypatch.setenv("LLM_PROVIDER", "direct")
     with pytest.raises(ValueError):
-        LLMClient(require_api_key=False)
+        LLMClient(require_api_key=False, synthetic_transport=True, transport=_post)
 
 
 def test_request_spec_snapshots_mutable_inputs_and_returns_independent_payloads() -> None:
@@ -486,7 +487,7 @@ def test_client_retries_only_safe_transient_failures(monkeypatch) -> None:
     import requests
 
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    client = LLMClient(require_api_key=False, synthetic_transport=True)
+    client = LLMClient(require_api_key=False, synthetic_transport=True, transport=_post)
     sleeps = []
     monkeypatch.setattr("tests.llm.client.time.sleep", sleeps.append)
 
@@ -526,7 +527,7 @@ def test_client_does_not_retry_read_timeout_or_decode_failure(monkeypatch) -> No
     import requests
 
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    client = LLMClient(require_api_key=False, synthetic_transport=True)
+    client = LLMClient(require_api_key=False, synthetic_transport=True, transport=_post)
     attempts = 0
 
     def read_timeout(payload, timeout=180):
@@ -1111,3 +1112,7 @@ def test_paid_workflow_reports_only_selected_model_and_checks_finite_limits() ->
     workflow = (root / ".github/workflows/llm-benchmark.yml").read_text(encoding="utf-8")
     assert 'python scripts/benchmark_report.py --model "$BENCHMARK_MODEL"' in workflow
     assert "math.isfinite(value)" in workflow
+
+
+def _post(*args, **kwargs):
+    return requests.post(*args, **kwargs)

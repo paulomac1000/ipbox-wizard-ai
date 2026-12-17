@@ -155,34 +155,50 @@ def _host_id() -> str:
     return hashlib.sha256(socket.gethostname().encode("utf-8")).hexdigest()[:16]
 
 
-def _proc_start(pid: int) -> str | None:
+def _proc_start(pid: int) -> tuple[str, str | None]:
+    """Return (state, starttime); state is ACTIVE, DEAD or UNKNOWN."""
     try:
         raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "DEAD", None
+    except PermissionError:
+        return "UNKNOWN", None
     except OSError:
-        return None
+        return "UNKNOWN", None
     try:
-        return raw[raw.rindex(")") + 2 :].split()[19]
+        return "ACTIVE", raw[raw.rindex(")") + 2 :].split()[19]
     except (ValueError, IndexError):
-        return None
+        return "UNKNOWN", None
 
 
 def _owner_record() -> dict[str, Any]:
     pid = os.getpid()
-    return {"pid": pid, "start": _proc_start(pid) or "", "host": _host_id()}
+    _state, start = _proc_start(pid)
+    return {"pid": pid, "start": start or "", "host": _host_id()}
 
 
-def _owner_alive(owner: object) -> bool:
+def _owner_state(owner: object) -> str:
+    """Classify an attempt owner: ACTIVE, DEAD, UNKNOWN or FOREIGN.
+
+    Only DEAD is proof of abandonment. Missing/inaccessible procfs, malformed
+    metadata and foreign hosts are UNKNOWN/FOREIGN and never authorize recovery.
+    """
     if not isinstance(owner, dict):
-        return False
+        return "UNKNOWN"
     if owner.get("host") != _host_id():
-        return True  # cannot prove abandonment for another host
+        return "FOREIGN"
     pid = owner.get("pid")
-    if not isinstance(pid, int):
-        return False
-    start = _proc_start(pid)
-    if start is None:
-        return False
-    return start == owner.get("start")
+    if not isinstance(pid, int) or pid <= 0:
+        return "UNKNOWN"
+    state, start = _proc_start(pid)
+    if state == "DEAD":
+        return "DEAD"
+    if state != "ACTIVE" or start is None:
+        return "UNKNOWN"
+    recorded = owner.get("start")
+    if not isinstance(recorded, str) or not recorded:
+        return "UNKNOWN"
+    return "ACTIVE" if start == recorded else "DEAD"
 
 
 def request_identity(payload: dict[str, Any]) -> str:
@@ -525,7 +541,22 @@ class AttemptLedger:
         self._fsync_dir()
 
     def _records(self) -> list[dict[str, Any]]:
-        return _read_records(self.ledger_path)
+        self._validate_storage()
+        if not self.ledger_path.exists():
+            raise LedgerValidationError("ledger history is missing for an existing scope")
+        records = _read_records(self.ledger_path)
+        if not records:
+            raise LedgerValidationError("ledger history is empty for an existing scope")
+        header = records[0]
+        if (
+            not isinstance(header, dict)
+            or header.get("kind") != "header"
+            or header.get("ledgerId") != self._ledger_id
+            or header.get("scope") != self.scope_id
+            or header.get("schema") != SCHEMA_VERSION
+        ):
+            raise LedgerValidationError("ledger header does not match the scope marker")
+        return records
 
     def _state(self, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         attempts: dict[str, dict[str, Any]] = {}
@@ -587,6 +618,16 @@ class AttemptLedger:
                 authority = record.get("authority_ref")
                 if not isinstance(authority, str) or not _AUTHORITY_RE.match(authority):
                     raise LedgerValidationError("persisted reconcile has an invalid authority")
+                if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
+                    if state["cost_state"] == cost_state and state["cost"] == amount:
+                        state["reconciled"] = True
+                        state["unresolved"] = False
+                        continue
+                    # Replay must enforce the same known-cost immutability as the
+                    # write API; a persisted record may not rewrite known spend.
+                    raise LedgerValidationError(
+                        "persisted reconcile would rewrite an already known cost"
+                    )
                 state["cost_state"] = cost_state
                 state["cost"] = amount
                 state["unresolved"] = False
@@ -641,8 +682,12 @@ class AttemptLedger:
             if state["cost_state"] == COST_UNKNOWN or state["unresolved"]
         ]
         if unsettled or unresolved:
-            active = [item for item in unsettled if _owner_alive(attempts[item].get("owner"))]
-            abandoned = [item for item in unsettled if item not in active]
+            active = [
+                item for item in unsettled if _owner_state(attempts[item].get("owner")) == "ACTIVE"
+            ]
+            abandoned = [
+                item for item in unsettled if _owner_state(attempts[item].get("owner")) == "DEAD"
+            ]
             raise UnknownCostBlockedError(
                 f"unsettled/unresolved attempt(s) block scope {self.scope_id}: "
                 f"active={sorted(active)[:3]} abandoned={sorted(abandoned)[:3]} "
@@ -847,16 +892,32 @@ class AttemptLedger:
             if state["cost_state"] in (COST_ZERO, COST_KNOWN_NONZERO):
                 # Known cost is immutable regardless of an outcome conflict.
                 if state["cost_state"] == cost_state and state["cost"] == amount:
+                    if state["unresolved"]:
+                        # A qualified same-cost resolution may clear an unrelated
+                        # outcome conflict without altering the observed charge.
+                        self._append(
+                            {
+                                "kind": "reconcile",
+                                "attempt_id": attempt_id,
+                                "cost_state": cost_state,
+                                "cost": _canonical_cost(amount),
+                                "authority_ref": authority_ref,
+                            }
+                        )
                     return
                 raise ReconciliationError(
                     "reconcile may not rewrite an already accounted known cost"
                 )
-            owner_alive = _owner_alive(state.get("owner"))
+            owner_state = _owner_state(state.get("owner"))
             if state["cost_state"] is None:
-                if owner_alive:
-                    raise ReconciliationError("cannot reconcile an active attempt")
-            elif state["outcome"] is None and owner_alive:
-                raise ReconciliationError("cannot reconcile an attempt whose owner is still active")
+                if owner_state != "DEAD":
+                    raise ReconciliationError(
+                        f"cannot reconcile an attempt whose owner is {owner_state}"
+                    )
+            elif state["outcome"] is None and owner_state != "DEAD":
+                raise ReconciliationError(
+                    f"cannot reconcile an attempt whose owner is {owner_state}"
+                )
             self._append(
                 {
                     "kind": "reconcile",

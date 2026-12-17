@@ -21,6 +21,12 @@ from tests.llm.vcr.config import VCRConfig
 from tests.llm.vcr.recorder import RecordingRejectedError, VCRRecorder
 
 MODEL = "google/gemini-3-flash-preview"
+
+
+def _post(*args, **kwargs):
+    return requests.post(*args, **kwargs)
+
+
 ENGINE_HASH = "a" * 64
 VALID_CONTENT = json.dumps(
     {"calculation_meta": {"engine_source_hash": ENGINE_HASH}, "decision": {"status": "ok"}}
@@ -121,7 +127,7 @@ def _recorder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> VCRRecorder:
 
 
 def _client(monkeypatch: pytest.MonkeyPatch) -> LLMClient:
-    return LLMClient(synthetic_transport=True)
+    return LLMClient(synthetic_transport=True, transport=_post)
 
 
 def test_nonempty_refusal_with_valid_content_is_rejected(
