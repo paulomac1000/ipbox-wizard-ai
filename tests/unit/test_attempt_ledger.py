@@ -1787,3 +1787,23 @@ def test_replaced_lock_file_cannot_become_second_authority(tmp_path: Path) -> No
     # No second authority produced a new attempt; history is intact.
     journal_records = len(ledger.ledger_path.read_text(encoding="utf-8").splitlines())
     assert journal_records == 3  # header + admit + cost settlement
+
+
+def test_malformed_marker_json_array_is_controlled_error(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    ledger.marker_path.write_text("[]", encoding="utf-8")
+    with pytest.raises((LedgerValidationError, LedgerPersistenceError)):
+        ledger.snapshot()
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "invalid"
+
+
+def test_cached_handle_uses_resumed_lower_limits(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path, "r6-limits", per=10, total=10)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "5")
+    resumed = AttemptLedger.resume(
+        "r6-limits", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
+    )
+    with pytest.raises(BudgetBlockedError):
+        resumed.admit(MODEL, request_hash="h2")

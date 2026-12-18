@@ -428,11 +428,11 @@ def main() -> int:
     # Truthful accounting: distinguish proven-no-new-attempts, known spend,
     # scope-not-inspected, unavailable history and unresolved attempts. A scope
     # that was never read is never reported as zero spend.
+    model_paid_text = "not_reported"
+    global_paid_text = "not_reported"
+    unresolved_count: int | None = None
     if ledger is None:
         ledger_state = "scope_not_inspected"
-        model_session_paid = 0.0
-        global_session_paid = 0.0
-        unresolved_count: int | None = None
     else:
         summary = AttemptLedger.summary(ledger.scope_id, ledger.root)
         integrity = summary.get("integrity")
@@ -440,21 +440,18 @@ def main() -> int:
         if integrity == "complete":
             ledger_state = f"complete_known_total=${summary['known_total']}"
             ledger_totals = ledger.totals()
-            model_session_paid = float(ledger_totals["per_model"].get(args.model, 0.0))
-            global_session_paid = float(ledger_totals["total"])
+            model_paid_text = f"${float(ledger_totals['per_model'].get(args.model, 0.0)):.6f}"
+            global_paid_text = f"${float(ledger_totals['total']):.6f}"
         else:
             ledger_state = f"history_{integrity}"
-            ledger_totals = ledger.totals()
-            model_session_paid = float(ledger_totals["per_model"].get(args.model, 0.0))
-            global_session_paid = float(ledger_totals["total"])
     unresolved_part = (
         "unresolved=not_reported" if unresolved_count is None else f"unresolved={unresolved_count}"
     )
     print(
         f"Model {args.model}: existing={skipped}, failed={len(set(failures))}, "
         f"accepted_manifest_cost=${accepted_total:.6f}, "
-        f"model_session_paid=${model_session_paid:.6f}, "
-        f"global_session_paid=${global_session_paid:.6f}, "
+        f"model_session_paid={model_paid_text}, "
+        f"global_session_paid={global_paid_text}, "
         f"ledger_state={ledger_state}, {unresolved_part}, cassette_dir={model_dir}"
     )
     if failures:

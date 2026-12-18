@@ -43,7 +43,10 @@ def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
     ledger = _ledger_env(monkeypatch, tmp_path)
     raw_refusal = "I cannot assist with confidential taxpayer documents"
 
+    calls = {"n": 0}
+
     def transport(*args, **kwargs):
+        calls["n"] += 1
         return _Response(
             {
                 "id": "x",
@@ -68,6 +71,9 @@ def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
     with pytest.raises(ProviderResponseError, match="refusal_sha256"):
         client.call({"model": "m"})
 
+    # Exactly one physical attempt, no semantic retry.
+    assert calls["n"] == 1
+    assert all(record["kind"] != "retry" for record in ledger._records())
     # Known cost stays durable; terminal outcome is REJECTED; nothing unresolved.
     states = ledger._state(ledger._records())
     assert len(states) == 1
@@ -104,6 +110,7 @@ def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
     payload = json.loads(rejected_files[0].read_text(encoding="utf-8"))
     assert "refusal_sha256" in payload["reason"]
     assert raw_refusal not in json.dumps(payload)
+    assert len(list((tmp_path / "rejected").rglob("*.json"))) == 1
     assert payload["response"] == "[REDACTED:provider_refusal]"
     # No accepted cassette exists for a refused response.
     assert not (tmp_path / "cassette.yaml").exists()
