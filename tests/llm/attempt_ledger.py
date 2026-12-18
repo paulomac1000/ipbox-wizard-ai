@@ -50,6 +50,12 @@ OUTCOME_RESPONSE_RETURNED = "RESPONSE_RETURNED"
 _OUTCOMES = frozenset({OUTCOME_REJECTED, OUTCOME_NOT_SENT, OUTCOME_RESPONSE_RETURNED})
 
 _KINDS = frozenset({"admit", "cost", "terminal", "unresolved", "reconcile"})
+# Single shared contract: every reason_kind a write path may persist and every
+# value replay accepts. Diagnostic text never carries transition authority.
+_UNRESOLVED_REASON_KINDS = frozenset(
+    {"generic", "unknown_cost", "ambiguous_transport", "cost_conflict", "outcome_conflict"}
+)
+_NON_CONFLICT_REASON_KINDS = _UNRESOLVED_REASON_KINDS - {"cost_conflict", "outcome_conflict"}
 _MAX_COST = Decimal("1000000")
 _MAX_COST_STR = 64
 _MAX_SCALE = 12
@@ -717,12 +723,14 @@ class AttemptLedger:
                         reason_kind = "outcome_conflict"
                     else:
                         reason_kind = "generic"
+                if reason_kind not in _UNRESOLVED_REASON_KINDS:
+                    raise LedgerValidationError(
+                        "unresolved record has an unsupported reason_kind"
+                    )
                 if reason_kind == "cost_conflict":
                     state["cost_conflict"] = True
                 elif reason_kind == "outcome_conflict":
                     state["outcome_conflict"] = True
-                elif reason_kind != "generic" and reason_kind != "unknown_cost":
-                    raise LedgerValidationError("unresolved record has an unsupported reason_kind")
             elif kind == "reconcile":
                 cost_state, amount = _require_cost(record)
                 if cost_state == COST_UNKNOWN:
@@ -1063,7 +1071,7 @@ class AttemptLedger:
         *,
         reason_kind: str = "generic",
     ) -> None:
-        if reason_kind not in ("generic", "unknown_cost", "ambiguous_transport"):
+        if reason_kind not in _NON_CONFLICT_REASON_KINDS:
             raise LedgerValidationError("unsupported unresolved reason_kind")
         with self._lock():
             if attempt_id not in self._state(self._records()):
@@ -1132,6 +1140,12 @@ class AttemptLedger:
                     return
                 raise ReconciliationError(
                     "reconcile may not rewrite an already accounted known cost"
+                )
+            # A financial cost conflict can never be reconciled through any
+            # cost_state branch; replay enforces the same guard.
+            if state["cost_conflict"]:
+                raise ReconciliationError(
+                    "a financial cost conflict requires documented operator review"
                 )
             # Any reconcile that changes accounting state mutates an abandoned
             # attempt and therefore requires a qualified DEAD owner. An

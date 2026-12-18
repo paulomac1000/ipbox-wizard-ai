@@ -1495,3 +1495,109 @@ def test_resume_validates_continuity_before_returning(tmp_path: Path) -> None:
         AttemptLedger.resume(
             "test-scope", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
         )
+
+
+# ---- R5-F01 complete write/replay contract --------------------------------
+def _child_attempt(tmp_path: Path, monkeypatch, scope: str, body: str) -> str:
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope(scope, per_model_limit=10, total_limit=10, root=root)
+    root_literal = repr(str(root))
+    child = (
+        "from tests.llm.attempt_ledger import AttemptLedger\n"
+        "l=AttemptLedger.resume(" + repr(scope) + ", per_model_limit=10, total_limit=10, "
+        "root=" + root_literal + ")\n" + body + "\nprint(a, flush=True)\n"
+    )
+    env = os.environ.copy()
+    env.update({"PYTHONPATH": str(ROOT)})
+    proc = subprocess.run(
+        [sys.executable, "-c", child],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def test_ambiguous_transport_is_replayable_and_reconcilable_after_owner_death(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    body = (
+        "a=l.admit(" + repr(MODEL) + ", request_hash='h')\n"
+        "l.settle_cost(a, 'UNKNOWN', 0)\n"
+        "l.mark_unresolved(a, 'ambiguous transport failure: ConnectionError', "
+        "reason_kind='ambiguous_transport')\n"
+    )
+    attempt = _child_attempt(tmp_path, monkeypatch, "r5-amb", body)
+    ledger = AttemptLedger.resume(
+        "r5-amb", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+    )
+    state = ledger._state(ledger._records())[attempt]
+    assert state["unresolved"] is True
+    assert state["cost_conflict"] is False
+    summary = AttemptLedger.summary("r5-amb", tmp_path / "ledger")
+    assert summary["integrity"] == "complete"
+    assert summary["unresolved"] == 1
+    assert summary["known_total"] == "0"
+    ledger.reconcile(attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t")
+    replay = AttemptLedger.resume(
+        "r5-amb", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+    )
+    assert replay.totals()["total"] == Decimal("0.5")
+    assert replay.totals()["unresolved"] == 0
+
+
+def test_conflicting_cost_settlement_is_flagged_and_never_reconcilable(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    ledger = _scope(tmp_path, "r5-costconf", per=10, total=10)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    with pytest.raises(LedgerConflictError):
+        ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.9")
+    replay = AttemptLedger.resume(
+        "r5-costconf", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+    )
+    state = replay._state(replay._records())[attempt]
+    assert state["cost_conflict"] is True
+    assert state["cost"] == Decimal("0.5")
+    assert replay.totals()["total"] == Decimal("0.5")
+    with pytest.raises(ReconciliationError, match="financial cost conflict"):
+        replay.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t"
+        )
+    assert sum(1 for r in replay._records() if r["kind"] == "reconcile") == 0
+
+
+def test_conflicting_terminal_outcome_replay_and_same_cost_dead_resolution(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    body = (
+        "a=l.admit(" + repr(MODEL) + ", request_hash='h')\n"
+        "l.settle_cost(a, 'KNOWN_NONZERO', '0.4')\n"
+        "l.settle_terminal(a, 'REJECTED')\n"
+        "try:\n"
+        "    l.settle_terminal(a, 'NOT_SENT')\n"
+        "except Exception:\n"
+        "    pass\n"
+    )
+    attempt = _child_attempt(tmp_path, monkeypatch, "r5-outconf", body)
+    ledger = AttemptLedger.resume(
+        "r5-outconf", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+    )
+    state = ledger._state(ledger._records())[attempt]
+    assert state["outcome_conflict"] is True
+    assert state["cost_conflict"] is False
+    assert ledger.totals()["total"] == Decimal("0.4")
+    ledger.reconcile(attempt, cost_state=COST_KNOWN_NONZERO, cost="0.4", authority_ref="operator:t")
+    replay = AttemptLedger.resume(
+        "r5-outconf", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+    )
+    rstate = replay._state(replay._records())[attempt]
+    assert rstate["outcome_conflict"] is False
+    assert rstate["reconciled"] is True
+    assert replay.totals()["unresolved"] == 0
