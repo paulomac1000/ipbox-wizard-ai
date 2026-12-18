@@ -427,6 +427,14 @@ class AttemptLedger:
             )
         ledger._limits = (per_model, total)
         ledger._ledger_id = ledger_id
+        # A successful RESUME must already carry validated continuity: head
+        # sequence/digest and every persisted record transition are checked
+        # here, never lazily on first use.
+        head = ledger._read_head()
+        actual = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
+        if head["digest"] != actual or head["seq"] != len(records) - 1:
+            raise LedgerValidationError("ledger history continuity violated")
+        ledger._state(records)
         return ledger
 
     @classmethod
@@ -490,8 +498,18 @@ class AttemptLedger:
             flags |= os.O_CREAT
         try:
             fd = os.open(self.lock_path, flags, 0o600)
+        except OSError as exc:
+            raise LedgerPersistenceError(f"cannot open ledger lock: {exc}") from exc
+        try:
+            opened = os.fstat(fd)
+            on_disk = os.lstat(self.lock_path)
+            if (opened.st_dev, opened.st_ino) != (on_disk.st_dev, on_disk.st_ino):
+                raise LedgerPersistenceError(
+                    "ledger lock identity changed while opening; refusing to serialize on it"
+                )
             handle = os.fdopen(fd, "a+", encoding="utf-8")
         except OSError as exc:
+            os.close(fd)
             raise LedgerPersistenceError(f"cannot open ledger lock: {exc}") from exc
         try:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
@@ -577,12 +595,22 @@ class AttemptLedger:
     def _append(self, record: dict[str, Any]) -> None:
         if self._fault is not None:
             self._fault("before_append")
-        if not self.ledger_path.exists():
-            raise LedgerPersistenceError("refusing to recreate a missing journal")
         full = {"schema": SCHEMA_VERSION, "scope": self.scope_id, **record}
         line = json.dumps(full, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         try:
-            with self.ledger_path.open("a", encoding="utf-8") as handle:
+            fd = os.open(self.ledger_path, os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0))
+        except FileNotFoundError as exc:
+            raise LedgerPersistenceError("refusing to recreate a missing journal") from exc
+        except OSError as exc:
+            raise LedgerPersistenceError(f"cannot open ledger journal: {exc}") from exc
+        try:
+            opened = os.fstat(fd)
+            on_disk = os.lstat(self.ledger_path)
+            if (opened.st_dev, opened.st_ino) != (on_disk.st_dev, on_disk.st_ino):
+                raise LedgerPersistenceError(
+                    "ledger journal identity changed while opening; refusing to append"
+                )
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -841,23 +869,25 @@ class AttemptLedger:
             try:
                 marker = json.loads(marker_path.read_text(encoding="utf-8"))
                 ledger = AttemptLedger(marker["scope"], base)
-                records = _read_records(ledger_path)
-                header = records[0] if records else None
-                if (
-                    not isinstance(header, dict)
-                    or header.get("kind") != "header"
-                    or header.get("ledgerId") != marker.get("ledgerId")
-                    or header.get("scope") != ledger.scope_id
-                ):
-                    found.append(scope_dir.name)
-                    continue
-                head = json.loads(head_path.read_text(encoding="utf-8"))
-                digest = hashlib.sha256(ledger_path.read_bytes()).hexdigest()
-                if head.get("digest") != digest or head.get("seq") != len(records) - 1:
-                    found.append(scope_dir.name)
-                    continue
-                state = ledger._state(records)
-            except (OSError, ValueError, KeyError, LedgerValidationError):
+                with ledger._lock():
+                    records = _read_records(ledger_path)
+                    header = records[0] if records else None
+                    if (
+                        not isinstance(header, dict)
+                        or header.get("kind") != "header"
+                        or header.get("ledgerId") != marker.get("ledgerId")
+                        or header.get("scope") != ledger.scope_id
+                    ):
+                        found.append(scope_dir.name)
+                        continue
+                    head = ledger._read_head()
+                    digest = hashlib.sha256(ledger_path.read_bytes()).hexdigest()
+                    if head["digest"] != digest or head["seq"] != len(records) - 1:
+                        found.append(scope_dir.name)
+                        continue
+                    ledger._ledger_id = marker.get("ledgerId")
+                    state = ledger._state(records)
+            except (OSError, ValueError, KeyError, LedgerError):
                 found.append(scope_dir.name)
                 continue
             if any(
@@ -883,26 +913,28 @@ class AttemptLedger:
                 ledger.marker_path.exists()
                 and ledger.ledger_path.exists()
                 and ledger.head_path.exists()
+                and ledger.lock_path.exists()
             ):
                 return {"scope": scope_id, "integrity": "unavailable"}
-            ledger._validate_storage()
-            records = _read_records(ledger.ledger_path)
-            marker = ledger._read_marker()
-            header = records[0] if records else None
-            if (
-                not isinstance(header, dict)
-                or header.get("kind") != "header"
-                or header.get("ledgerId") != marker.get("ledgerId")
-                or header.get("scope") != ledger.scope_id
-                or marker.get("scope") != ledger.scope_id
-            ):
-                return {"scope": scope_id, "integrity": "invalid"}
-            head = json.loads(ledger.head_path.read_text(encoding="utf-8"))
-            digest = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
-            if head.get("digest") != digest or head.get("seq") != len(records) - 1:
-                return {"scope": scope_id, "integrity": "invalid"}
-            ledger._ledger_id = marker.get("ledgerId")
-            attempts = ledger._state(records)
+            with ledger._lock():
+                ledger._validate_storage()
+                records = _read_records(ledger.ledger_path)
+                marker = ledger._read_marker()
+                header = records[0] if records else None
+                if (
+                    not isinstance(header, dict)
+                    or header.get("kind") != "header"
+                    or header.get("ledgerId") != marker.get("ledgerId")
+                    or header.get("scope") != ledger.scope_id
+                    or marker.get("scope") != ledger.scope_id
+                ):
+                    return {"scope": scope_id, "integrity": "invalid"}
+                head = ledger._read_head()
+                digest = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
+                if head["digest"] != digest or head["seq"] != len(records) - 1:
+                    return {"scope": scope_id, "integrity": "invalid"}
+                ledger._ledger_id = marker.get("ledgerId")
+                attempts = ledger._state(records)
         except (OSError, ValueError, KeyError, LedgerError) as exc:
             return {"scope": scope_id, "integrity": "invalid", "reason": type(exc).__name__}
         total = Decimal(0)

@@ -1397,3 +1397,37 @@ def test_reconcile_blocked_for_foreign_owner(tmp_path: Path) -> None:
     records = ledger._records()
     records[1]["owner"] = {"pid": 1, "start": "x", "host": "another-host"}
     assert mod._owner_state(records[1]["owner"]) == "FOREIGN"
+
+
+# ---- F03 canonical storage validation ------------------------------------
+def test_summary_reports_invalid_for_malformed_head(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    ledger.head_path.write_text("null", encoding="utf-8")
+    summary = AttemptLedger.summary("test-scope", tmp_path / "ledger")
+    assert summary["integrity"] == "invalid"
+    assert "known_total" not in summary
+
+
+def test_resume_validates_continuity_before_returning(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_KNOWN_NONZERO, "0.5")
+    _raw_append(
+        ledger,
+        {
+            "kind": "admit",
+            "attempt_id": "extra",
+            "model": MODEL,
+            "sequence": 2,
+            "request_hash": "h2",
+            "owner": {"pid": 1, "start": "x", "host": "h"},
+            "scenario": None,
+            "retry": 0,
+        },
+    )
+    with pytest.raises(LedgerValidationError):
+        AttemptLedger.resume(
+            "test-scope", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
+        )
