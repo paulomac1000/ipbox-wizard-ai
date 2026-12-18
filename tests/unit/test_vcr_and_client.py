@@ -503,7 +503,7 @@ def test_client_retries_only_safe_transient_failures(monkeypatch) -> None:
             raise requests.HTTPError(response=response_429)
         return response()
 
-    monkeypatch.setattr(client, "call", transient)
+    monkeypatch.setattr(client, "call", lambda payload, timeout=180, **_: transient(payload))
     assert client.call_with_retry({"model": "x"}, retries=1).content
     assert attempts == 2
     assert sleeps == [0.0]
@@ -517,7 +517,7 @@ def test_client_retries_only_safe_transient_failures(monkeypatch) -> None:
         attempts += 1
         raise requests.HTTPError(response=response_500)
 
-    monkeypatch.setattr(client, "call", permanent)
+    monkeypatch.setattr(client, "call", lambda payload, timeout=180, **_: permanent(payload))
     with pytest.raises(requests.HTTPError):
         client.call_with_retry({"model": "x"}, retries=2, delay=0)
     assert attempts == 1
@@ -535,7 +535,7 @@ def test_client_does_not_retry_read_timeout_or_decode_failure(monkeypatch) -> No
         attempts += 1
         raise requests.ReadTimeout("response may have started")
 
-    monkeypatch.setattr(client, "call", read_timeout)
+    monkeypatch.setattr(client, "call", lambda payload, timeout=180, **_: read_timeout(payload))
     with pytest.raises(requests.ReadTimeout):
         client.call_with_retry({"model": "x"}, retries=2, delay=0)
     assert attempts == 1
@@ -547,7 +547,7 @@ def test_client_does_not_retry_read_timeout_or_decode_failure(monkeypatch) -> No
         attempts += 1
         raise ValueError("invalid JSON")
 
-    monkeypatch.setattr(client, "call", decode_failure)
+    monkeypatch.setattr(client, "call", lambda payload, timeout=180, **_: decode_failure(payload))
     with pytest.raises(ValueError, match="invalid JSON"):
         client.call_with_retry({"model": "x"}, retries=2, delay=0)
     assert attempts == 1

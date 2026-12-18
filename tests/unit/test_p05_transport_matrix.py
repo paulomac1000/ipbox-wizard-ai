@@ -66,15 +66,24 @@ def test_accidental_live_transport_is_rejected() -> None:
         LLMClient(synthetic_transport=True, transport=requests.post, require_api_key=False)
 
 
-def test_redirect_is_not_admitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_redirect_is_not_admitted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     ledger = _ledger_env(monkeypatch, tmp_path)
+    captured: list[dict] = []
+
+    def transport(*args, **kwargs):
+        captured.append(kwargs)
+        return _Response(302, _ok_payload())
+
     client = LLMClient(
         synthetic_transport=True,
         enforce_cost_limits=True,
-        transport=lambda *a, **k: _Response(302, _ok_payload()),
+        transport=transport,
     )
     with pytest.raises(ProviderResponseError, match="redirect"):
         client.call({"model": "m"})
+    assert captured and captured[0].get("allow_redirects") is False
     states = ledger._state(ledger._records())
     assert len(states) == 1
     state = next(iter(states.values()))
@@ -82,20 +91,38 @@ def test_redirect_is_not_admitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     assert state["outcome"] == "REJECTED"
 
 
-def test_scenario_and_retry_attribution_is_persisted(
+def test_retry_and_scenario_attribution_across_real_retry(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    import requests
+
     ledger = _ledger_env(monkeypatch, tmp_path, scope="p05-attribution")
-    client = LLMClient(
-        synthetic_transport=True,
-        enforce_cost_limits=True,
-        transport=lambda *a, **k: _Response(200, _ok_payload()),
-    )
+    captured: list[dict] = []
+    calls = {"n": 0}
+
+    class _Limited(_Response):
+        def raise_for_status(self) -> None:
+            raise requests.HTTPError("HTTP 429", response=self)
+
+    def transport(*args, **kwargs):
+        captured.append(kwargs)
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _Limited(429, _ok_payload(), {"Retry-After": "0"})
+        return _Response(200, _ok_payload())
+
+    client = LLMClient(synthetic_transport=True, enforce_cost_limits=True, transport=transport)
     client.scenario_id = "scenario-x"
-    client._retry_index = 2
-    client.call({"model": "m"})
-    client.call({"model": "m"})
+    first = client.call_with_retry({"model": "m"}, retries=2, delay=0)
+    second = client.call({"model": "m"})
+    assert first.cost == pytest.approx(0.1)
+    assert second.cost == pytest.approx(0.1)
+    assert all(kwargs.get("allow_redirects") is False for kwargs in captured)
     records = [r for r in ledger._records() if r["kind"] == "admit"]
-    assert [r["scenario"] for r in records] == ["scenario-x", "scenario-x"]
-    assert [r["retry"] for r in records] == [2, 2]
-    assert len({r["attempt_id"] for r in records}) == 2
+    assert [r["scenario"] for r in records] == ["scenario-x", "scenario-x", "scenario-x"]
+    assert [r["retry"] for r in records] == [0, 1, 0]
+    assert len({r["attempt_id"] for r in records}) == 3
+    assert ledger.totals()["total"] == Decimal("0.3")
+    assert ledger.totals()["unresolved"] == 0
+
+

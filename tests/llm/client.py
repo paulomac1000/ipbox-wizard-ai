@@ -114,7 +114,6 @@ class LLMClient:
         self._transport = transport
         self._last_model = ""
         self.scenario_id: str | None = None
-        self._retry_index = 0
         if enforce_cost_limits:
             self.ledger: AttemptLedger | None = AttemptLedger.from_environment(
                 per_model_limit=_env_limit("LLM_MAX_COST_PER_MODEL_USD"),
@@ -123,7 +122,13 @@ class LLMClient:
         else:
             self.ledger = None
 
-    def call(self, payload: dict[str, Any], timeout: int = 180) -> LLMResponse:
+    def call(
+        self,
+        payload: dict[str, Any],
+        timeout: int = 180,
+        *,
+        retry_index: int = 0,
+    ) -> LLMResponse:
         if not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
         model = str(payload["model"])
@@ -135,7 +140,7 @@ class LLMClient:
                     model,
                     request_hash=_transport_identity(payload),
                     scenario_id=self.scenario_id,
-                    retry_index=self._retry_index,
+                    retry_index=retry_index,
                 )
             except BudgetBlockedError as exc:
                 raise PaidCostLimitError(f"{exc}. No further provider request is allowed.") from exc
@@ -349,9 +354,8 @@ class LLMClient:
         last_error: Exception | None = None
         for attempt in range(retries + 1):
             sleep_seconds: float | None = None
-            self._retry_index = attempt
             try:
-                return self.call(payload, timeout=timeout)
+                return self.call(payload, timeout=timeout, retry_index=attempt)
             except requests.HTTPError as exc:
                 last_error = exc
                 status = exc.response.status_code if exc.response is not None else None
