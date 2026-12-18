@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ..client import LLMResponse, TransportAttempt
+from ..client import LLMResponse, ProviderResponseError, TransportAttempt
 from ..request_spec import LLMRequestSpec
 from .cassette import (
     Cassette,
@@ -224,7 +224,29 @@ class VCRRecorder:
         request_hash = request.request_hash()
         expected_transport_hash = transport_identity(request.api_payload())
         started = time.monotonic()
-        result = api_call(request)
+        try:
+            result = api_call(request)
+        except ProviderResponseError as exc:
+            # A billed provider refusal must still leave sanitized, immutable
+            # rejected-attempt evidence. Raw refusal text never reaches disk:
+            # the client rejects it to a bounded digest, and the stored
+            # response body is a redaction marker, not the provider text.
+            redacted = LLMResponse(
+                content="[REDACTED:provider_refusal]",
+                request_id=None,
+                requested_model=request.model,
+                returned_model=None,
+                finish_reason="error",
+                native_finish_reason=None,
+                system_fingerprint=None,
+                prompt_tokens=None,
+                completion_tokens=None,
+                total_tokens=None,
+                cost=None,
+                provider_error=str(exc)[:200],
+            )
+            self._save_rejected(scenario, request_hash, redacted, str(exc))
+            raise
         duration = time.monotonic() - started
         captured = _normalize(result, request)
         response = captured.response
