@@ -436,37 +436,40 @@ class AttemptLedger:
             raise LedgerValidationError("scope lock identity is missing")
         if not ledger.head_path.exists():
             raise LedgerValidationError("ledger continuity head is missing")
-        records = _read_records(ledger.ledger_path)
-        header = records[0] if records else None
-        if (
-            not isinstance(header, dict)
-            or header.get("kind") != "header"
-            or header.get("ledgerId") != ledger_id
-            or header.get("scope") != ledger.scope_id
-            or header.get("schema") != SCHEMA_VERSION
-        ):
-            raise LedgerValidationError(
-                "ledger history does not match the scope marker; refusing to resume"
-            )
-        stored_per_model = _decimal(marker["perModelLimit"])
-        stored_total = _decimal(marker["totalLimit"])
-        if stored_per_model is None or stored_total is None:
-            raise LedgerValidationError("scope marker limits are invalid")
-        if per_model > stored_per_model or total > stored_total:
-            raise ScopeLimitError(
-                "resume may not raise persisted budget limits; start a new scope "
-                "for a new authorization"
-            )
-        ledger._limits = (per_model, total)
-        ledger._ledger_id = ledger_id
-        # A successful RESUME must already carry validated continuity: head
-        # sequence/digest and every persisted record transition are checked
-        # here, never lazily on first use.
-        head = ledger._read_head()
-        actual = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
-        if head["digest"] != actual or head["seq"] != len(records) - 1:
-            raise LedgerValidationError("ledger history continuity violated")
-        ledger._state(records)
+        # Journal/head continuity is read under the scope lock so a concurrent
+        # writer can never present a torn history to a resuming process.
+        with ledger._lock():
+            records = _read_records(ledger.ledger_path)
+            header = records[0] if records else None
+            if (
+                not isinstance(header, dict)
+                or header.get("kind") != "header"
+                or header.get("ledgerId") != ledger_id
+                or header.get("scope") != ledger.scope_id
+                or header.get("schema") != SCHEMA_VERSION
+            ):
+                raise LedgerValidationError(
+                    "ledger history does not match the scope marker; refusing to resume"
+                )
+            stored_per_model = _decimal(marker["perModelLimit"])
+            stored_total = _decimal(marker["totalLimit"])
+            if stored_per_model is None or stored_total is None:
+                raise LedgerValidationError("scope marker limits are invalid")
+            if per_model > stored_per_model or total > stored_total:
+                raise ScopeLimitError(
+                    "resume may not raise persisted budget limits; start a new scope "
+                    "for a new authorization"
+                )
+            ledger._limits = (per_model, total)
+            ledger._ledger_id = ledger_id
+            # A successful RESUME must already carry validated continuity: head
+            # sequence/digest and every persisted record transition are checked
+            # here, never lazily on first use.
+            head = ledger._read_head()
+            actual = hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest()
+            if head["digest"] != actual or head["seq"] != len(records) - 1:
+                raise LedgerValidationError("ledger history continuity violated")
+            ledger._state(records)
         return ledger
 
     @classmethod
@@ -545,6 +548,13 @@ class AttemptLedger:
             raise LedgerPersistenceError(f"cannot open ledger lock: {exc}") from exc
         try:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            # The lock file may have been replaced while waiting for the
+            # previous holder; the held description must still be the current
+            # authority file.
+            opened = os.fstat(handle.fileno())
+            on_disk = os.lstat(self.lock_path)
+            if (opened.st_dev, opened.st_ino) != (on_disk.st_dev, on_disk.st_ino):
+                raise LedgerPersistenceError("ledger lock identity changed while waiting for flock")
             yield
         finally:
             try:
@@ -899,9 +909,11 @@ class AttemptLedger:
                 found.append(scope_dir.name)
                 continue
             try:
-                marker = json.loads(marker_path.read_text(encoding="utf-8"))
-                ledger = AttemptLedger(marker["scope"], base)
+                ledger = AttemptLedger(
+                    json.loads(marker_path.read_text(encoding="utf-8"))["scope"], base
+                )
                 with ledger._lock():
+                    marker = json.loads(marker_path.read_text(encoding="utf-8"))
                     records = _read_records(ledger_path)
                     header = records[0] if records else None
                     if (

@@ -1670,3 +1670,50 @@ def test_same_namespace_terminated_child_is_dead_positive_control(
         attempt, cost_state=COST_KNOWN_NONZERO, cost="0.2", authority_ref="operator:ticket-2"
     )
     assert ledger.totals()["total"] == Decimal("0.2")
+
+
+def test_resume_during_active_writer_blocks_then_consistent(tmp_path: Path) -> None:
+    scope = "r5-resume-overlap"
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope(scope, per_model_limit=10, total_limit=10, root=root)
+    ready = tmp_path / "ready"
+    go = tmp_path / "go"
+    env = os.environ.copy()
+    env.update(
+        {
+            "SCOPE": scope,
+            "ROOT": str(root),
+            "PER": "10",
+            "TOTAL": "10",
+            "COST": "0.1",
+            "PYTHONPATH": str(ROOT),
+            "MODE": "admit_settle_wait",
+            "WAIT_READY": str(ready),
+            "WAIT_GO": str(go),
+        }
+    )
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _CHILD],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    import time as _time
+
+    deadline = _time.time() + 30
+    while not ready.exists() and _time.time() < deadline:
+        _time.sleep(0.02)
+    assert ready.exists()
+
+    # Resume must not observe a torn history while the writer holds the lock;
+    # it blocks until the holder settles, then sees the settled attempt.
+    resumed = AttemptLedger.resume(scope, per_model_limit=10, total_limit=10, root=root)
+    # Consistent, valid snapshot of the in-flight attempt (never torn history).
+    assert resumed.totals()["attempts"] == 1
+    go.touch()
+    holder_out = json.loads(holder.communicate(timeout=60)[0])
+    assert holder_out["outcome"] == "ok"
+    assert resumed.totals()["total"] == Decimal("0.1")
+    assert resumed.totals()["unresolved"] == 0
