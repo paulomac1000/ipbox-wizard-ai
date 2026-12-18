@@ -235,3 +235,19 @@ def test_unknown_cost_persists_unresolved_and_blocks_retry(tmp_path: Path) -> No
     second = _run(repo, env, total="1")
     assert second.returncode == 1
     assert len((tmp_path / "posts.log").read_text().splitlines()) == 1
+
+
+def test_paid_batch_without_explicit_scope_is_refused(tmp_path: Path) -> None:
+    slugs = _models()
+    counts = {slug: 46 for slug in slugs}
+    counts[slugs[0]] = 0
+    repo = _build_repo(tmp_path, counts)
+    env = _env(tmp_path, repo, cost="0.1")
+    env.pop("LLM_BUDGET_SCOPE_ID", None)
+    env.pop("LLM_BUDGET_NEW", None)
+
+    result = _run(repo, env, total="1")
+    assert result.returncode == 3
+    assert "never a budget authorization" in result.stderr
+    assert not (tmp_path / "posts.log").exists()
+    assert not (tmp_path / "ledger").exists()

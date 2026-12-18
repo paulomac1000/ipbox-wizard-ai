@@ -311,12 +311,11 @@ def main() -> int:
         explicit_scope = os.environ.get(SCOPE_ENV)
         if explicit_scope:
             scope_id = explicit_scope
-        elif os.environ.get("LLM_RECORDING_STARTED_AT"):
-            scope_id = f"ipbox-recording-{session_started_at:.0f}"
         else:
             parser.error(
                 f"paid recording requires an explicit budget scope: set {SCOPE_ENV} "
-                "(resume/new) or LLM_RECORDING_STARTED_AT (new run)"
+                "to an authorized scope id (NEW via LLM_BUDGET_NEW=1, otherwise RESUME); "
+                "a recording timestamp is never a budget authorization"
             )
         try:
             if os.environ.get("LLM_BUDGET_NEW") == "1":
@@ -426,14 +425,37 @@ def main() -> int:
             break
 
     accepted_total = recorded_cost(model_dir, args.model)
-    ledger_totals = ledger.totals() if ledger is not None else {"per_model": {}, "total": 0}
-    model_session_paid = ledger_totals["per_model"].get(args.model, 0.0)
-    global_session_paid = ledger_totals["total"]
+    # Truthful accounting: distinguish proven-no-new-attempts, known spend,
+    # scope-not-inspected, unavailable history and unresolved attempts. A scope
+    # that was never read is never reported as zero spend.
+    if ledger is None:
+        ledger_state = "scope_not_inspected"
+        model_session_paid = 0.0
+        global_session_paid = 0.0
+        unresolved_count: int | None = None
+    else:
+        summary = AttemptLedger.summary(ledger.scope_id, ledger.root)
+        integrity = summary.get("integrity")
+        unresolved_count = summary.get("unresolved") if integrity == "complete" else None
+        if integrity == "complete":
+            ledger_state = f"complete_known_total=${summary['known_total']}"
+            ledger_totals = ledger.totals()
+            model_session_paid = float(ledger_totals["per_model"].get(args.model, 0.0))
+            global_session_paid = float(ledger_totals["total"])
+        else:
+            ledger_state = f"history_{integrity}"
+            ledger_totals = ledger.totals()
+            model_session_paid = float(ledger_totals["per_model"].get(args.model, 0.0))
+            global_session_paid = float(ledger_totals["total"])
+    unresolved_part = (
+        "unresolved=not_reported" if unresolved_count is None else f"unresolved={unresolved_count}"
+    )
     print(
         f"Model {args.model}: existing={skipped}, failed={len(set(failures))}, "
         f"accepted_manifest_cost=${accepted_total:.6f}, "
         f"model_session_paid=${model_session_paid:.6f}, "
-        f"global_session_paid=${global_session_paid:.6f}, cassette_dir={model_dir}"
+        f"global_session_paid=${global_session_paid:.6f}, "
+        f"ledger_state={ledger_state}, {unresolved_part}, cassette_dir={model_dir}"
     )
     if failures:
         print("Failed scenarios:", ", ".join(sorted(set(failures))), file=sys.stderr)
