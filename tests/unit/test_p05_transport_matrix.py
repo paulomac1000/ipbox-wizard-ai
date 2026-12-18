@@ -66,9 +66,7 @@ def test_accidental_live_transport_is_rejected() -> None:
         LLMClient(synthetic_transport=True, transport=requests.post, require_api_key=False)
 
 
-def test_redirect_is_not_admitted(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_redirect_is_not_admitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ledger = _ledger_env(monkeypatch, tmp_path)
     captured: list[dict] = []
 
@@ -124,5 +122,3 @@ def test_retry_and_scenario_attribution_across_real_retry(
     assert len({r["attempt_id"] for r in records}) == 3
     assert ledger.totals()["total"] == Decimal("0.3")
     assert ledger.totals()["unresolved"] == 0
-
-
