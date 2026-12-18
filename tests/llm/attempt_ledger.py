@@ -724,9 +724,7 @@ class AttemptLedger:
                     else:
                         reason_kind = "generic"
                 if reason_kind not in _UNRESOLVED_REASON_KINDS:
-                    raise LedgerValidationError(
-                        "unresolved record has an unsupported reason_kind"
-                    )
+                    raise LedgerValidationError("unresolved record has an unsupported reason_kind")
                 if reason_kind == "cost_conflict":
                     state["cost_conflict"] = True
                 elif reason_kind == "outcome_conflict":
