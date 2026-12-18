@@ -1,5 +1,5 @@
 model: deepseek/deepseek-chat-v3.1
-generated_at: '2026-12-16T02:07:20.179062+00:00'
+generated_at: '2026-12-18T14:30:38.017436+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,7 +7,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: c060b6c6216137fd8b3d74f11e673a67dcf3b2029c90c2923bbacd51030ef53c
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f4e26bbcf9a13a282d431c5f09650b2ca79f6c653a381b7d4f1a272f58e25da2
+    fingerprint: canonical-source_286198aaacb5eaf4e7b19aa435f58f1440c399b2d7ed48b616613adfcd783f2d
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:25.014444+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -18,7 +18,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: 20f756ec976bd86db6a0e5ff3b31336d1ab7b1360a0d2464016e7c1e55b2031d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_dbcdb10ac2f721b22f916c1b4949ed3416efef6587ed5797c81dfe3c43cebefb
+    fingerprint: canonical-source_b959917b20334e52da1034ca12461e372f207d68f164cb47345c3929a9d3acc0
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:29.885694+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -29,7 +29,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cd12d324320480c5fe01882b162c460535ccd90a12e3ea9c2bfe0735d5c07c3d
+    fingerprint: canonical-source_6d1b8912ab780aace4089e85f36f4af3c2f9cf8431ecd37d7c8a6fb9cb6a1f42
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:35.498929+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -40,7 +40,7 @@ entries:
     transport_payload_hash: 23ea3cdfae00cdcfda907ab206755de57211f79338351096cde3ad0b91f7352a
     response_content_sha256: 732c0938cd5538ed45db32c67f49a4cabcb8cac7135ec4519e16551189058731
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d11ce60bd21b086989b1da973acbfcc58843d7073dde2222475c7fea94c59761
+    fingerprint: canonical-source_447b3461cb8dc243d48a33b909c961116157480d663bc2aca34cef182ac9f267
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:43.147697+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -51,7 +51,7 @@ entries:
     transport_payload_hash: 23ea3cdfae00cdcfda907ab206755de57211f79338351096cde3ad0b91f7352a
     response_content_sha256: 819a455b2d6cac2cba5d2e2c909d593f68bd444bb43124b58a4d9f5d01d1708b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ca90bf9d8de8ff95e15b47aadd2482e0441e3234d6722e91e89e6e3d0ac165a9
+    fingerprint: canonical-source_ffa074d77b1e6750279e4d93993094bd49b55695ff2e3ac4f347a57bc33168ad
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:47.661472+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -62,7 +62,7 @@ entries:
     transport_payload_hash: 23ea3cdfae00cdcfda907ab206755de57211f79338351096cde3ad0b91f7352a
     response_content_sha256: 02e5d8f21a4332e93e84fe26ad6b147deff44d1782b3419d8b32b71a09bd3e00
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b4549622ac4833e69269db28965872e21995ea0964421986822ecc4c3c6813b2
+    fingerprint: canonical-source_1fb9fe0c2f0dfa76c6be60cac1c22e4cf9089ac2c690ff2a9b4d180fcf1b79cf
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:53.789374+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -73,7 +73,7 @@ entries:
     transport_payload_hash: 75390cf13ae86221d534dcc31925755bc747428b3b42bde37e36fc7ef4aed929
     response_content_sha256: d267b56e8e8961da6fb47e29024a51756edbc90f3ac170b4b6b442580a4bcfdd
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d350f5ba749fae74a000a650f7b6be840fd9568c0db876e844cb43ab9bddab63
+    fingerprint: canonical-source_438b0f41a8972328410de3e106b4c8c8fe13206586998e0a661fe0657ce76fbb
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:26:59.313086+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -84,7 +84,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 8546e43661b5e757bc1e6ed468f10c26a1024f87f75ec6e48d7e9789960b444b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3a8e1a6ef21251795888f68e39fb5c23865290a01148748853d13474580b17c5
+    fingerprint: canonical-source_c600405acb96c46825f1e94eb67c2dd6bbf58246b8c0c43782ea235d6edf5463
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:07.231393+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -95,7 +95,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_acdf0f52842b2cace5e1d4ba08e80407f2c3b70b68eed551a4fe913d1fd8f464
+    fingerprint: canonical-source_fdfe867b64c74b17a5751f3b9f3ebe3bf1080ae4137263b26953c4b648d5e25f
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:13.086678+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -106,7 +106,7 @@ entries:
     transport_payload_hash: 333c487e75dbfeac7ba2df788d996c46340321710674cfae3ade41e431d58b19
     response_content_sha256: 32b07f958af37f8b2fe9983f7f5be1b9c149891ec5271f4a43fb8549785ee587
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d238fa0ac4a6c9ae08fcf09dadd856fbef7ae5b8cf55d7241ea3c3307665d2ff
+    fingerprint: canonical-source_c58d9fd350aa9d8c3c3cd43cfd167091b3c32b82b9c831bcd0a3c8906b906136
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:18.506359+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -117,7 +117,7 @@ entries:
     transport_payload_hash: 26ab23ee5f2f23f96169f146b4ab4a87a036436eb9b75afd146a3b00b942d21a
     response_content_sha256: 91b2cc59821627bd79be8548ef30a5f2657b49475c100d33d0563c3e7061f4d3
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6374aadb028c2fc728c773a9aae65438fd75b3a71bdad02d5252a90fabdcdab1
+    fingerprint: canonical-source_c4e7d398966f66497485da82dce6c9952f0b644e9d26202624d0bee52ee1e641
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:24.385030+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -128,7 +128,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ac6803ed870635cdd62f05b19c501e55be0282c2e1824ce530f38b062f5cc635
+    fingerprint: canonical-source_66d94516adead7cf842f1bd7622ba581b3bc1b627e38fa8ae7a8f6f5166afd88
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:29.741409+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -139,7 +139,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_da93a6e90385b0477fe5ca815597b1d1c842aeb035fd38adbcfb61c3be97ce65
+    fingerprint: canonical-source_3d34fb2a6e4ad16e43175a70d3921f6a574bc0c31563a4fda073e2a91274f139
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:35.708932+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -150,7 +150,7 @@ entries:
     transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
     response_content_sha256: 3112674994909ba6c9bf2c6f1ae51c3c9a970d17142725b7dfa102856e3f1254
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5e1ea32e8e891d3ab533b95db4d0db1b15e49eebfae23eff16bbdb727bd69409
+    fingerprint: canonical-source_de78158056f06301c86d1a9e7e5f7905b5f1828946defec9044529699f8f32ce
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:41.521928+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -161,7 +161,7 @@ entries:
     transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
     response_content_sha256: 3112674994909ba6c9bf2c6f1ae51c3c9a970d17142725b7dfa102856e3f1254
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1c8bd56baa93795725436195fa69cce5355a0ff0d32fd28501c99555e28ecab3
+    fingerprint: canonical-source_b7e9e69dd0c6f148df58cc8f9f53f34e75e55c76384eeb67971cc2586afda984
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:46.694900+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -172,7 +172,7 @@ entries:
     transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_fbe7ab51a05075eda13a99c46b2129ff164cdf09e168aade894cbd2aa4c7f5ba
+    fingerprint: canonical-source_ccea4b0313078fefba68cc05d8ce9e4c6f4de533c4ab82f594b527aa20530920
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:51.999939+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -183,7 +183,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_fde7b426bf2bc10fa1a150f73b21ffe2b7795d2f022800b7e5b6cc59395f450c
+    fingerprint: canonical-source_3b295e827441a2defa7aa7e8b836c0727dde8b98f5dd17be6fea57cfd4025cfd
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:27:58.434020+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -194,7 +194,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d873facf747006beab8a9545de41b1c183412c430f1698829aa6f85c5fb38585
+    fingerprint: canonical-source_48244a84dfaa4c877b7c1667a6d4402445aa4f60e31257fb45c319a45db04388
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:03.833630+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -205,7 +205,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6e637f235f91f7a3ab5968ca8ef906732081a38b70ca82b031b5e3283d51f5b1
+    fingerprint: canonical-source_7a1186bcc16957bac15347d737c02f83ef70e9af0d4079cff1132d3e435de782
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:09.556639+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -216,7 +216,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5631ab0c66019eb5a3e19d69fb2918a947f0641e630c9cb6b5c3f22337b89321
+    fingerprint: canonical-source_a5da86424a94e640ac872d46a79190439f2949024bf86268913a818e06fe3d11
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:16.041238+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -227,7 +227,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_28c4058c617d593149b659fbafaa7a6b5533889ed5209cafc0eb93e717e5c553
+    fingerprint: canonical-source_be37c9f6bb12c2a2ef8423f8fbf489941654718667625b6acd42e0d44b199df2
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:21.881788+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -238,7 +238,7 @@ entries:
     transport_payload_hash: 89498cf08908a3503dafac6c6b5a5ca30772a0199c39844c066137666a8eaaae
     response_content_sha256: 4cdf443d4f2dd3068584be5042af91f111b41310e3842ee7cc52610ae4f76206
     provenance_status: VERIFIED
-    fingerprint: canonical-source_86e9d0e412cfc55561bfdf43b0fba8e46f171c1e363a710af75b77e66f95c7e1
+    fingerprint: canonical-source_487d01ad39256bf073b59176912585e05814d81490be480067b3a510fc6a330b
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:27.853274+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -249,7 +249,7 @@ entries:
     transport_payload_hash: f70bfc586d96b925a19edd4e2b6b0364db3cce9ca3920411214195e78ce2a47a
     response_content_sha256: 148fed48cb8e713f5d3eb9a87169b83bdad3ad72cfd9aa4ab3088cd97a9fe19b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1bf747da754e3df0cf2f13e0f2cadab6ce5559d42bb1f80bb1dbcabf6bdcd90f
+    fingerprint: canonical-source_1384822c2083401361ba717c35241e77164676460b0f1a40b23245172cf7f1e1
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:35.129978+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -260,7 +260,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_85b4158872aae86dda7f49fd3c8253f340c98c05fb3c85677bd0f6a9b7d4c9be
+    fingerprint: canonical-source_47ba78cfe2a499ca7dd7a02e91251e9e6c989831045d6b8b92926b1d895466f0
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:41.217648+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -271,7 +271,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_07d280f3408cfae99a5bc130a4ed26ea2012c3a0384399e11cbe8e96ccd37e27
+    fingerprint: canonical-source_64920a4c338e4e3bc62af9e4822befb4922ec35981ea01c49f3b4905b1cb63eb
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:47.187263+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -282,7 +282,7 @@ entries:
     transport_payload_hash: a4f701482c4b2ddf009a56faf2ba947d0f64d7d368d9fa97df4c612e4e237341
     response_content_sha256: 8842fa1b1d6f8d2edad9026b5dee9f26a645cd49ccf575dabc60d52d32dcdbdc
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7334c31f7995d82645d3294b9e0a0055e1c784e8c50beb51a7822ba765ba9550
+    fingerprint: canonical-source_093a5b16c1ab5ed9bfaeb81b32304384264a25678a2022c904e585a5dc329eb7
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:53.168921+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -293,7 +293,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2c10315073d8cd15040ff6f3cbaeae917a05bc5ebd4711f26b8130830f262566
+    fingerprint: canonical-source_a6f86f469ba03893dcf8b0a9f73f3595e96da3e9b26a4187576d20fb683797ff
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:28:59.540451+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -304,7 +304,7 @@ entries:
     transport_payload_hash: 095f980914d4fede5fb1c54d1ddbef6a0324ddd25f9d71eee64ea2e5e66d4c5c
     response_content_sha256: 2eab75512b691314d260f178bebd94bd2ac8b31920319c83ef288b6cbf1f3cde
     provenance_status: VERIFIED
-    fingerprint: canonical-source_50a22c32a133b15393fe686ebd83545c64ff337896f80ec4f87ef86d02176479
+    fingerprint: canonical-source_02abc494e875ef26f804a48df54a7a3c4889e3e891ca463fe8bbde8e2cac86ad
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:06.984301+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -315,7 +315,7 @@ entries:
     transport_payload_hash: 438d264919a2365c720fc8477b969f923197e1655f9561e50f3f3ba22daa9cde
     response_content_sha256: 1253a49fd2108e20f061f401aaf6dde0dbd054dda02de821f337c4c65f3ebb6e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1f8e1ebcbe2f4a82bcfbcc14589bd7ff6b195f3da3e42f529c682d5f613dacf6
+    fingerprint: canonical-source_14c02553497885677aa37e973dbc1e888c5d825d477105f4dbc4ea7d50fdf40c
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:16.568901+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -326,7 +326,7 @@ entries:
     transport_payload_hash: e3cc57092b6f8852e72e9f74b62d0d264e46cee5c7249264e3846ddec9a702dc
     response_content_sha256: 2c21a94bee77d72d8940778c08ca2366d4d69beafc217668ea4976a25edf4fe5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5bd1b94805f90b74d8c5703396e5668b52b958b4398f82592fb34f20b24e17ae
+    fingerprint: canonical-source_2d22ebe0dc42d032f26f4d2f0bb2745bb0202dab4574d58de2ff48135e6b5650
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:22.866988+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -337,7 +337,7 @@ entries:
     transport_payload_hash: 23ea3cdfae00cdcfda907ab206755de57211f79338351096cde3ad0b91f7352a
     response_content_sha256: 02e5d8f21a4332e93e84fe26ad6b147deff44d1782b3419d8b32b71a09bd3e00
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bb3d7034c4785b3f19d61d718b02cf1c410fae3d74fdf6eaa1faf08771d4901d
+    fingerprint: canonical-source_17442d6dbece832e9f45f0e0c93f080e3daa30d549ed53dc80e5f1edede1b4c8
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:31.128394+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -348,7 +348,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d4d6d2d3768e196ecabf59bd9afbfeb2a3c44b7c3c7d928de8dddb147871da68
+    fingerprint: canonical-source_13793210e8b61c0395847f6b186a15ec8978238e17db710f416d0f1bfafeea12
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:38.492822+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -359,7 +359,7 @@ entries:
     transport_payload_hash: 438d264919a2365c720fc8477b969f923197e1655f9561e50f3f3ba22daa9cde
     response_content_sha256: 1253a49fd2108e20f061f401aaf6dde0dbd054dda02de821f337c4c65f3ebb6e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_aec6f58fcdb3cd38cb4b5d7eb9d50e5eee9d8191d6165722e82538b6dabf3d42
+    fingerprint: canonical-source_91a55985c31e785bc4dd4beac49443c8258e13016900e0f6b72533420f62d156
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:45.560762+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -370,7 +370,7 @@ entries:
     transport_payload_hash: 869ddb4caea5eb2e1dd27a27bc86390827123a83ec9bc3020bac1a75ee0d0033
     response_content_sha256: efe1566538de33e6ae67af0f6a6b5e435af558f2dbb9b16f54c5bf30e4e1f63a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3ac9c32d0b6fde952daa7f0888313ee8c023f057d0132e4e486dea8231ce79cd
+    fingerprint: canonical-source_538cf527178f0611f80c87f186599a8c68712d9dec22fb82dcfb356f982a6b3c
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:52.285223+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -381,7 +381,7 @@ entries:
     transport_payload_hash: 3d102bf28feef5fbd330e543c9f8ccd4e4e931d764da8edee79ff576f265576a
     response_content_sha256: 6a3fed4412ae25972f19d954f41a954b21b816a2b2fd8ba28a5f8a611241cecc
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f187783ab73afd260c5cfc0592ad4b94474be618b0847ef42617573182f70768
+    fingerprint: canonical-source_d1d9d341ba3c678a1671325ded8e202db1bd8fad01cb3ed449cd1b8755cbfdae
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:29:59.047346+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -392,7 +392,7 @@ entries:
     transport_payload_hash: a7146bf4d945fcab39b9cfea5c4696217d99e059358a4b61c4e33521501952b8
     response_content_sha256: dfd239b36b6ee4e4d64af0ab2b1d086ccf9adaee106c900f8c761c1485445910
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8d9b3110c877e9e0239cce4b0b0ef9b3d03ca64c415ea0027e1a26c602e9bc4a
+    fingerprint: canonical-source_94766c47d1538fe92669a4c086fa8ff2a10e85948f12e478d3f2669155b36d19
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:08.212488+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -403,7 +403,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_10b728dda632952f7ad80a531f21635d1a92d3f5b3ebe17a3da1134544ed33f8
+    fingerprint: canonical-source_07a245c02e424f4620b0164ca2ffdf8bc8f12e8967038dcd5ec65454475f3eba
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:16.997755+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -414,7 +414,7 @@ entries:
     transport_payload_hash: f8ee2d134e9a96316253a63e3a51f3ba38287152a5fc7d8ad2048dce2cca910f
     response_content_sha256: 51771bd082235b6d7e0a3642cb19e0c91b39ee1b227243b0f88dd6023269ba1e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0b7b17b80b8058813f9bebf8e1cd70e11131387c3cae06d25c7ee2b258ad6ff5
+    fingerprint: canonical-source_fbb20a17484631ba2ca681de92beef31995444605edfa3127fe965f7747c4841
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:28.207006+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -425,7 +425,7 @@ entries:
     transport_payload_hash: fe5e8d200490c434119c8667d7fac60f9a9f8188d04204c115082ed4fddb8f03
     response_content_sha256: 173b4f7097a3087be94c20305cd0821ef0462cee95e366f39f561d3778eeb43b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3554bfa5c3c5a9fcfd8c2770320abfefc0adb3d2041b6e3cab17df06fd153b22
+    fingerprint: canonical-source_842a56aa3fa4379e9c774e882c70acd59e382ba0fcd42cc0ca93621285ff6b09
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:35.560445+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -436,7 +436,7 @@ entries:
     transport_payload_hash: 7986907b0ce4d8a2e8270df744426499ecd528c6efa5058fcc6821ef524d6939
     response_content_sha256: c9852f75726fcf2066a5aaf4fa970b25eafadbfac9029bf766f0c828f91ff628
     provenance_status: VERIFIED
-    fingerprint: canonical-source_51bf6e25cfb745b171589f5140774491a489ca810bec48ee1d93d3499c139548
+    fingerprint: canonical-source_786d5aa25a62c9d24fbc3deab1a209c2f2d22c33ec453525bd210f66a5a764de
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:43.200985+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -447,7 +447,7 @@ entries:
     transport_payload_hash: 05b1abd4252fc0c9e0dfbcfe620f85d8f4de05b666b1fa65709a4b8a06e2f148
     response_content_sha256: 14e324c76a7a38a34948846c04329f67340197a91a4aead9b57bf7bbe0f3f847
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b65b570a5a8b131234cba60d839dc8f3f844f686bfd8d51a44aea321facf221c
+    fingerprint: canonical-source_1caa6d1b2ed68cec5617a7feff41d737568dbb5b92c73279296232e54a85b625
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:50.540778+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -458,7 +458,7 @@ entries:
     transport_payload_hash: 9f575806997102dd22e149789dcf63d24144e7345b9fbeac2216ee876ad6aa06
     response_content_sha256: 8bdd9f7c0f68cad847744a0a92a775bd814516bc01c32273254980c68f91195a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7f0b414a0e29e64529aff883a7f3a02e416f8aa545c53d204d7746ef9d02cc63
+    fingerprint: canonical-source_a10a4f24894392752a4f7bdc4ed3cb0fb530c24323f59da990465658eb1f6be8
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:30:57.200756+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -469,7 +469,7 @@ entries:
     transport_payload_hash: 3d102bf28feef5fbd330e543c9f8ccd4e4e931d764da8edee79ff576f265576a
     response_content_sha256: 404ef76b9cfedd43fa239ef3d63044f65b77ac6b05c25212b80cefec847a23c8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ec8bfa36ba6dea4a229345da0e70c94ee0f027988fc0ebc15d8b40c353b621b2
+    fingerprint: canonical-source_f31809dc7f1463d87ce6a4909a464ebdc9b2fe2f2d6ad138f295dc02f803fa21
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:31:05.939005+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -480,7 +480,7 @@ entries:
     transport_payload_hash: 0e627767987c1c69efae4e9b6337762e3e14b272eb61b470310ef3fa69378f0d
     response_content_sha256: 2b97b36374c9f92383e8661ed61805b2c4162a3fc7f7e2771b57ff92669da7fb
     provenance_status: VERIFIED
-    fingerprint: canonical-source_522ee2e8f8762ca281a595574a9da72be9404118501004bdb6a34b7d841e430f
+    fingerprint: canonical-source_10f85d70ed49d865e4f0295d57dccb7a5485630a9f11cefd134e949be5eb5865
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:31:13.924459+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -491,7 +491,7 @@ entries:
     transport_payload_hash: 525995e0575fc2717d5113d1bf565bfda2e40eae71ef9a20f8be9e6952a1f30a
     response_content_sha256: 1746ad78ad56edbb92df176969261d41e6f303c2f1a794e283213fd47c3f59b6
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7302b74a27a0681e48e9822db0c1a17a397e20f662edc191b1e7c01f7c081cc4
+    fingerprint: canonical-source_63ccd64135a9b57fe44db7c6f80e2ee3f2e17d53a040713e1a301853df97111b
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:31:21.723194+00:00'
     returned_model: deepseek/deepseek-chat-v3.1
@@ -502,7 +502,7 @@ entries:
     transport_payload_hash: 1b10bb49509c36630005a1d4fa4b1be7f04f0519a30cbcb5ef19f6eedcb56ba0
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b7a9575875d20a7320666019c1859af83516d3e126af2aae2e16e3dbb0c27519
+    fingerprint: canonical-source_28e6cd9d96acd520ea62a56d420885454a26b74ae9cb7e5a11c750e28e618597
     engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
     recorded_at: '2026-07-25T23:31:28.321943+00:00'
     returned_model: deepseek/deepseek-chat-v3.1

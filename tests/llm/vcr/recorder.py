@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ..client import LLMResponse, ProviderResponseError, TransportAttempt
+from ..client import LLMResponse, TransportAttempt
 from ..request_spec import LLMRequestSpec
 from .cassette import (
     Cassette,
@@ -224,6 +224,8 @@ class VCRRecorder:
         request_hash = request.request_hash()
         expected_transport_hash = transport_identity(request.api_payload())
         started = time.monotonic()
+        from ..client import ProviderResponseError
+
         try:
             result = api_call(request)
         except ProviderResponseError as exc:
