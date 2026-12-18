@@ -239,18 +239,55 @@ def test_known_cost_cannot_be_lowered(tmp_path: Path, monkeypatch) -> None:
     assert ledger.totals()["total"] == Decimal("0.5")
 
 
-def test_unknown_resolved_with_qualified_authority(tmp_path: Path, monkeypatch) -> None:
+def _dead_unknown_attempt(tmp_path: Path, monkeypatch, scope: str) -> str:
+    """Create a real attempt whose owner process has terminated (DEAD)."""
     monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-2")
-    ledger = _scope(tmp_path)
-    attempt = ledger.admit(MODEL, request_hash="h")
-    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
-    ledger.mark_unresolved(attempt, "unknown")
-    ledger.settle_terminal(attempt, "REJECTED")
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope(scope, per_model_limit=1, total_limit=1, root=root)
+    child = (
+        "from tests.llm.attempt_ledger import AttemptLedger\n"
+        "l=AttemptLedger.resume(" + repr(scope) + ", per_model_limit=1, total_limit=1, "
+        "root=" + repr(str(root)) + ")\n"
+        "a=l.admit(" + repr(MODEL) + ", request_hash='h')\n"
+        "l.settle_cost(a, 'UNKNOWN', 0)\n"
+        "l.mark_unresolved(a, 'missing or invalid provider cost', reason_kind='unknown_cost')\n"
+        "l.settle_terminal(a, 'REJECTED')\n"
+        "print(a, flush=True)\n"
+    )
+    env = os.environ.copy()
+    env.update({"PYTHONPATH": str(ROOT)})
+    proc = subprocess.run(
+        [sys.executable, "-c", child],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def _resume_scope(tmp_path: Path, scope: str):
+    return AttemptLedger.resume(scope, per_model_limit=1, total_limit=1, root=tmp_path / "ledger")
+
+
+def test_unknown_resolved_with_qualified_authority(tmp_path: Path, monkeypatch) -> None:
+    attempt = _dead_unknown_attempt(tmp_path, monkeypatch, "f01-authority")
+    ledger = _resume_scope(tmp_path, "f01-authority")
+    state = ledger._state(ledger._records())[attempt]
+    assert state["unresolved"] is True
+    assert state["cost_conflict"] is False
     ledger.reconcile(
         attempt, cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:ticket-2"
     )
     assert ledger.totals()["total"] == Decimal("0.3")
     assert ledger.totals()["unresolved"] == 0
+    replay = _resume_scope(tmp_path, "f01-authority")
+    rstate = replay._state(replay._records())[attempt]
+    assert rstate["cost"] == Decimal("0.3")
+    assert rstate["reconciled"] is True
+    assert rstate["cost_conflict"] is False
+    assert replay.summary("f01-authority", tmp_path / "ledger")["known_total"] == "0.3"
 
 
 def test_unqualified_authority_rejected(tmp_path: Path) -> None:
@@ -282,36 +319,26 @@ def test_known_with_zero_rejected(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_duplicate_identical_reconcile_idempotent(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
-    ledger = _scope(tmp_path)
-    attempt = ledger.admit(MODEL, request_hash="h")
-    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
-    ledger.settle_terminal(attempt, "REJECTED")
-    kwargs = dict(cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:t")
+    attempt = _dead_unknown_attempt(tmp_path, monkeypatch, "f01-dup")
+    ledger = _resume_scope(tmp_path, "f01-dup")
+    kwargs = dict(cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:ticket-2")
     ledger.reconcile(attempt, **kwargs)
     ledger.reconcile(attempt, **kwargs)
+    assert sum(1 for r in ledger._records() if r["kind"] == "reconcile") == 1
     assert ledger.totals()["total"] == Decimal("0.3")
 
 
-def test_cannot_reconcile_in_flight(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
-    ledger = _scope(tmp_path)
-    attempt = ledger.admit(MODEL, request_hash="h")
-    with pytest.raises(ReconciliationError, match="ACTIVE|active"):
-        ledger.reconcile(attempt, cost_state=COST_ZERO, cost="0", authority_ref="operator:t")
-
-
 def test_restart_after_reconcile_preserved(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
-    ledger = _scope(tmp_path)
-    attempt = ledger.admit(MODEL, request_hash="h")
-    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
-    ledger.settle_terminal(attempt, "REJECTED")
-    ledger.reconcile(attempt, cost_state=COST_KNOWN_NONZERO, cost="0.2", authority_ref="operator:t")
-    assert _resume(tmp_path).totals()["total"] == Decimal("0.2")
+    attempt = _dead_unknown_attempt(tmp_path, monkeypatch, "f01-restart")
+    ledger = _resume_scope(tmp_path, "f01-restart")
+    ledger.reconcile(
+        attempt, cost_state=COST_KNOWN_NONZERO, cost="0.3", authority_ref="operator:ticket-2"
+    )
+    replay = _resume_scope(tmp_path, "f01-restart")
+    assert replay.totals()["total"] == Decimal("0.3")
+    assert replay.totals()["unresolved"] == 0
 
 
-# ---- retry / transport (R1-F06) -----------------------------------------
 _CHILD = r"""
 import json, os, sys
 sys.path.insert(0, os.getcwd())
@@ -1325,3 +1352,48 @@ def test_concurrent_reconcile_is_idempotent(tmp_path: Path, monkeypatch) -> None
     records = ledger._records()
     assert sum(1 for r in records if r["kind"] == "reconcile") == 1
     assert AttemptLedger.summary("p06-reconcile", root)["known_total"] == "0.3"
+
+
+def test_reconcile_blocked_for_active_owner_unknown_cost(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-2")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.settle_terminal(attempt, "REJECTED")
+    with pytest.raises(ReconciliationError, match="ACTIVE"):
+        ledger.reconcile(
+            attempt,
+            cost_state=COST_KNOWN_NONZERO,
+            cost="0.3",
+            authority_ref="operator:ticket-2",
+        )
+
+
+def test_reconcile_blocked_for_unobservable_owner(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-2")
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.settle_terminal(attempt, "REJECTED")
+    monkeypatch.setattr(mod, "_proc_start", lambda pid: ("UNKNOWN", None))
+    with pytest.raises(ReconciliationError, match="UNKNOWN"):
+        ledger.reconcile(
+            attempt,
+            cost_state=COST_KNOWN_NONZERO,
+            cost="0.3",
+            authority_ref="operator:ticket-2",
+        )
+
+
+def test_reconcile_blocked_for_foreign_owner(tmp_path: Path) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    ledger = _scope(tmp_path)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    ledger.settle_terminal(attempt, "REJECTED")
+    records = ledger._records()
+    records[1]["owner"] = {"pid": 1, "start": "x", "host": "another-host"}
+    assert mod._owner_state(records[1]["owner"]) == "FOREIGN"

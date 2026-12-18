@@ -677,10 +677,24 @@ class AttemptLedger:
             elif kind == "unresolved":
                 state["unresolved"] = True
                 reason = str(record.get("reason") or "")
-                if "terminal" in reason:
-                    state["outcome_conflict"] = True
-                elif "cost" in reason:
+                reason_kind = record.get("reason_kind")
+                if reason_kind is None:
+                    # Legacy records carried no typed cause. Only the exact
+                    # conflict phrases written by this schema's conflict
+                    # branches are financial/outcome conflicts; ordinary
+                    # unknown-cost diagnostics must never gain conflict force.
+                    if reason.startswith("conflicting cost settlement"):
+                        reason_kind = "cost_conflict"
+                    elif reason.startswith("conflicting terminal outcome"):
+                        reason_kind = "outcome_conflict"
+                    else:
+                        reason_kind = "generic"
+                if reason_kind == "cost_conflict":
                     state["cost_conflict"] = True
+                elif reason_kind == "outcome_conflict":
+                    state["outcome_conflict"] = True
+                elif reason_kind != "generic" and reason_kind != "unknown_cost":
+                    raise LedgerValidationError("unresolved record has an unsupported reason_kind")
             elif kind == "reconcile":
                 cost_state, amount = _require_cost(record)
                 if cost_state == COST_UNKNOWN:
@@ -967,6 +981,7 @@ class AttemptLedger:
                         "kind": "unresolved",
                         "attempt_id": attempt_id,
                         "reason": "conflicting cost settlement",
+                        "reason_kind": "cost_conflict",
                     }
                 )
                 raise LedgerConflictError(f"conflicting cost settlement for {attempt_id}")
@@ -1001,6 +1016,7 @@ class AttemptLedger:
                         "kind": "unresolved",
                         "attempt_id": attempt_id,
                         "reason": "conflicting terminal outcome",
+                        "reason_kind": "outcome_conflict",
                     }
                 )
                 raise LedgerConflictError(f"conflicting terminal outcome for {attempt_id}")
@@ -1008,11 +1024,26 @@ class AttemptLedger:
                 self._fault("before_terminal")
             self._append({"kind": "terminal", "attempt_id": attempt_id, "outcome": outcome})
 
-    def mark_unresolved(self, attempt_id: str, reason: str) -> None:
+    def mark_unresolved(
+        self,
+        attempt_id: str,
+        reason: str,
+        *,
+        reason_kind: str = "generic",
+    ) -> None:
+        if reason_kind not in ("generic", "unknown_cost", "ambiguous_transport"):
+            raise LedgerValidationError("unsupported unresolved reason_kind")
         with self._lock():
             if attempt_id not in self._state(self._records()):
                 raise LedgerValidationError(f"unknown attempt_id: {attempt_id}")
-            self._append({"kind": "unresolved", "attempt_id": attempt_id, "reason": reason[:200]})
+            self._append(
+                {
+                    "kind": "unresolved",
+                    "attempt_id": attempt_id,
+                    "reason": reason[:200],
+                    "reason_kind": reason_kind,
+                }
+            )
 
     def reconcile(
         self,
@@ -1070,12 +1101,12 @@ class AttemptLedger:
                 raise ReconciliationError(
                     "reconcile may not rewrite an already accounted known cost"
                 )
-            if state["cost_state"] is None:
-                if owner_state != "DEAD":
-                    raise ReconciliationError(
-                        f"cannot reconcile an attempt whose owner is {owner_state}"
-                    )
-            elif state["outcome"] is None and owner_state != "DEAD":
+            # Any reconcile that changes accounting state mutates an abandoned
+            # attempt and therefore requires a qualified DEAD owner. An
+            # idempotent same-known-cost no-op (handled above) stays read-only
+            # and safe regardless of owner liveness; a terminal outcome alone
+            # never substitutes for owner authority.
+            if owner_state != "DEAD":
                 raise ReconciliationError(
                     f"cannot reconcile an attempt whose owner is {owner_state}"
                 )

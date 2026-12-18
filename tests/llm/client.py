@@ -166,12 +166,18 @@ class LLMClient:
             raise
         except requests.ReadTimeout:
             if attempt_id is not None:
-                self.ledger.mark_unresolved(attempt_id, "read timeout: outcome unknown")
+                self.ledger.mark_unresolved(
+                    attempt_id,
+                    "read timeout: outcome unknown",
+                    reason_kind="ambiguous_transport",
+                )
             raise
         except requests.RequestException as exc:
             if attempt_id is not None:
                 self.ledger.mark_unresolved(
-                    attempt_id, f"ambiguous transport failure: {type(exc).__name__}"
+                    attempt_id,
+                    f"ambiguous transport failure: {type(exc).__name__}",
+                    reason_kind="ambiguous_transport",
                 )
             raise
         redirected = 300 <= response.status_code < 400
@@ -184,13 +190,17 @@ class LLMClient:
             data = response.json()
         except (TypeError, ValueError) as exc:
             if attempt_id is not None:
-                self._settle_unknown(attempt_id, "invalid JSON: cost unknown")
+                self._settle_unknown(
+                    attempt_id, "invalid JSON: cost unknown", reason_kind="unknown_cost"
+                )
             if http_error is not None:
                 raise http_error from exc
             raise
         if not isinstance(data, dict):
             if attempt_id is not None:
-                self._settle_unknown(attempt_id, "non-object JSON root: cost unknown")
+                self._settle_unknown(
+                    attempt_id, "non-object JSON root: cost unknown", reason_kind="unknown_cost"
+                )
             if http_error is not None:
                 raise http_error
             raise ValueError("OpenRouter response root must be an object")
@@ -200,7 +210,11 @@ class LLMClient:
             cost_state, cost_value = classify_cost(usage.get("cost"))
             self.ledger.settle_cost(attempt_id, cost_state, cost_value)
             if cost_state == COST_UNKNOWN:
-                self.ledger.mark_unresolved(attempt_id, "missing or invalid provider cost")
+                self.ledger.mark_unresolved(
+                    attempt_id,
+                    "missing or invalid provider cost",
+                    reason_kind="unknown_cost",
+                )
         if redirected:
             if attempt_id is not None:
                 self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
@@ -275,10 +289,16 @@ class LLMClient:
             return "", f"non-string content; refusal_sha256={digest}"
         return "", f"non-string content: {type(raw_content).__name__}"
 
-    def _settle_unknown(self, attempt_id: str, reason: str) -> None:
+    def _settle_unknown(
+        self,
+        attempt_id: str,
+        reason: str,
+        *,
+        reason_kind: str = "generic",
+    ) -> None:
         assert self.ledger is not None
         self.ledger.settle_cost(attempt_id, COST_UNKNOWN, 0)
-        self.ledger.mark_unresolved(attempt_id, reason)
+        self.ledger.mark_unresolved(attempt_id, reason, reason_kind=reason_kind)
 
     def raise_if_cost_limit_exceeded(self) -> None:
         if self.ledger is not None:
