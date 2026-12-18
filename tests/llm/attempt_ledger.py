@@ -350,6 +350,10 @@ class AttemptLedger:
         self._fault = fault_hook
         self._limits: tuple[Decimal, Decimal] | None = None
         self._ledger_id: str | None = None
+        # Authority lock identity bound to the scope marker. A replaced lock
+        # file (even a valid-looking regular file) cannot become a second
+        # authority for the same scope.
+        self._lock_id: str | None = None
 
     @classmethod
     def new_scope(
@@ -367,10 +371,18 @@ class AttemptLedger:
         if per_model is None or per_model <= 0 or total is None or total <= 0:
             raise LedgerValidationError("scope limits must be finite positive numbers")
         ledger._ensure_dir()
+        ledger._lock_id = uuid.uuid4().hex
         with ledger._lock(create=True):
             if ledger.marker_path.exists() or ledger.ledger_path.exists():
                 raise ScopeExistsError(f"budget scope already exists: {ledger.scope_id}")
             ledger._validate_storage()
+            try:
+                with ledger.lock_path.open("w", encoding="utf-8") as handle:
+                    handle.write(ledger._lock_id + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except OSError as exc:
+                raise LedgerPersistenceError(f"cannot persist lock identity: {exc}") from exc
             ledger_id = uuid.uuid4().hex
             try:
                 with ledger.ledger_path.open("x", encoding="utf-8") as handle:
@@ -391,6 +403,7 @@ class AttemptLedger:
                     "schema": SCHEMA_VERSION,
                     "scope": ledger.scope_id,
                     "ledgerId": ledger_id,
+                    "lockId": ledger._lock_id,
                     "perModelLimit": _canonical_cost(per_model),
                     "totalLimit": _canonical_cost(total),
                 }
@@ -427,6 +440,8 @@ class AttemptLedger:
         ledger_id = marker.get("ledgerId")
         if not isinstance(ledger_id, str) or not ledger_id:
             raise LedgerValidationError("scope marker has no ledger identity")
+        marker_lock_id = marker.get("lockId")
+        ledger._lock_id = marker_lock_id if isinstance(marker_lock_id, str) else None
         if not ledger.ledger_path.exists():
             raise LedgerValidationError(
                 "ledger history is missing for an existing scope; "
@@ -462,6 +477,8 @@ class AttemptLedger:
                 )
             ledger._limits = (per_model, total)
             ledger._ledger_id = ledger_id
+            marker_lock_id = marker.get("lockId")
+            ledger._lock_id = marker_lock_id if isinstance(marker_lock_id, str) else None
             # A successful RESUME must already carry validated continuity: head
             # sequence/digest and every persisted record transition are checked
             # here, never lazily on first use.
@@ -555,6 +572,14 @@ class AttemptLedger:
             on_disk = os.lstat(self.lock_path)
             if (opened.st_dev, opened.st_ino) != (on_disk.st_dev, on_disk.st_ino):
                 raise LedgerPersistenceError("ledger lock identity changed while waiting for flock")
+            if self._lock_id is not None and not create:
+                handle.seek(0)
+                observed = handle.read().strip()
+                if observed != self._lock_id:
+                    raise LedgerPersistenceError(
+                        "ledger lock authority identity mismatch; "
+                        "a replaced lock file cannot authorize this scope"
+                    )
             yield
         finally:
             try:

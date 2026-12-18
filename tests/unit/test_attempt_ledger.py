@@ -428,6 +428,18 @@ elif MODE == "admit_settle":
         out = "ok"
     except BaseException as e:
         out = type(e).__name__
+elif MODE == "hold_lock":
+    ctx = ledger._lock()
+    ctx.__enter__()
+    try:
+        if WAIT_READY:
+            open(WAIT_READY, "w").close()
+        deadline = time.time() + 30
+        while WAIT_GO and not os.path.exists(WAIT_GO) and time.time() < deadline:
+            time.sleep(0.02)
+        out = "ok"
+    finally:
+        ctx.__exit__(None, None, None)
 elif MODE == "admit_settle_wait":
     import time
     try:
@@ -1717,3 +1729,61 @@ def test_resume_during_active_writer_blocks_then_consistent(tmp_path: Path) -> N
     assert holder_out["outcome"] == "ok"
     assert resumed.totals()["total"] == Decimal("0.1")
     assert resumed.totals()["unresolved"] == 0
+
+
+# ---- R6-F01 lock authority substitution -----------------------------------
+def test_replaced_lock_file_cannot_become_second_authority(tmp_path: Path) -> None:
+    import stat as stat_module
+
+    scope = "r6-lock-authority"
+    root = tmp_path / "ledger"
+    ledger = AttemptLedger.new_scope(scope, per_model_limit=10, total_limit=10, root=root)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_ZERO, 0)
+
+    ready = tmp_path / "ready"
+    go = tmp_path / "go"
+    env = os.environ.copy()
+    env.update(
+        {
+            "SCOPE": scope,
+            "ROOT": str(root),
+            "PER": "10",
+            "TOTAL": "10",
+            "COST": "0.1",
+            "PYTHONPATH": str(ROOT),
+            "MODE": "hold_lock",
+            "WAIT_READY": str(ready),
+            "WAIT_GO": str(go),
+        }
+    )
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _CHILD],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    import time as _time
+
+    deadline = _time.time() + 30
+    while not ready.exists() and _time.time() < deadline:
+        _time.sleep(0.02)
+    assert ready.exists()
+
+    # Replace the authoritative lock with a new regular file: correct owner and
+    # mode, but not the scope's authority.
+    replacement = tmp_path / "replacement.lock"
+    replacement.write_text("", encoding="utf-8")
+    replacement.chmod(stat_module.S_IRUSR | stat_module.S_IWUSR)
+    os.replace(replacement, ledger.lock_path)
+
+    with pytest.raises(LedgerPersistenceError, match="authority identity"):
+        AttemptLedger.resume(scope, per_model_limit=10, total_limit=10, root=root)
+
+    go.touch()
+    holder.communicate(timeout=60)
+    # No second authority produced a new attempt; history is intact.
+    journal_records = len(ledger.ledger_path.read_text(encoding="utf-8").splitlines())
+    assert journal_records == 3  # header + admit + cost settlement
