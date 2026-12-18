@@ -148,8 +148,14 @@ def test_nonempty_refusal_with_valid_content_is_rejected(
         )
 
     assert not (recorder.config.model_directory / "refusal-valid.yaml").exists()
+    # F06: billed refusals leave sanitized rejected evidence — redacted body,
+    # digest-only reason, never the raw refusal text.
     rejected = list((recorder.config.rejected_root / recorder.config.model_slug).glob("*.json"))
-    assert rejected == []
+    assert len(rejected) == 1
+    payload = json.loads(rejected[0].read_text(encoding="utf-8"))
+    assert "refusal_sha256" in payload["reason"]
+    assert payload["response"] == "[REDACTED:provider_refusal]"
+    assert "I cannot help with that" not in json.dumps(payload)
 
 
 @pytest.mark.parametrize("refusal", [None, ""])
