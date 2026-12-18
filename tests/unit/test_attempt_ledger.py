@@ -27,6 +27,7 @@ from tests.llm.attempt_ledger import (
     ScopeIdentityError,
     ScopeLimitError,
     ScopeNotFoundError,
+    UnknownCostBlockedError,
     classify_cost,
 )
 
@@ -1107,7 +1108,12 @@ def test_pid_reuse_is_treated_as_dead(tmp_path: Path, monkeypatch) -> None:
     import tests.llm.attempt_ledger as mod
 
     monkeypatch.setattr(mod, "_proc_start", lambda pid: ("ACTIVE", "different-start"))
-    owner = {"pid": 1, "start": "recorded-start", "host": mod._host_id()}
+    owner = {
+        "pid": 1,
+        "start": "recorded-start",
+        "host": mod._host_id(),
+        "ns": mod._pid_namespace(),
+    }
     assert mod._owner_state(owner) == "DEAD"
 
 
@@ -1601,3 +1607,66 @@ def test_conflicting_terminal_outcome_replay_and_same_cost_dead_resolution(
     assert rstate["outcome_conflict"] is False
     assert rstate["reconciled"] is True
     assert replay.totals()["unresolved"] == 0
+
+
+# ---- R5-F02 process-view authority ----------------------------------------
+def test_foreign_namespace_owner_blocks_reconcile(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setattr(mod, "_pid_namespace", lambda: "pid:[999999999]")
+    ledger = _scope(tmp_path, "r5-ns", per=10, total=10)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    monkeypatch.undo()
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    owner = ledger._state(ledger._records())[attempt]["owner"]
+    assert owner["ns"] == "pid:[999999999]"
+    assert mod._owner_state(owner) == "FOREIGN"
+    with pytest.raises(ReconciliationError, match="FOREIGN"):
+        ledger.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t"
+        )
+    assert sum(1 for r in ledger._records() if r["kind"] == "reconcile") == 0
+    with pytest.raises(UnknownCostBlockedError):
+        ledger.admit(MODEL, request_hash="h2")
+
+
+def test_legacy_owner_without_namespace_is_never_dead(tmp_path: Path, monkeypatch) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    monkeypatch.setattr(
+        mod,
+        "_owner_record",
+        lambda: {"pid": os.getpid(), "start": "x", "host": mod._host_id()},
+    )
+    ledger = _scope(tmp_path, "r5-legacy", per=10, total=10)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_UNKNOWN, 0)
+    monkeypatch.undo()
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:t")
+    owner = ledger._state(ledger._records())[attempt]["owner"]
+    assert "ns" not in owner
+    assert mod._owner_state(owner) == "UNKNOWN"
+    with pytest.raises(ReconciliationError, match="UNKNOWN"):
+        ledger.reconcile(
+            attempt, cost_state=COST_KNOWN_NONZERO, cost="0.5", authority_ref="operator:t"
+        )
+
+
+def test_same_namespace_terminated_child_is_dead_positive_control(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import tests.llm.attempt_ledger as mod
+
+    attempt = _dead_unknown_attempt(tmp_path, monkeypatch, "r5-dead")
+    monkeypatch.setenv("LLM_RECONCILE_AUTHORITY", "operator:ticket-2")
+    ledger = AttemptLedger.resume(
+        "r5-dead", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
+    )
+    owner = ledger._state(ledger._records())[attempt]["owner"]
+    assert owner.get("ns") == mod._pid_namespace()
+    assert mod._owner_state(owner) == "DEAD"
+    ledger.reconcile(
+        attempt, cost_state=COST_KNOWN_NONZERO, cost="0.2", authority_ref="operator:ticket-2"
+    )
+    assert ledger.totals()["total"] == Decimal("0.2")

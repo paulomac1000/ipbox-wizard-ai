@@ -165,6 +165,14 @@ def _procfs_available() -> bool:
     return Path("/proc/self/stat").exists()
 
 
+def _pid_namespace() -> str | None:
+    """Return the observer's PID-namespace identity (Linux ns inode)."""
+    try:
+        return os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return None
+
+
 def _proc_start(pid: int) -> tuple[str, str | None]:
     """Return (state, starttime); state is ACTIVE, DEAD or UNKNOWN.
 
@@ -188,18 +196,36 @@ def _proc_start(pid: int) -> tuple[str, str | None]:
 def _owner_record() -> dict[str, Any]:
     pid = os.getpid()
     _state, start = _proc_start(pid)
-    return {"pid": pid, "start": start or "", "host": _host_id()}
+    return {
+        "pid": pid,
+        "start": start or "",
+        "host": _host_id(),
+        "ns": _pid_namespace(),
+    }
 
 
 def _owner_state(owner: object) -> str:
     """Classify an attempt owner: ACTIVE, DEAD, UNKNOWN or FOREIGN.
 
-    Only DEAD is proof of abandonment. Missing/inaccessible procfs, malformed
-    metadata and foreign hosts are UNKNOWN/FOREIGN and never authorize recovery.
+    Only DEAD is proof of abandonment, and only inside a comparable process
+    view: the recorded owner must carry the observer's PID namespace, and
+    procfs must be readable. Legacy records without a namespace, foreign
+    hosts, foreign namespaces and unobservable procfs are UNKNOWN/FOREIGN and
+    never authorize recovery.
     """
     if not isinstance(owner, dict):
         return "UNKNOWN"
     if owner.get("host") != _host_id():
+        return "FOREIGN"
+    recorded_ns = owner.get("ns")
+    if not isinstance(recorded_ns, str) or not recorded_ns:
+        # Legacy owner record without process-view identity: no comparable
+        # namespace proof, therefore never DEAD by absence of the PID.
+        return "UNKNOWN"
+    current_ns = _pid_namespace()
+    if current_ns is None or recorded_ns != current_ns:
+        # The observer cannot see the owner's namespace: absence of a PID
+        # entry proves nothing about that foreign view.
         return "FOREIGN"
     pid = owner.get("pid")
     if not isinstance(pid, int) or pid <= 0:
