@@ -4,6 +4,17 @@
 
 ### Provider response admission i trwały attempt ledger (#13)
 
+#### Korekcyjny cykl review (F01–F08, R5-F01–F03)
+
+- Wspólny kontrakt `reason_kind` unresolved (generic / unknown_cost / ambiguous_transport / cost_conflict / outcome_conflict) współdzielony przez wszystkie ścieżki zapisu i replay; replay nie nadaje już siły konfliktu zwykłemu unknown cost ani nie odrzuca ambiguous_transport.
+- Każda mutująca reconciliacja wymaga kwalifikowanego DEAD ownera w porównywalnym process view: rekord ownera zawiera PID namespace (`/proc/self/ns/pid`); obcy namespace, host i legacy rekordy bez `ns` są zawsze UNKNOWN/FOREIGN — brak PID nigdy nie dowodzi śmierci.
+- `resume` waliduje marker/header/limits/sequence/digest i wszystkie transitions pod lockiem przed zwróceniem handle; `summary`/`unresolved_scopes` czytają pod tym samym lockiem z shape-check head; tożsamość locka i journalu potwierdzana po inode także po uzyskaniu flock.
+- Orkiestracja: jawna autoryzacja NEW (`LLM_BUDGET_SCOPE_ID` + `LLM_BUDGET_NEW=1`) lub RESUME; timestamp nigdy nie jest autoryzacją budżetu; inwentarz scenariuszy zamiast liczenia plików; konfigurowany `VCR_CASSETTES_ROOT`; truthful reporting rozróżniający known spend / not-inspected / unavailable / unresolved.
+- Fakturowana odmowa (refusal) zachowuje znany koszt w ledgerze i zostawia zsanityzowany rejected-attempt record (redakcja body, powód tylko jako digest) bez akceptowanej kasety.
+- Workflow uploaduje wyłącznie public-safe allowlistę (sanitized accounting summary + evidence run); operacyjne journal i rejected diagnostics nie są publikowane.
+- Kanoniczna offline revalidation odświeżyła 368 bloków validation bez zmian surowej odpowiedzi, `recorded_at`, kosztu ani request identity.
+
+
 - Zamknięto obejście odmowy: odpowiedź HTTP 200 z poprawnym JSON w `message.content` i niepustym `message.refusal` była wcześniej akceptowana. Teraz jawna odmowa blokuje akceptację, a tekst odmowy nie jest utrwalany (diagnostyka przez skrócony digest).
 - Malformed payloady (brak/pusty/zły `choices`, nie-obiektowy `choice`/`message`) dają kontrolowany `ProviderResponseError` zamiast przypadkowego `AttributeError`/`KeyError`/`TypeError`. Null/pusty `refusal` pozostaje brakiem odmowy.
 - Dodano trwały ledger fizycznych prób (`tests/llm/attempt_ledger.py`): każda próba transportowa otrzymuje trwały `attempt_id` przed wysłaniem, a znany koszt jest rozliczany przed parserem, błędem HTTP i odrzuceniem.

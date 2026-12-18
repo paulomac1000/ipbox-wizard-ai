@@ -404,3 +404,13 @@ izolowanych kopiach i nie wykonuje żadnych wywołań płatnych.
 Granice: katalog jest ograniczonym wyborem 12 istotnych domenowych mutacji, nie
 pełnym mutation score silnika. Zmiana katalogu zmienia `catalog_digest` i
 unieważnia stare artefakty.
+
+
+## Budżet płatnego nagrywania — autoryzacja i rozliczanie (aktualne)
+
+- NEW: `LLM_BUDGET_SCOPE_ID=<id> LLM_BUDGET_NEW=1 scripts/record_all_models.sh` — dokładnie jeden nowy scope.
+- RESUME: `LLM_BUDGET_SCOPE_ID=<id> scripts/record_all_models.sh` — historia musi istnieć.
+- Pojedynczy model/scenariusz: `python scripts/record_model.py --model <model> --scenario <id>` z tymi samymi zmiennymi.
+- Batch all-offline nie wymaga scope ani zapisywalnego ledger roota; płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem.
+- Reconciliation: wymagany DEAD owner w tym samym PID namespace i `LLM_RECONCILE_AUTHORITY`; konflikt finansowy nigdy nie jest reconciliowany.
+- Rejected diagnostics: body zredagowane, powód jako digest; surowy tekst odmowy nie trafia na dysk ani do artefaktów.

@@ -251,3 +251,22 @@ def test_paid_batch_without_explicit_scope_is_refused(tmp_path: Path) -> None:
     assert "never a budget authorization" in result.stderr
     assert not (tmp_path / "posts.log").exists()
     assert not (tmp_path / "ledger").exists()
+
+
+def test_workflow_upload_allowlist_excludes_private_scratch() -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/llm-benchmark.yml").read_text(encoding="utf-8")
+    )
+    paths: list[str] = []
+    for job in workflow["jobs"].values():
+        for step in job.get("steps", []):
+            if step.get("uses", "").startswith("actions/upload-artifact"):
+                paths.extend(step.get("with", {}).get("path", "").splitlines())
+    paths = [entry.strip() for entry in paths if entry.strip()]
+    assert any(entry == "reports/paid-accounting-summary.json" for entry in paths)
+    assert any(entry == "reports/evidence/" for entry in paths)
+    assert "reports/" not in paths, "blanket reports/ upload must stay removed"
+    private_marker = "reports/private-scratch.txt"
+    assert not any(entry.endswith(private_marker) or entry == "reports/" for entry in paths)
