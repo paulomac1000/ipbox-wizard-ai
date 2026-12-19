@@ -1883,3 +1883,25 @@ def test_unsafe_ancestor_root_permissions_rejected(tmp_path: Path) -> None:
     ledger.root.chmod(0o777)
     with pytest.raises(LedgerPersistenceError):
         ledger.snapshot()
+
+
+def test_unsafe_nonsticky_ancestor_directory_rejected(tmp_path: Path) -> None:
+    parent = tmp_path / "shared-writable"
+    parent.mkdir()
+    parent.chmod(0o777)
+    with pytest.raises(LedgerPersistenceError, match="ancestor"):
+        AttemptLedger.new_scope(
+            "r6-anc-nonsticky", per_model_limit=1, total_limit=1, root=parent / "ledger"
+        )
+
+
+def test_sticky_world_writable_ancestor_is_accepted(tmp_path: Path) -> None:
+    parent = tmp_path / "sticky-temp"
+    parent.mkdir()
+    parent.chmod(0o1777)
+    ledger = AttemptLedger.new_scope(
+        "r6-anc-sticky", per_model_limit=1, total_limit=1, root=parent / "ledger"
+    )
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_ZERO, 0)
+    assert ledger.totals()["attempts"] == 1

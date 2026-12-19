@@ -536,7 +536,29 @@ class AttemptLedger:
         if info.st_mode & 0o022:
             raise LedgerPersistenceError(f"ledger storage must not be group/world writable: {path}")
 
+    def _check_ancestors(self) -> None:
+        """Reject an authority directory reachable through unsafe ancestors.
+
+        Every existing ancestor must be a directory that cannot be freely
+        modified by other users: group/world-writable ancestors are accepted
+        only when sticky (e.g. /tmp, where our own entries cannot be replaced
+        by others). Trusted-operator manipulation of the whole filesystem is
+        outside the supported threat model.
+        """
+        for parent in self.scope_dir.parents:
+            try:
+                info = os.lstat(parent)
+            except OSError:
+                continue
+            if not stat_module.S_ISDIR(info.st_mode):
+                raise LedgerPersistenceError(f"ledger ancestor is not a directory: {parent}")
+            if info.st_mode & 0o022 and not (info.st_mode & stat_module.S_ISVTX):
+                raise LedgerPersistenceError(
+                    f"ledger storage ancestor is group/world writable without sticky bit: {parent}"
+                )
+
     def _validate_storage(self) -> None:
+        self._check_ancestors()
         if self.root.exists():
             self._check_owned_private(self.root, directory=True)
         self._check_owned_private(self.scope_dir, directory=True)

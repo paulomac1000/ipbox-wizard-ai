@@ -153,35 +153,61 @@ chmod 600 .env
 
 Potwierdzenia płatnego przebiegu nie zapisuj w `.env`. Ma być nową, świadomą decyzją dla bieżącego polecenia lub sesji powłoki.
 
-### Nagranie tylko GPT-5 Mini
+### Nagranie: pojedynczy model, pojedynczy scenariusz, batch
+
+Każdy płatny przebieg wymaga jawnego `LLM_BUDGET_SCOPE_ID` oraz `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK`. Pierwszy przebieg dla nowego scope dodaje `LLM_BUDGET_NEW=1`; kolejne przebiegi z tym samym `LLM_BUDGET_SCOPE_ID` (bez `LLM_BUDGET_NEW`) są RESUME.
+
+Pojedynczy model — NEW, potem RESUME:
 
 ```bash
+# NEW (zakłada scope dokładnie raz)
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-gpt5mini-1 LLM_BUDGET_NEW=1 \
 python scripts/record_model.py \
   --model openai/gpt-5-mini \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 5
-```
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
 
-Pojedynczy scenariusz:
-
-```bash
+# RESUME tego samego scope
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-gpt5mini-1 \
 python scripts/record_model.py \
   --model openai/gpt-5-mini \
-  --scenario 45_multi_ip_two_stage \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 5
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
 ```
 
-Pełna macierz korzysta z tego samego registry:
+Pojedynczy scenariusz — NEW, potem RESUME:
 
 ```bash
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-scenario-1 LLM_BUDGET_NEW=1 \
+python scripts/record_model.py \
+  --model openai/gpt-5-mini --scenario 45_multi_ip_two_stage \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
+
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-scenario-1 \
+python scripts/record_model.py \
+  --model openai/gpt-5-mini --scenario 45_multi_ip_two_stage \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
+```
+
+Pełna macierz (batch) — NEW, potem RESUME:
+
+```bash
+# NEW
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-batch-1 LLM_BUDGET_NEW=1 \
 ./scripts/record_all_models.sh \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 40
+  --max-cost-per-model-usd 5 --max-total-cost-usd 40
+
+# RESUME
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-batch-1 \
+./scripts/record_all_models.sh \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 40
 ```
+
+Batch bez brakujących kaset (all-offline) nie wymaga scope ani zapisywalnego ledger roota. Płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem.
 
 Skrypty lokalne automatycznie czytają tylko dozwolone ustawienia z `.env`. Plik nie jest wykonywany przez powłokę, nieznane klucze są ignorowane, a jawnie ustawione zmienne procesu mają pierwszeństwo. `.env` pozostaje w `.gitignore`; ustaw prawa `chmod 600`.
 
