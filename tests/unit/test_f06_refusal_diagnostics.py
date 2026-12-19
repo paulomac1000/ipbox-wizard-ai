@@ -127,9 +127,7 @@ def test_single_record_operation_refusal_accounting_and_evidence(
 def test_non_refusal_provider_error_is_not_labelled_refusal(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    ledger = AttemptLedger.new_scope(
-        "f06-err", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
-    )
+    AttemptLedger.new_scope("f06-err", per_model_limit=1, total_limit=1, root=tmp_path / "ledger")
     monkeypatch.setenv("LLM_ATTEMPT_LEDGER_ROOT", str(tmp_path / "ledger"))
     monkeypatch.setenv("LLM_BUDGET_SCOPE_ID", "f06-err")
     monkeypatch.setenv("LLM_MAX_COST_PER_MODEL_USD", "1")
