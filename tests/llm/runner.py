@@ -228,11 +228,16 @@ class LLMTestRunner:
         config = VCRConfig()
         request = self.request_spec(prompt, config)
         recorder = VCRRecorder(config)
+        scenario_id = str(scenario["meta"]["id"])
         response, parsed = recorder.get_or_record(
             scenario=scenario,
             scenario_path=path,
             request=request,
-            api_call=self._call_live if self.client is not None else None,
+            api_call=(
+                (lambda req, _sid=scenario_id: self._call_live(req, scenario_id=_sid))
+                if self.client is not None
+                else None
+            ),
             validate_response=lambda content: self.validate_semantics(content, scenario),
         )
         # The response has already been persisted (record mode) or fully validated
@@ -248,11 +253,13 @@ class LLMTestRunner:
             "response_metadata": response,
         }
 
-    def _call_live(self, request: LLMRequestSpec) -> TransportAttempt:
+    def _call_live(
+        self, request: LLMRequestSpec, *, scenario_id: str | None = None
+    ) -> TransportAttempt:
         if self.client is None:
             raise ValueError("live mode requires LLMClient")
         payload = request.api_payload()
-        response = self.client.call_with_retry(payload)
+        response = self.client.call_with_retry(payload, scenario_id=scenario_id)
         return TransportAttempt(response=response, payload=payload)
 
     @staticmethod

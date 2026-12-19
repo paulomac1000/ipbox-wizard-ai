@@ -128,6 +128,7 @@ class LLMClient:
         timeout: int = 180,
         *,
         retry_index: int = 0,
+        scenario_id: str | None = None,
     ) -> LLMResponse:
         if not self.api_key:
             raise ValueError("OPENROUTER_API_KEY is not set")
@@ -139,7 +140,7 @@ class LLMClient:
                 attempt_id = self.ledger.admit(
                     model,
                     request_hash=_transport_identity(payload),
-                    scenario_id=self.scenario_id,
+                    scenario_id=scenario_id if scenario_id is not None else self.scenario_id,
                     retry_index=retry_index,
                 )
             except BudgetBlockedError as exc:
@@ -219,6 +220,16 @@ class LLMClient:
                     attempt_id,
                     "missing or invalid provider cost",
                     reason_kind="unknown_cost",
+                )
+                # One authoritative cost-admission decision: a cost the canonical
+                # ledger classifies as UNKNOWN must never return an admissible
+                # response to the recorder, or a cassette could be published for
+                # an attempt the ledger cannot financially qualify.
+                self.ledger.settle_terminal(attempt_id, OUTCOME_REJECTED)
+                raise ProviderResponseError(
+                    "provider cost is not admissible: durable attempt ledger "
+                    "classified the reported cost as UNKNOWN; response rejected "
+                    "before cassette publication"
                 )
         if redirected:
             if attempt_id is not None:
@@ -350,12 +361,18 @@ class LLMClient:
         retries: int = 2,
         delay: int = 10,
         timeout: int = 180,
+        scenario_id: str | None = None,
     ) -> LLMResponse:
         last_error: Exception | None = None
         for attempt in range(retries + 1):
             sleep_seconds: float | None = None
             try:
-                return self.call(payload, timeout=timeout, retry_index=attempt)
+                return self.call(
+                    payload,
+                    timeout=timeout,
+                    retry_index=attempt,
+                    scenario_id=scenario_id,
+                )
             except requests.HTTPError as exc:
                 last_error = exc
                 status = exc.response.status_code if exc.response is not None else None

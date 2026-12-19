@@ -32,11 +32,11 @@ validation:
   schema_version: validation/v1
   spec_hash: 089467a3e4896f634cd9315753867645960bacdb784f7edd243ec48df3c224c8
   transport_payload_hash: 52e149292792cda394fdc9817aab1ef44762ee513a6b73c0ee29671ca9d5d55d
-  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
-  fingerprint: canonical-source_0cc28d5963c6afc8f4095767e8d73c44912fb63314bb888a782139f6c529139b
+  engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
+  fingerprint: canonical-source_d3ecd08284e958b7afaf42a2e85fc8995a6ed357761e3014a18d16e65eb6e303
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-19T18:48:59.996481+00:00'
+  validated_at: '2026-12-19T22:09:47.527028+00:00'
 response: '{"reviews":["REVIEW_02","REVIEW_09"],"status":"FINAL","stops":[]}'
 parsed_response:
   status: FINAL
@@ -50,9 +50,9 @@ parsed_response:
     - MF_HEALTH
     - MF_IPBOX_BR
     input_hash: 7958f87f9ff46b4ec91b860d6354ba9aa950f50a26285eb519a388c325878dec
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     calculated_at: '2026-07-25T23:39:16.813366Z'
-    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    code_revision: engine:ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
   result:
     rok: 2025
     przychody_roczne:

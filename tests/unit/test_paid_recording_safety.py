@@ -28,7 +28,7 @@ from scripts.vcr_paths import (
     resolve_storage_path,
 )
 from tests.llm.attempt_ledger import AttemptLedger
-from tests.llm.client import LLMClient, PaidCostLimitError, TransportAttempt
+from tests.llm.client import LLMClient, PaidCostLimitError, ProviderResponseError, TransportAttempt
 from tests.llm.models import BENCHMARK_MODELS, model_slug
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.vcr.config import VCRConfig
@@ -636,7 +636,8 @@ def test_direct_live_client_fails_closed_when_provider_cost_is_missing(
     monkeypatch.setattr("tests.llm.client.requests.post", post)
     client = _paid_client(monkeypatch, tmp_path)
 
-    client.call({"model": MODEL})
+    with pytest.raises(ProviderResponseError, match="cost is not admissible"):
+        client.call({"model": MODEL})
     with pytest.raises(PaidCostLimitError, match="could not be cost-accounted"):
         client.raise_if_cost_limit_exceeded()
     with pytest.raises(PaidCostLimitError, match="could not be cost-accounted"):

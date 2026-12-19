@@ -32,11 +32,11 @@ validation:
   schema_version: validation/v1
   spec_hash: 2dd1082e4fb6c06e3aa012fdd14897445ed4942ae4a40a893d393703d32f43d2
   transport_payload_hash: f8ee2d134e9a96316253a63e3a51f3ba38287152a5fc7d8ad2048dce2cca910f
-  engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
-  fingerprint: canonical-source_a512ee2d30dceb9fd1d01baacaa18780df5c5ce3aba25a40427c4b80d49678ea
+  engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
+  fingerprint: canonical-source_4cac2f5cbdce5e52ce81ad6ba8f3f785d8eac0e4b8d23ee5bbb905931dabd9c4
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-19T18:48:55.599367+00:00'
+  validated_at: '2026-12-19T22:09:43.137495+00:00'
 response: '{"status": "STOPPED", "stops": ["STOP_13"], "reviews": ["REVIEW_09"]}'
 parsed_response:
   status: STOPPED
@@ -49,9 +49,9 @@ parsed_response:
     - MF_SCALE_HISTORY
     - MF_HEALTH_HISTORY
     input_hash: 747f5d6d048cfbaf5a3ed4e804407e5c873a47854c72c43a600e5337984a5eae
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     calculated_at: '2026-07-25T23:30:28.207006Z'
-    code_revision: engine:7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    code_revision: engine:ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
   result:
     rok: 2021
     przychody_roczne:

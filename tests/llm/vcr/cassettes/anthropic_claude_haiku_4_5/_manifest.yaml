@@ -1,5 +1,5 @@
 model: anthropic/claude-haiku-4.5
-generated_at: '2026-12-19T18:48:52.837523+00:00'
+generated_at: '2026-12-19T22:09:40.909369+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,8 +7,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9df7c6df5aaa5c7a22983bdb1bd10787e399c632c9ac2d572e43e3cf87b32a9f
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_32c0df2b0153370a699f6cf4ee8d81399a3d734edb7c7bdc6bf9873c43c6e351
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:19.570123+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -18,8 +18,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7b7486e3f4b54aae1a97adebbe9f6baba87903658870668f0b8266151635b14d
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_1d308b85f054c987a4b30125c7318694c2a29ba78385b6e1404979387e275034
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:22.839892+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -29,8 +29,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7d1e30e0b6390f3aa58e1907ffd4434a6b07ef6aa98b6f32c4ce1fd05843ec7f
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_31396e7d48fdefffffddb9603f09f542687ff641d7f48fa1a73d192d0a4f66e7
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:25.740821+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -40,8 +40,8 @@ entries:
     transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_554fb187013c4a0e542a4ba08dd568a8b3dde6ef680fac203b2e8105cfe885cf
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_265b0cd2f9892d1e3355231f238d87dbf4ca6eb3cb1405f1c4eb046b2b72dc9d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:28.808443+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -51,8 +51,8 @@ entries:
     transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_301848c17279ca43831717a435970f4860cc095ca02ac155eb3ba836a67720ba
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b85efc59d86453d71e763b93a53ea91f7a45e7af969dcee2305e8f57317824d7
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:33.337473+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -62,8 +62,8 @@ entries:
     transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c7bd8e0f85aa1174d1eb84dc7d9831a923c0dca2a018a20d27e4288d0b2dc0a4
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d3acd206c26af08476a9d42ce9800c4e22cd7094b6f802008914afb37440d95d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:36.800414+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -73,8 +73,8 @@ entries:
     transport_payload_hash: e273766d0f8a68b3845de52da63a9862f7f84a3e321667f1d3997c208d888f0c
     response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5fc22a9b1415dada2e1923202aecb3088514883e023ada944f18e1643c7a5722
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e54be2aa0b36ae2d234223788efe45822620af2e78ce1292bc1d474d11f9b401
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:39.941108+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -84,8 +84,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2f0ebf22e0a47d1a6f82f01ebe7fd04e3e067aa5cc9a010fc16efe3e82af71e2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_a53c0726b90068593460dab71ee32c02d65daa431fcdeb826a63d170d968c922
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:43.294367+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -95,8 +95,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8b08a43f4c7085b491bbc34345afc89e08e0a40b420179feb3d62da11b088fad
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5574fd1468021ba7471be0faa99050765c9f75cbb1054e2d8dbe9a669746b5b1
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:46.700172+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -106,8 +106,8 @@ entries:
     transport_payload_hash: c450f540bb230bb64c3756951cbd7e8413acb5f22262d938512133f52737b589
     response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ea374d6f039abc6352bc229ee916a5d6dd9324758d5cc0e2b77ef4dc79d73857
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_03678fb0143b92fda33d0c45f8d015df71edb39c21806d1082d2a5ab6e2ac687
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:49.884809+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -117,8 +117,8 @@ entries:
     transport_payload_hash: d01eb5bee0253340e1e9579dba83a645505593f84b362dbec8781a03adf7e3cf
     response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
     provenance_status: VERIFIED
-    fingerprint: canonical-source_dd528066d5944af3b6fa0a6d1ee93b6e41b007c631bb0c80793b532067a7e249
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_55e535ededb20ffbe3ca342c7c5b68fe7496f0abf0dfb2430d2a4b8bd3200776
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:52.976285+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -128,8 +128,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_22b62673db750fe7df12c0ed349d47dac359c3871750486ac7873880a03356ee
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_0a40a7edf6c54321a9d9da9e5e35f90fc26f56d792a111c27c662e683394e4de
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:57.494557+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -139,8 +139,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ee0b91149a923fb99156afc81b02eaf052dddaec596255d6ab6049e9bb6e8a00
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_bb26d76aa77745c34e64e7ac55f064d697af67e9608fac0817a8c4d6b6133105
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:00.666474+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -150,8 +150,8 @@ entries:
     transport_payload_hash: 2bcff759c372bcd03d194ee9ad46bee2071ae9ee9f1f80b304d43396c5235fcf
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_74b65257213e03dbdc45548474a13d2a74ca93fc2d709539bf361f4b2992abc3
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_a7405f47cc26fed1c1831f39abbaff9ee833a84a1ca6744278e165ab47d5eea0
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:04.272979+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000841
@@ -161,8 +161,8 @@ entries:
     transport_payload_hash: 2bcff759c372bcd03d194ee9ad46bee2071ae9ee9f1f80b304d43396c5235fcf
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4a57868d9f9e409636e2dd247795bf7a138f788f04c5181db1fc89e65d730d7f
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5473d2d4ac6c5493bea42b6f1abdfc2df863b0b2a756e16eec7825419e1cf838
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:08.561621+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000841
@@ -172,8 +172,8 @@ entries:
     transport_payload_hash: 2bcff759c372bcd03d194ee9ad46bee2071ae9ee9f1f80b304d43396c5235fcf
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e1ef5049d42420c8bf9d71a21b70d0b0829525e935fdee39a999a9cba06d246c
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e7708caffc0d954f4de58c06c6689e94932250825b4d7658ffda8036d1712db8
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:11.927780+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000841
@@ -183,8 +183,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8a44a4ce1807b8fbff697000bbf55d477a608f3f2ad3d05de756d90719f52a92
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_247ecbda6f86c404c5f91a80c1bb1c7e34f4cf9bbcd58e21938b13f8203765e2
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:15.483870+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -194,8 +194,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_57195bdc2cae915f6d7b1a17942edcdaf0fe3d0cc0ef72abb9377c8f61368b52
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d3c9edde18e5936cb61e38d92db2ff4adc8b87213af54b800f552f1f8771c33c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:18.865895+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -205,8 +205,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_22d44cdcf1f4f1987bae08a6ad88a526f13deddfa8029437da186cf86995b761
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c5eaa86e6dcd7db6ce020dbf831d67d1fdcab8067593fa1a41c9f86388d4fcf5
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:22.487685+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -216,8 +216,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_08525447bccb221847a74f5609776fd1a71b59f7d74b1930c3aa67addbbec061
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_35639279669c18c273ffaf5535fdc14994db906b3b20351b6d536f0f638f1240
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:26.051943+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -227,8 +227,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b1fd87bc09a79ac22feddee7049514390f1a4fcc9d4f7101baab58846a9cad47
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_91199a3a55b311cf0eb0745fc3c0241e416fc4bcc06ca65480fe4fb3080c6577
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:29.690105+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -238,8 +238,8 @@ entries:
     transport_payload_hash: 1ecf45c35c67d3c0e4829cb3f1b630d32491dc20166fcb7de3cf1f91fb6c7c67
     response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
     provenance_status: VERIFIED
-    fingerprint: canonical-source_df56ae06c01b8d98a237f5739817fa90e899bbf5563151bf79a7579c0da59bef
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d7a9e0a9be44746b2617c396a79413e85da532416ad10438ff3a9fe61ec1478d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:33.398917+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000955
@@ -249,8 +249,8 @@ entries:
     transport_payload_hash: 61ed6c43035447c99ed78a01ba189687d2e5c5ecf96e56872a60c9352652307d
     response_content_sha256: 26568a8359646f5c4248ffc913a1268086355d720891d404ef4fc6d704d27c6e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ca8f18893ba61057e098016a2e2822f9ef014980b75098cf875b04786728b9a6
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e9af74ab0b58284b9ef4141dab393da136db12bb4f262155554f985319ba03e5
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:37.447081+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.001009
@@ -260,8 +260,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ad568df61abc49f3abc129808008ccfd51d736a2c5011cff60bbbb0f3ea7c60c
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c4b6ff94e168b735fbdab71e2cb19ede532d2470680562e3ecaf727116c9c4d5
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:41.356188+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -271,8 +271,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8a1858c8350c51f213d0dc92c649eacd65f97303736dc1ea22b1f3cf4bdd3e55
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_ae4899d53b3caabd1c98523d0ad7c8edfa8deefd970fa6822c9f4c01fc70497a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:45.053200+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -282,8 +282,8 @@ entries:
     transport_payload_hash: 15e41da2d7530ee27cd665b0929423c14c4728b4ed521d4550819f79c6656c36
     response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_183da2ec009293c8045639e8904855d5cc9efba94fcba52e9a42960fee72c7d8
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9458eddf36182536b684428a4baf78a27e6ac014595b511ce9fc5421a42cfc55
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:49.024310+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -293,8 +293,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b8adc40a6364d912c569e0d2592071a4e47db0cf95945f5db4b569aeb0e4a891
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e8607cba6c9ef2098c5be15da5504e0f9248ee63296f1c3831e4320ff3ce627a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:52.737529+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -304,8 +304,8 @@ entries:
     transport_payload_hash: 783203858cf7541ef44712b08fe6f9558b3083917e8d60b1948caef57edd73e0
     response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e2b720aa9342a41f92d7691e7ba741c9f7950040d49b4ed16baf33699448312a
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_082ac96e6a553280783501922e309c9c97075950078ffed2f78371a7fe8bec38
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:24:56.807411+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -315,8 +315,8 @@ entries:
     transport_payload_hash: b791236f05c7b4eb93f1dfc11d708939293f43aaa894d69cf2bedfb85e4b8dab
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_12e0cbe5ffcdd22b58d6069e4b5f8fd27b9b26d97b174a21ce4e410f230bf2c8
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d6f121db83d166111abb6b4e22532c6533408217c7c61b33e635c1de19ee655e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:00.632430+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -326,8 +326,8 @@ entries:
     transport_payload_hash: ef546e297349bc84e85e55e46a61849708307b449c13a882751e635f637ccb54
     response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
     provenance_status: VERIFIED
-    fingerprint: canonical-source_006ae48264331379a0fbf3bbdd1a654aa7cda99b609bf6ce916a1d68667568ac
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_34b83e58b3ab0de0bc903aae36a40f33b5f5bb544be5d8f2687c3832d43495bd
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:04.775315+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -337,8 +337,8 @@ entries:
     transport_payload_hash: 33215dd75023cdef50111859074218bc9a7ab9d9b8b69ac040dc4cf91dec6692
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_026205a233b3f5dac28bbb82b101220a7c1f6e31cf8fade65678cb87f21c2c35
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_1c258a6901db8061a941aab0d9b946fcd59cb551d39d0ceddb361cebdee56831
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:08.694146+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -348,8 +348,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_16e0d6e3685065033f24ad06ec6905e36793c97a0f2da0d6032dacfb2e4cba34
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6b9ca3e1cc8a9d40d9f037d1b656f6b6d0d6d9b52adc6ccaa10e35b0303844a8
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:13.041114+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -359,8 +359,8 @@ entries:
     transport_payload_hash: b791236f05c7b4eb93f1dfc11d708939293f43aaa894d69cf2bedfb85e4b8dab
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7d42d059f921a3a84fc5c5733a4636a0bfe6032c14c5be3948692a1f72454af7
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6a527320e2ee7eb2f5037dcdb8667295b68c87faf71d304dd4272cb8e733fe9b
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:17.288603+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -370,8 +370,8 @@ entries:
     transport_payload_hash: 1bb84c6db8340067dcb8800c0f8bb946f4d0f666a064348795e04f9c044841a3
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_90b30a07495d3e33c9e7b426836cd4ba29ec4eb3a4803b36002a787cdb43b87a
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6e63fb8ba69540e2b1d0df4ef44d1eabc8e1a480a4fbface05c5b707d624aadc
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:21.618898+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -381,8 +381,8 @@ entries:
     transport_payload_hash: 4adaf02d7e773eac78e14483ccc393166cce7ebb9a7c3184d62e835395952bcd
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ae14c6981861c81de269a91e302bac6624775be42b15d4944c4981f24cc3ea39
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c89990b3cdd368fb3d578ec391d6d3f805a5abc43f2c4044ffe2fdf288062bd4
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:26.044018+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -392,8 +392,8 @@ entries:
     transport_payload_hash: c00aa1065ae916abdafcd8e50831ad2afd5bfdfb008084ac9f0f3e8f28c97034
     response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3db203ed1f2cd98306aee861317ecb823f3b061414137fa9453074d6b9855d1b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_2ad9eab1d09c8dedd6a27a23ce9689791f6aeb842e5442a122cb316de76d55d0
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:30.494393+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -403,8 +403,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d06ae926f8a8891716d8e7cfe3a5f216646942134e35087d719e2b243cc63484
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_03e2f6ec0e305fb599eb0bd7469729fa0e868930887eb679e3475f82f23f1101
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:35.073520+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -414,8 +414,8 @@ entries:
     transport_payload_hash: 27071779b3c2806c269776f4cf3f636d36705550fe5115048a544d9d524af640
     response_content_sha256: 400479067616e53ac649b16b704ac4f6e741bfd7c7ee8c9c1f106bb109af9276
     provenance_status: VERIFIED
-    fingerprint: canonical-source_746b02bf4c343ead540455e192e155a630170e7c9ec330ad73215650ed5254e3
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_834f12e4948ba8d63b7c1a8f812f222b476545a53e63011ad8ba8e033238f195
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:39.925124+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -425,8 +425,8 @@ entries:
     transport_payload_hash: a9b9f3d5d60342b88e04411a3a35064d38ede1862a3701dcac4dcee3a47012f5
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1322c2024e3b9643049496916da653785dad633c9504aecd9bb748a61116e268
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_4fbd83b62826825a7a3dfa6504f97e8ee37f5e33be219aacda90936538ef1a9e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:44.290161+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000871
@@ -436,8 +436,8 @@ entries:
     transport_payload_hash: 50c130dd5a19255ae8cc05953c41b9616386dfb1cf12df02c1405d165aebc456
     response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3a3c293e53f553f2f612cc68f94b0645517398de33f44f42224c4206d4fe8cad
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_45b5bee27a4d4e5ac7fa0ceaffa1aa72af1a227587dd73c26d616878c082e1c6
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:48.772837+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -447,8 +447,8 @@ entries:
     transport_payload_hash: 2518665dcea028ddcee77e8f2b08dcbc1636c047a7316da2310231831d7f74cc
     response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
     provenance_status: VERIFIED
-    fingerprint: canonical-source_454b3624569c7234b8c34c6b3a490be57f127b52a0f4db52c1d7784ee5f241bf
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_58ef703402416ef74ff8873639dc06b8d7205a657b1e2703cef6d407198d2eb7
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:53.455203+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000961
@@ -458,8 +458,8 @@ entries:
     transport_payload_hash: a56c8db21604d329d2c475e32dd4224dbce976d04cc23487aace03c1b7ee4cb5
     response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b1e25e247fa2347bf6a66a2c83cc3bd8501c90fda4912a9b5e439db45f919e93
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_0e27920b368c2b3c61f281aa22e44a2f2bc59dd8e3aad9964cd17b9137d92d8a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:25:57.798903+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -469,8 +469,8 @@ entries:
     transport_payload_hash: 4adaf02d7e773eac78e14483ccc393166cce7ebb9a7c3184d62e835395952bcd
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_91a4c2e7682f35edcace6991d91d437221f60dff1306608e7fa7d44061d955fa
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_29e037fc0f4c71ec7c8be42954ca1ac26b93dbc684d6f724064fee39e4fa3ea0
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:26:02.294817+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000931
@@ -480,8 +480,8 @@ entries:
     transport_payload_hash: 26f785e80e2b5cb132e141efda886f839b74ff737b30a70264bcc73170d10689
     response_content_sha256: 5f94439c056ff1dbd18538f654bd9094b121802083d74735ec323ba3b0a4504d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_44752d9522d742e3c0ef1031cd94c5aee6f5e771a10f5f3f19ea6855f2cce7d0
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d50f845edd7b86961c6c9b89ad01421bd85953df9dfcfdc413754604594fb3ae
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:26:07.154932+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -491,8 +491,8 @@ entries:
     transport_payload_hash: 2ae747b06c789f9bc55ddafda915a6ba0f4a477a6d1f183d424987bd05643ea1
     response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2edf261184dc9394d79e8c746a626469eb886ce7d9cb89c1153d16b486455a90
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_803eba90aa1cdd5699e45d92b98e19a8cebe8f7f7cf5b993fc0c62fd1bba7d6e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:26:13.005990+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000901
@@ -502,8 +502,8 @@ entries:
     transport_payload_hash: 2bcff759c372bcd03d194ee9ad46bee2071ae9ee9f1f80b304d43396c5235fcf
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2022f9b7c30be1c114f2c6c140e54a1e13a230102484ae8b372ef74e3aba2f52
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_8ed130eab312080bc3a9b63157b0543c66d144ec515097c28e9dc88229f49758
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:26:17.304866+00:00'
     returned_model: anthropic/claude-haiku-4.5
     cost: 0.000841

@@ -1076,6 +1076,7 @@ class AttemptLedger:
         total = Decimal(0)
         per_model: dict[str, Decimal] = {}
         unresolved = 0
+        incomplete_outcomes = 0
         for state in attempts.values():
             if state["cost_state"] in (None, COST_UNKNOWN):
                 unresolved += 1
@@ -1085,12 +1086,17 @@ class AttemptLedger:
             per_model[model] = per_model.get(model, Decimal(0)) + state["cost"]
             if state["unresolved"]:
                 unresolved += 1
+            if state["outcome"] is None:
+                incomplete_outcomes += 1
         return {
             "scope": scope_id,
             "integrity": "complete",
             "known_total": str(total),
             "per_model": {key: str(value) for key, value in per_model.items()},
             "unresolved": unresolved,
+            # Financially settled attempts whose terminal outcome was never
+            # settled: known spend is preserved, outcome completeness is not.
+            "incomplete_outcomes": incomplete_outcomes,
             "attempts": len(attempts),
         }
 

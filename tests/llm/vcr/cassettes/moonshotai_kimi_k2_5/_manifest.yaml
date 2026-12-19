@@ -1,5 +1,5 @@
 model: moonshotai/kimi-k2.5
-generated_at: '2026-12-19T18:49:02.820657+00:00'
+generated_at: '2026-12-19T22:09:50.516475+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,8 +7,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_faa6ac9cb0a440e76431929ac4e6c7868e6b0c186835e781380a1d34fb6bccb6
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_53fa5dfdee1a03706f2dec9a297df73216bcb8cbc9209ebe1299186540477d17
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:47.519295+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.0005679
@@ -18,8 +18,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a828df3f6dbfd9c982c45ba62b12808d87db6d9999e70f25212e6103682bbbfb
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6e6d3ca104b1602538813f0c8c3fb2deb9f451f598977fc535a536ea89f87391
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:56.298413+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00052515
@@ -29,8 +29,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b87400b598de63216b9f150ab0b108a64ea214f89dba5e11c720e872fd7f823d
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_61cf9648d585577a248effc007a7273c8399707f5a0ce02a78dffb171005d819
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:03.999342+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00029694
@@ -40,8 +40,8 @@ entries:
     transport_payload_hash: 29b842b67dca830a92dda8f4f5e5915bbd603d28992e84fde138157dc4d29ab1
     response_content_sha256: 9906ae4b2fdd3759cbddf270434453007a39b749bf594b95f7b93ab54176def4
     provenance_status: VERIFIED
-    fingerprint: canonical-source_55d8aec8599f7049e76a5909f83c458cb2d97df26f467ee9a8801fafcc61def6
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b0bfc57e2eb62920a2a1c292858a2f27bab8da70cf1a5c5afb719d1a6a19f33c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:13.687624+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00068265
@@ -51,8 +51,8 @@ entries:
     transport_payload_hash: 29b842b67dca830a92dda8f4f5e5915bbd603d28992e84fde138157dc4d29ab1
     response_content_sha256: 9906ae4b2fdd3759cbddf270434453007a39b749bf594b95f7b93ab54176def4
     provenance_status: VERIFIED
-    fingerprint: canonical-source_26136f1b701e0c46ce5a552c042df4400d0c291b80fefd55922456f7614a45b5
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_63e5d79b501e218cd28cc5c5f494ebe3a87b1df678fa70dfbdb1447db1cb8d1d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:22.285027+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00044544
@@ -62,8 +62,8 @@ entries:
     transport_payload_hash: 29b842b67dca830a92dda8f4f5e5915bbd603d28992e84fde138157dc4d29ab1
     response_content_sha256: 9906ae4b2fdd3759cbddf270434453007a39b749bf594b95f7b93ab54176def4
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ad157da17d68615c48a3e676e00b2beab609b8d9f1bb4fb3e31b7fa0979438ef
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9ae9289706374b8e92747837813597cbf619d7f4afaf917bab6afdbb2068d191
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:36.465422+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00117765
@@ -73,8 +73,8 @@ entries:
     transport_payload_hash: abd83e50b421d257a19c51bbd4804240ddd2b97988837649292ecfe2778875f4
     response_content_sha256: b47967a8c3cf81c20f075aea19e6bcf72917bf8d64a58e6229bbedc48f9a91c5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_65d58645330790f2292ed68f9725e04b9249731db125e49adfe0753bf8cb18fb
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_af36408aaf8d4b4c10aedd9ad6bf0d4263f153e78b8e98de8aeb932314214d83
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:44.667524+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00030054
@@ -84,8 +84,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_665fd141a25ac2d6da10ebe35191c58967bc61df5422cfbae7d8c48dfe8ebc63
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_982fd9ae34340b3ffb708e8d55a9376ca6373b0e38db2b724141fa0cb8de95c1
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:38:57.321795+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00097419
@@ -95,8 +95,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ba053ad3bfc76e7fdd8707c10b511a0617482e34d133383434ad981b8f203afe
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_75954554864fa78d37123ee39aa93a9e114fabd1aa74fb0c4c93af8a666c8a9e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:08.926695+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00087294
@@ -106,8 +106,8 @@ entries:
     transport_payload_hash: 52e149292792cda394fdc9817aab1ef44762ee513a6b73c0ee29671ca9d5d55d
     response_content_sha256: e8890c1c8fa52c50f7d0b08a783cf44c90fc86d002d3af3a058c6266cf387ece
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0cc28d5963c6afc8f4095767e8d73c44912fb63314bb888a782139f6c529139b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d3ecd08284e958b7afaf42a2e85fc8995a6ed357761e3014a18d16e65eb6e303
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:16.813366+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00042165
@@ -117,8 +117,8 @@ entries:
     transport_payload_hash: 873f86dfe581019077e3d5207fe78c9cac682f768f354e09a6d5c0dad6bd9933
     response_content_sha256: a52641b1b4578e7b888ca765a5026783885a41eb5ceb138a73012c14397ca5d5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_195bc6a4f0f76fefa5de5a1c7c13b7cb8cb96e80203a88df5b5ced9cacb913ca
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_64239a7347be40fdbf56bb1b7185def6e342a12bfc2f364f58e34d000ac3c7fe
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:24.169156+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00032079
@@ -128,8 +128,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_807456c9e453466b019c232e6b68bd39ef1890ffae8b15f40dc520e59637ca46
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c39f0bafc8482c316f1cffdda6d6d8e94474923d5cdb90a1cf2ef39a1a1de43e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:32.147547+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00038019
@@ -139,8 +139,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_fa81d4d4ff835a96b29ef63d113f8bada6888fee97f213a25435a7e0c370cf17
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_78db023b8fe0447fd446651a335b46c5a2826d3704f50288d6ef1811aeae8134
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:40.490153+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00042069
@@ -150,8 +150,8 @@ entries:
     transport_payload_hash: 19daf8f25523e56093091088527e1c2e3f705a77c7dd5a34922d4e577c0d2235
     response_content_sha256: 685ea5a47d96db244b90f8a46a7050e85d9ccc51f2125445e2cf32273dcfa868
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d532f32e2c5e88dd5824f1d14dd8b47faa3ec44f3d65bc345c9a20a7e4ee0c15
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_77ab38686d3cd846826bbed89b627efbcd3daca44eac81730b8f8278c476ea2a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:48.900810+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00040269
@@ -161,8 +161,8 @@ entries:
     transport_payload_hash: 19daf8f25523e56093091088527e1c2e3f705a77c7dd5a34922d4e577c0d2235
     response_content_sha256: 685ea5a47d96db244b90f8a46a7050e85d9ccc51f2125445e2cf32273dcfa868
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f8b49f0329026678f6d75b14514801f0dd13f0f8e071046bbfcbf0aebcebca76
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_0914fad675bf8f82c07ff776c9c6916c2f4b7e897103f946e3e068dddbf5b49f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:39:56.938384+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00035769
@@ -172,8 +172,8 @@ entries:
     transport_payload_hash: 19daf8f25523e56093091088527e1c2e3f705a77c7dd5a34922d4e577c0d2235
     response_content_sha256: 685ea5a47d96db244b90f8a46a7050e85d9ccc51f2125445e2cf32273dcfa868
     provenance_status: VERIFIED
-    fingerprint: canonical-source_606626344863c9e9e6bc2c2488e67605e814d97f846ebb89fa3b466563f1c41d
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6c6d2cf04c12793b1df0b193b2904307b9498363f3e390b9ab5b9f9c6203748f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:05.074771+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00035094
@@ -183,8 +183,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a36b094a4a3c6e527807c85809134ae1dc59c6e4f884a1279a52dcc7e15cf279
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_4ea5021916ea7784e55c7fe4c33c4562e1dc72ec9205d089b1392ba735a1fb2d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:14.190225+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.0005229
@@ -194,8 +194,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_331dd3d11dab01a0b1d93024dd0feed7b7dea36695ffd37199b45bd10f7e33db
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_069f3a08748f91d62d40a9b3271a4e6084e13f604e6a1e4ff6c5292bef24a378
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:26.785585+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00076494
@@ -205,8 +205,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0e5f90a372eb31cb753ee385c5fe86bf1133d83e4a8f47dd0da1a5477cf09df3
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_32631238ca084979e8f2e69345ae48750fbb0c46b8360a06a140ec0f8d1db700
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:34.406091+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00029694
@@ -216,8 +216,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2400c2c0c0446f56dbe1d73dc822dc84279f1f0581f02cb417766852f6acc181
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b5af643f223a621416eb0a7101c2ce029221965be69047d1e43e890aa9d5a259
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:42.983282+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00045669
@@ -227,8 +227,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_26cdb7caae07784cc9ce6b3d391c20b18c81bdc8d5ed6d6d9e8c0ed752460285
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_7df41f3ba0adfaf479baf3a9bb9abb9aedb2f0adc761a2cb93b2e84fe8b92cb3
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:40:51.493415+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00034869
@@ -238,8 +238,8 @@ entries:
     transport_payload_hash: 445cdfe2cd88b153188fcf8c151c8284ab1d1138e8efd8d0c6b5af23546ec789
     response_content_sha256: 89042e8f4c8fdbe43eec7e4a5b769a05a5b98c7974e4202799f62c73cdc3a813
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e9b7382320929f2e3717c21acc45d19982d767c66c60bd89e7738a032531e27b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_1ee6d4b0890cd5c25122f074fb56f323cdc54334f3ba3300ba37458ae234c542
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:41:03.700655+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00057549
@@ -249,8 +249,8 @@ entries:
     transport_payload_hash: 615814444a5c1aa7c5f4cb2be1d8f151bc8c2db3034ab34b337e38109776e16d
     response_content_sha256: 22a96148441aaa044db50e88c42fb1bc1cdd54fc77e13b52fb2f60db402277ad
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f76392a902634f43dce2cb0ffe61c7c8ed3fda88baddd2f38bbe51149305a287
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_858440fe36e0d446937491c9b5216884b509cd786f525900f649bf9bf58f4828
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:41:13.894218+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00043734
@@ -260,8 +260,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f2bb8e5d1dcb859229843363ca42e71ec2e6b649f1284cb0308873bc27f6f548
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_7b02787e6ae2d5336b3d1f7392dd688ac1f025fecb4690690701bb4236392473
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:41:28.075934+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00103494
@@ -271,8 +271,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_159929b35fdff77b1c83696caa8a2afb3fe0958058ec706fbf1c52c749fff3fe
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d4502c0ce078677d26b68e0b81ad49fbf1f930f2fd162bf805bc1c2ee100a22d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:41:37.608424+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00048819
@@ -282,8 +282,8 @@ entries:
     transport_payload_hash: e1438a810ee3837b4de32f648f6b3d4c250ea441b9b19b60a14dfef7a448af13
     response_content_sha256: 43b5fa42c269e14be29daabdf29521686fb7f861fa058e6efde224af19d9fa37
     provenance_status: VERIFIED
-    fingerprint: canonical-source_35f4e70fdf158f1ba8d6ac0f2f034bb5cd275e5562edfcf213c2849faeb5fcf3
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5e5d6a1f28b43efc1b0bf8e4a207c5a042a9001526ab16520f2234bb6a1f0039
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:41:46.652835+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00040944
@@ -293,8 +293,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_02c6240ee782c7a6796012158816a7df28f74003fabd78640f83e5f5e6abb12a
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_ab56681cb6f3c861277dad0da35256862b805a1e5503c2e86aecc6d5f95a8ff8
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:42:05.507408+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00160644
@@ -304,8 +304,8 @@ entries:
     transport_payload_hash: 7492e5f6eec9e2d8b42fd3146b6841950920513229b266e7618dd26d81fab5f7
     response_content_sha256: 1d59b45c68a4ca00bff6182bed3f489073e7c2b4215c82f0dd92d4c6cc201ffc
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cb06b710ee652ceb11dfd123c5f6ff574198cd962df40ba315379cce75c85f90
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_8131876c18073d67eb41befdcafbe11b7d645658e17f3a5e47f6989777af7c04
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:42:19.649845+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00107229
@@ -315,8 +315,8 @@ entries:
     transport_payload_hash: 33422270c46f8c8444e5e1306628daee45a086ff8098e086e62a65b62341b85b
     response_content_sha256: 21c27a8ca603dc8ac4fe0b5c9856edc0d85cb376b7bea5cef49bf014b516b700
     provenance_status: VERIFIED
-    fingerprint: canonical-source_eb59e5733f1b527e06baf116ebb963aa2a0e786d697e643c44717c1e1d353658
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c3bbaf1308a3a099ec33a0252871c01b5ce3f5becb717c52cb9732f00e6865b9
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:42:29.286011+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00051429
@@ -326,8 +326,8 @@ entries:
     transport_payload_hash: 3f0f1761f0d2623f05ab2c4b6edcc8763e8eac984837c4867bbdbec6345973cb
     response_content_sha256: 1f7663867fe2dca2189c0165c2bff8751131f3f3b3d2cd703d927ceee52547a5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e7ca491368fa6a72c9a3ed0e645258b5aa8e23f6c08348f6f16f1f7eeda585fc
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_414c2a2b350e497ae54350dfad06cba7a97d02a4acdad1249c079f83a7e4b3bb
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:42:44.512158+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00106419
@@ -337,8 +337,8 @@ entries:
     transport_payload_hash: 29b842b67dca830a92dda8f4f5e5915bbd603d28992e84fde138157dc4d29ab1
     response_content_sha256: 9906ae4b2fdd3759cbddf270434453007a39b749bf594b95f7b93ab54176def4
     provenance_status: VERIFIED
-    fingerprint: canonical-source_00c497a072826f9bda05046f6a136d8eda52044888025fa7a171111c3ec327d9
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_93854adb1a505e26dc73c32bf3c639533cd5b0401159b7e5f96a60dd3ea513d3
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:42:56.006300+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00071094
@@ -348,8 +348,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6c091bda04a24cc35157afe405a5d8825d1d4b1aeac8c9c235d5b2d07e5b9b03
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_0b2b6de6f045aa1c20a634d22fa23644ff9f1ee85abc56be0bbeedf158cc2b9d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:06.700198+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00060519
@@ -359,8 +359,8 @@ entries:
     transport_payload_hash: 33422270c46f8c8444e5e1306628daee45a086ff8098e086e62a65b62341b85b
     response_content_sha256: 21c27a8ca603dc8ac4fe0b5c9856edc0d85cb376b7bea5cef49bf014b516b700
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e03742eec7c89d103ff7f1288741d2494082470336c013e102881ec84f0f92b8
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d74097987c67efd443e21f919b61cbb40682d94f3ce8ae23f8a267efcd16223b
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:17.531970+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00061104
@@ -370,8 +370,8 @@ entries:
     transport_payload_hash: da0756d54d10a7c9c3508c2e7acc605c3778da22dd5626d780eca552aa4a36b8
     response_content_sha256: b8fcd51feb5a0f927dd614b11744f9bb755b3507bde75c3ca388bc0c6145458a
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9a572520c296a8e783d6d211d80abafc20ee1a613fcc2a5dae58a1845fe647d5
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d46c103daf5bcc370e6ddc50bd25f27f66f6c3b159c472492216098d7c1f83fd
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:26.746603+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00041169
@@ -381,8 +381,8 @@ entries:
     transport_payload_hash: 753598e1ddef87eadd889e9db6366b83ba89509e1a324125961a2e4aadf1d81b
     response_content_sha256: c7daeecb906a55ecb7942f25361a490be68f3906e6f68228cb8870eebbeab5d1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f6096288c980b4b8e1b9eed47a573650a2b3f8a1647c683be9d9794b96147bd7
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_40c559216ea8e41464f8f4488f79d6515788d33a076a90594e2062b5bcad67fe
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:37.621579+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00055119
@@ -392,8 +392,8 @@ entries:
     transport_payload_hash: ea24e11d859486125b7644c5090712632683486941736259d6262a59b95c6c74
     response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
     provenance_status: VERIFIED
-    fingerprint: canonical-source_91eea9bcebecb814a0d82ff5323f120c289cb5a0053656433ce1e2be731a7aaf
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d0b3dc714a0d2324238b8eda294811ec4464c2d5658433e1ae21005207b2171e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:47.796199+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.000918
@@ -403,8 +403,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e935ebceaf12edec0c8f63fc51e9cecc2f9cd9366b7e1a6c59d4b810c0b7189c
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_2ec736b10d7c4e1690fa428dea438ba56470fcfdcee001f73f13aabc209ce895
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:43:57.068073+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00041169
@@ -414,8 +414,8 @@ entries:
     transport_payload_hash: a31626f78428af319cfc882d20d5b3acaef805eb5790ddc89c110accb033f1c5
     response_content_sha256: d31c2fd7c89f88922a2f26d04049977c461fbce776ed43a1286634cfd772a793
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4438278b18fd889cc8ce6eee02ba9e0e190a781e0241ae68245446ee07e5d4bd
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_cc2c4c868f0424597c97c297ec8607623e0c12cd4b228534f28a6c3554954020
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:44:07.807420+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00055704
@@ -425,8 +425,8 @@ entries:
     transport_payload_hash: 4a00b0c781dc3732f5e05bd376baf078546597c16ebe1d024b955f501b5d054c
     response_content_sha256: 51a252e11b584d07483bce5916665ab4138be4c463eadc6d30267984cdf5a5ee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4a5eb57cb6838953a467f45a125828218bb340398e47b902fab11f9899bd72fe
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b3cc9292e486efe80fa8752120e82b87ed0088112b514708633e329de6530b3b
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:44:17.361155+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00047019
@@ -436,8 +436,8 @@ entries:
     transport_payload_hash: 0fa7b72b6da23c7f9a0fab8727bfd7e036d21aee821de73ec0aa8e5ddacbcfc1
     response_content_sha256: 114276165bd13acb2831a0924dfab87b288cc8332698471a97aafcd98a180dfc
     provenance_status: VERIFIED
-    fingerprint: canonical-source_27c5080fc273bf2bddc66334ca001dc7c147704a6492c8030815a1d9152913a5
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_2a6111949a2a788fa6f804742a172a5adc65085d79d0e54b5fa8eb81d259043f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:44:27.113886+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.0005643
@@ -447,8 +447,8 @@ entries:
     transport_payload_hash: 6f31d97e507c5e4f6deaa29fa2f7e3f4b8809286b39ceb30316c62ba17653d93
     response_content_sha256: 2d6e38666c75d299c853bd6aa98f2b4a20b95d320a63bffbfb1aee0a603c9a24
     provenance_status: VERIFIED
-    fingerprint: canonical-source_43c9587faf94b8d5fde8cae996b0b53e82815c61e2a6ec299c3823716f5a55c2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_453776c96e4764148c5e605c6230ef975f96296f1f08e77bdb3f2eddc124df69
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:44:44.523987+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00142689
@@ -458,8 +458,8 @@ entries:
     transport_payload_hash: 405b486bcff87611eb7623592caebb29cf5521abc669f5e46edccf27ed8a8265
     response_content_sha256: e90ebcfaa67441813a7430aaabf45648351ed53e64f4e30b68d7d867b74b3667
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8cbdbd46cf6bab7ef13408cf2f55036dc4981dff6596c3292e73d6fa9d4e60e7
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_82647ff3e4a4ba903a6ea9f83592b3fa67c3cc665b9d6a6b3fbd9eb7c584fd6e
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:45:00.164276+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00084504
@@ -469,8 +469,8 @@ entries:
     transport_payload_hash: 753598e1ddef87eadd889e9db6366b83ba89509e1a324125961a2e4aadf1d81b
     response_content_sha256: c7daeecb906a55ecb7942f25361a490be68f3906e6f68228cb8870eebbeab5d1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_016eaf5f5a5bd643f3af86a0d38e36eb3c5f45478974cf350ac174327c32fdc2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5506f7a0b2d49ff84fa2dacdd10342f2dcfabb0111fed9a220dad960f7eed219
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:45:09.840664+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00039819
@@ -480,8 +480,8 @@ entries:
     transport_payload_hash: b018509b5f7ff495b90ae3019e2cccfde5de86255eb673850c4eafbe7eb0ca9f
     response_content_sha256: acc94d53d2cb8eb34dc76ad552e2cd466b1278d584cb4cf0dd701136c43452cf
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e9c11ed817937bfa8239d44753fc12a473f43a3f69150abae2d1a15b677473bb
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_1f692b7b2bd213f066dc9ed8d80a49ec7a8ae874492d25b562695de0e98fa144
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:45:20.591385+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00061554
@@ -491,8 +491,8 @@ entries:
     transport_payload_hash: 158a7b5574b09c629ec57974c11deb36ed6148dc07c867b10a484b336e2aff63
     response_content_sha256: acdc11682cc76c6c8656cfa11054e7059cf5407da69acaf8cff416b5a46feadd
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b0ccc7de0ebc3466c1e1cc6980600f37a7521e3984cc597ed4ac8414ccbd1002
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e25bd4036dd558f37b7de1864cd391d30e8832b22e9be55b4b110f066ee8501c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:45:32.304649+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00059079
@@ -502,8 +502,8 @@ entries:
     transport_payload_hash: 19daf8f25523e56093091088527e1c2e3f705a77c7dd5a34922d4e577c0d2235
     response_content_sha256: 685ea5a47d96db244b90f8a46a7050e85d9ccc51f2125445e2cf32273dcfa868
     provenance_status: VERIFIED
-    fingerprint: canonical-source_585d58f74f6065e880e953e2f3e0c2221e0cdd3723790796baed93f96c09a7bd
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_716bc9ecb462f3379282eb83c9956b0d81667c7bdf7458cec06de4bfc21fdfae
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:45:50.543686+00:00'
     returned_model: moonshotai/kimi-k2.5
     cost: 0.00125544
