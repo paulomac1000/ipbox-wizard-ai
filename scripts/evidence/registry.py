@@ -302,20 +302,42 @@ CAPABILITIES: tuple[Capability, ...] = (
         ),
         evidence_kinds=(EvidenceKind.UNIT,),
         limitations=(
-            "The durable HTTP attempt ledger remains owned by issue #13.",
-            "Reported cost covers accepted cassettes only, never all billed attempts.",
+            "The evidence report cost covers accepted cassettes only; the durable ledger "
+            "records every physical attempt separately.",
         ),
-        future_owner_issue=13,
     ),
     Capability(
         capability_id="llm.recording.attempt_accounting.durable",
         title="Durable HTTP admission and attempt ledger",
         invariant="Every billed transport attempt needs a durable, reconcilable ledger entry.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        not_implemented=True,
-        future_owner_issue=13,
-        evidence_kinds=(EvidenceKind.CONTRACT,),
-        limitations=("Owned by issue #13; no durable attempt ledger exists in this repository.",),
+        unit_tests=(
+            "tests/unit/test_attempt_ledger.py::test_missing_explicit_scope_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_new_scope_then_resume_preserves_cost",
+            "tests/unit/test_attempt_ledger.py::test_resume_may_not_raise_limits",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_billed_failure_blocks_next",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_unknown_blocks_next",
+            "tests/unit/test_attempt_ledger.py::test_cross_process_remaining_budget_admits",
+            "tests/unit/test_attempt_ledger.py::"
+            "test_cross_process_restart_without_scope_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_known_cost_cannot_be_lowered",
+            "tests/unit/test_attempt_ledger.py::test_unknown_resolved_with_qualified_authority",
+            "tests/unit/test_attempt_ledger.py::test_conflicting_cost_settlement_rejected",
+            "tests/unit/test_attempt_ledger.py::test_torn_ledger_rejected",
+            "tests/unit/test_attempt_ledger.py::test_persistence_failure_fails_closed",
+            "tests/unit/test_attempt_ledger.py::test_retry_attempts_are_counted_separately",
+            "tests/unit/test_attempt_ledger.py::test_crash_after_admit_leaves_unresolved",
+            "tests/unit/test_attempt_ledger.py::test_crash_after_cost_preserves_cost",
+            "tests/unit/test_attempt_ledger.py::test_concurrent_processes_no_double_count",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT,),
+        limitations=(
+            "Verified with a fake HTTP transport and real subprocesses; no real paid "
+            "provider execution was performed for this campaign.",
+            "This is not an exactly-once guarantee for external provider billing.",
+            "Durable across processes on one host filesystem; it does not survive loss of "
+            "that host or make a new run automatically resume a prior scope.",
+        ),
     ),
     Capability(
         capability_id="llm.recording.publication",

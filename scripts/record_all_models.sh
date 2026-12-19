@@ -51,14 +51,56 @@ PY_TIME
 )"
 fi
 export LLM_RECORDING_STARTED_AT
-printf 'Recording session started at %s; cassettes: %s; rejected responses: %s\n' \
-  "$LLM_RECORDING_STARTED_AT" "$VCR_CASSETTES_ROOT" "$VCR_REJECTED_ROOT"
+
+# Durable paid budget scope. Authorization is always explicit: an operator-provided
+# LLM_BUDGET_SCOPE_ID with LLM_BUDGET_NEW=1 starts one NEW scope; the same scope id
+# alone is a RESUME and must have history. A recording timestamp is never a budget
+# authorization, and an all-offline batch needs no scope at all.
+export LLM_BUDGET_SCOPE_ID
+printf 'Recording session started at %s; budget scope: %s; cassettes: %s; rejected: %s\n' \
+  "$LLM_RECORDING_STARTED_AT" "${LLM_BUDGET_SCOPE_ID:-none}" "$VCR_CASSETTES_ROOT" "$VCR_REJECTED_ROOT"
 
 mapfile -t models < <(python - <<'PY_MODELS'
 from tests.llm.models import BENCHMARK_MODELS
 print("\n".join(BENCHMARK_MODELS))
 PY_MODELS
 )
+
+# Offline-only batches must not require writable ledger storage. Create the one
+# explicit NEW scope only when some model actually needs a paid recording.
+# A paid recording is needed when any required scenario cassette is missing.
+# The required inventory is the exact scenario set, not a file-count heuristic,
+# and the tree is the configured VCR_CASSETTES_ROOT, never a hardcoded path.
+needs_paid=0
+for model in "${models[@]}"; do
+  missing="$(python - "$model" <<'PY_COUNT'
+import os
+import sys
+from pathlib import Path
+
+from tests.llm.models import model_slug
+from tests.llm.test_scenarios import SCENARIO_DIR
+
+root = Path(os.environ["VCR_CASSETTES_ROOT"]) / model_slug(sys.argv[1])
+required = sorted(path.stem for path in SCENARIO_DIR.glob("*.yaml"))
+print(sum(1 for stem in required if not (root / f"{stem}.yaml").is_file()))
+PY_COUNT
+)"
+  if (( missing > 0 )); then
+    needs_paid=1
+    break
+  fi
+done
+
+if [[ "${needs_paid}" == "1" && -z "${LLM_BUDGET_SCOPE_ID:-}" && "${LLM_BUDGET_NEW:-}" != "1" ]]; then
+  echo "Refusing paid recording: set LLM_BUDGET_SCOPE_ID and LLM_BUDGET_NEW=1 for a new authorized scope, or LLM_BUDGET_SCOPE_ID alone to RESUME. A recording timestamp is never a budget authorization." >&2
+  exit 3
+fi
+
+if [[ "${LLM_BUDGET_NEW:-}" == "1" && "${needs_paid}" == "1" ]]; then
+  python scripts/record_model.py --init-scope-only "$@"
+  unset LLM_BUDGET_NEW
+fi
 
 failed=()
 for model in "${models[@]}"; do

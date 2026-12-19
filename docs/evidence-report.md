@@ -252,7 +252,7 @@ Raport nigdy nie twierdzi, że:
 |---|---|
 | #11 | Security boundary i adversarial intake |
 | #12 | **Dostarczone**: niezmienne provenance nagrania (`llm.recording.provenance.durable`) z rozdzieloną rewalidacją offline wewnątrz `deterministic.unit` |
-| #13 | HTTP admission i trwały attempt ledger |
+| #13 | **Dostarczone**: HTTP admission i trwały attempt ledger (`llm.recording.attempt_accounting.durable`) wewnątrz `deterministic.unit` |
 | #14 | Publication generations i promotion receipts |
 | #15 | **Dostarczone**: niezależny corpus referencyjny (`tax.reference.independent_oracle`) i bounded kampania mutacji (`tax.reference.mutation_testing`) wewnątrz `deterministic.unit` |
 | #16 | Document extraction corpus i grader |

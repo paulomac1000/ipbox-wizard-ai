@@ -153,39 +153,90 @@ chmod 600 .env
 
 Potwierdzenia płatnego przebiegu nie zapisuj w `.env`. Ma być nową, świadomą decyzją dla bieżącego polecenia lub sesji powłoki.
 
-### Nagranie tylko GPT-5 Mini
+### Nagranie: pojedynczy model, pojedynczy scenariusz, batch
+
+Każdy płatny przebieg wymaga jawnego `LLM_BUDGET_SCOPE_ID` oraz `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK`. Pierwszy przebieg dla nowego scope dodaje `LLM_BUDGET_NEW=1`; kolejne przebiegi z tym samym `LLM_BUDGET_SCOPE_ID` (bez `LLM_BUDGET_NEW`) są RESUME.
+
+Pojedynczy model — NEW, potem RESUME:
 
 ```bash
+# NEW (zakłada scope dokładnie raz)
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-gpt5mini-1 LLM_BUDGET_NEW=1 \
 python scripts/record_model.py \
   --model openai/gpt-5-mini \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 5
-```
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
 
-Pojedynczy scenariusz:
-
-```bash
+# RESUME tego samego scope
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-gpt5mini-1 \
 python scripts/record_model.py \
   --model openai/gpt-5-mini \
-  --scenario 45_multi_ip_two_stage \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 5
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
 ```
 
-Pełna macierz korzysta z tego samego registry:
+Pojedynczy scenariusz — NEW, potem RESUME:
 
 ```bash
 LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-scenario-1 LLM_BUDGET_NEW=1 \
+python scripts/record_model.py \
+  --model openai/gpt-5-mini --scenario 45_multi_ip_two_stage \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
+
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-scenario-1 \
+python scripts/record_model.py \
+  --model openai/gpt-5-mini --scenario 45_multi_ip_two_stage \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 5
+```
+
+Pełna macierz (batch) — NEW, potem RESUME:
+
+```bash
+# NEW
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-batch-1 LLM_BUDGET_NEW=1 \
 ./scripts/record_all_models.sh \
-  --max-cost-per-model-usd 5 \
-  --max-total-cost-usd 40
+  --max-cost-per-model-usd 5 --max-total-cost-usd 40
+
+# RESUME
+LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK \
+LLM_BUDGET_SCOPE_ID=rec-batch-1 \
+./scripts/record_all_models.sh \
+  --max-cost-per-model-usd 5 --max-total-cost-usd 40
 ```
+
+Batch bez brakujących kaset (all-offline) nie wymaga scope ani zapisywalnego ledger roota. Płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem.
 
 Skrypty lokalne automatycznie czytają tylko dozwolone ustawienia z `.env`. Plik nie jest wykonywany przez powłokę, nieznane klucze są ignorowane, a jawnie ustawione zmienne procesu mają pierwszeństwo. `.env` pozostaje w `.gitignore`; ustaw prawa `chmod 600`.
 
 Recorder nie nadpisuje istniejącej kasety. Odrzucenia trafiają do skonfigurowanego `VCR_REJECTED_ROOT` — domyślnie do katalogu tymczasowego rozdzielonego per użytkownik (`ipbox_llm_rejected_<scope>`) — jako osobne, niezmienne pliki dla każdej płatnej próby, a wyniki diagnostyczne do `/tmp/ipbox_llm_responses/`. Odpowiedź z naliczonym `usage.cost`, lecz pustą albo odrzuconą treścią, również musi pozostać w tym rejestrze.
+
+### Trwały attempt ledger i zakres budżetu (#13)
+
+Każde fizyczne wywołanie transportowe otrzymuje trwały `attempt_id` przed wysłaniem. Ledger (`tests/llm/attempt_ledger.py`) jest kanonicznym źródłem decyzji budżetowej; proces nie utrzymuje równoległego licznika.
+
+- **Scope:** wyłącznie jawna autoryzacja operatora. `LLM_BUDGET_SCOPE_ID=<id>` + `LLM_BUDGET_NEW=1` tworzy **jeden** nowy scope; sam `LLM_BUDGET_SCOPE_ID=<id>` oznacza RESUME i wymaga istniejącej historii. Brak markera to twardy błąd, nigdy niejawny nowy budżet; timestamp nagrania nie jest autoryzacją. `record_all_models.sh` nie generuje scope automatycznie — płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem; batch all-offline nie potrzebuje scope ani zapisywalnego ledger roota. Przykłady (wymagane `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK` przy płatnym nagrywaniu):
+  - NEW batch: `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK LLM_BUDGET_SCOPE_ID=s1 LLM_BUDGET_NEW=1 scripts/record_all_models.sh`
+  - RESUME batch: `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK LLM_BUDGET_SCOPE_ID=s1 scripts/record_all_models.sh`
+  - single model: `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK LLM_BUDGET_SCOPE_ID=s1 LLM_BUDGET_NEW=1 LLM_MAX_COST_PER_MODEL_USD=1 LLM_MAX_TOTAL_COST_USD=1 python scripts/record_model.py --model google/gemini-3-flash-preview --scenario 01_basic_linear`
+  - single scenario RESUME: `LLM_PAID_RUN_CONFIRMATION=RUN_PAID_BENCHMARK LLM_BUDGET_SCOPE_ID=s1 LLM_MAX_COST_PER_MODEL_USD=1 LLM_MAX_TOTAL_COST_USD=1 python scripts/record_model.py --model google/gemini-3-flash-preview --scenario 01_basic_linear`
+- **Storage:** `LLM_ATTEMPT_LEDGER_ROOT` (domyślnie `~/.local/state/ipbox-wizard-ai/paid-attempts`, poza repozytorium). Ledger nie jest commitowany ani pakowany. Na efemerycznym runnerze GitHub tylko pierwszy attempt może utworzyć nowy scope; rerun bez trwałej historii jest fail-closed (resume między utraconymi runnerami nie jest wspierany).
+- **Koszt:** `ZERO` / `KNOWN_NONZERO` / `UNKNOWN` jako `Decimal`; brak/niepoprawny koszt to `UNKNOWN`. `UNKNOWN` blokuje kolejne płatne wywołania w scope do jawnego reconciliation.
+- **Reconciliation:** tylko dla abandoned próby (kwalifikowany `DEAD` owner w tym samym PID namespace, `/proc/self/ns/pid`), z referencją `operator:<token>`; nie może obniżyć już rozliczonego znanego kosztu ani ruszyć próby ACTIVE/UNKNOWN/FOREIGN. Konflikt finansowy nigdy nie jest reconciliowany. Idempotentna dla identycznego wyniku, sprzeczna kończy się fail-closed. Legacy rekordy ownera bez PID namespace pozostają UNKNOWN i nie autoryzują recovery.
+- **Retry:** wyłącznie 429/503/`ConnectTimeout`; `ConnectTimeout` to `NOT_SENT`/`ZERO`, a read timeout, zerwane połączenie i niejednoznaczne zakończenie pozostają `UNKNOWN`. `Retry-After` jest ograniczony (delta/HTTP-date, max 300 s).
+- **Prywatność:** tekst odmowy nie jest utrwalany — wyłącznie skrócony digest; ledger i diagnostyka nie zawierają sekretów ani prywatnych payloadów.
+- **Historia scope:** `NEW` zapisuje nagłówek (`ledgerId`), tożsamość authority locka (`lockId` w markerze i w treści `ledger.lock`) oraz limity w markerze. `RESUME`/`summary`/discovery walidują pod wspólnym lockiem: scope, `ledgerId`, `lockId`, limity, sekwencję/digest head i wszystkie przejścia. Podmieniony lock, brak `lockId` (nieobsługiwany format legacy) lub zmiana limitów pod działającym handle to kontrolowany błąd; brak/utrata historii lub obcy marker to twardy błąd, nie zerowy spend. Wspierany model: trwały lokalny filesystem i porównywalny process view jednego hosta; brak ochrony przed celowym przepisaniem całej historii przez zaufanego operatora.
+- **Zaufanie storage:** katalog scope i pliki muszą być zwykłymi, należącymi do użytkownika i nie group/world-writable; symlinki są odrzucane.
+- **Reconciliation authority:** `reconcile` wymaga `authority_ref` = `operator:<token>` ORAZ zgodnej wartości `LLM_RECONCILE_AUTHORITY` w środowisku operatora. Nie obniża znanego kosztu, nie rusza aktywnej próby (właściciel żyje) i jest idempotentny.
+- **Transport:** redirecty 3xx nie są admitowane; każdy fizyczny POST ma trwały attempt; klient z kluczem API bez ledgera jest odrzucany (syntetyczne testy używają `synthetic_transport=True`).
+- **Rerun:** hosted workflow używa scope `gh-<run_id>`; tylko attempt 1 tworzy nowy scope, rerun wznawia (i fail-closed na efemerycznym runnerze). Operacyjny ledger nie jest publikowany jako artefakt.
+- **Historia przy każdym dostępie:** każdy odczyt/admission/settlement wymaga markera i zgodnego nagłówka `ledgerId`; usunięcie/obcięcie dziennika na otwartym handle kończy się fail-closed, nie zerowym spendem.
+- **Właściciel próby:** `ACTIVE`/`DEAD`/`UNKNOWN`/`FOREIGN`; tylko `DEAD` pozwala na reconciliation. Brak/permission/obcy host to `UNKNOWN`/`FOREIGN` i blokują odzyskanie.
+- **Transport syntetyczny:** `synthetic_transport=True` wymaga jawnego wstrzykniętego `transport`; nigdy nie spada po cichu do `requests.post`. Realny transport z kluczem wymaga ledgera.
+- **Tożsamość:** ledger używa kanonicznego `transport_identity` z #12 (nie konkurencyjnego hasha).
+
 
 Nie ma `--force`. Nie ponawiaj błędu semantycznego aż do uzyskania „szczęśliwej” odpowiedzi.
 
@@ -383,3 +434,13 @@ izolowanych kopiach i nie wykonuje żadnych wywołań płatnych.
 Granice: katalog jest ograniczonym wyborem 12 istotnych domenowych mutacji, nie
 pełnym mutation score silnika. Zmiana katalogu zmienia `catalog_digest` i
 unieważnia stare artefakty.
+
+
+## Budżet płatnego nagrywania — autoryzacja i rozliczanie (aktualne)
+
+- NEW: `LLM_BUDGET_SCOPE_ID=<id> LLM_BUDGET_NEW=1 scripts/record_all_models.sh` — dokładnie jeden nowy scope.
+- RESUME: `LLM_BUDGET_SCOPE_ID=<id> scripts/record_all_models.sh` — historia musi istnieć.
+- Pojedynczy model/scenariusz: `python scripts/record_model.py --model <model> --scenario <id>` z tymi samymi zmiennymi.
+- Batch all-offline nie wymaga scope ani zapisywalnego ledger roota; płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem.
+- Reconciliation: wymagany DEAD owner w tym samym PID namespace i `LLM_RECONCILE_AUTHORITY`; konflikt finansowy nigdy nie jest reconciliowany.
+- Rejected diagnostics: body zredagowane, powód jako digest; surowy tekst odmowy nie trafia na dysk ani do artefaktów.

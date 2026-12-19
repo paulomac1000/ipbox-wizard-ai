@@ -73,10 +73,23 @@ jobs:
           persist-credentials: false
 
       - name: Initialize isolated rejected-attempt path
+        # Durability boundary: this hosted runner is ephemeral. Each run attempt is
+        # an explicit NEW budget scope and cross-attempt resume is NOT supported
+        # here (no persistent ledger across lost runners). Local operator runs may
+        # resume a scope by setting LLM_BUDGET_SCOPE_ID without LLM_BUDGET_NEW.
         run: |
           set -euo pipefail
           rejected_root="$RUNNER_TEMP/ipbox_llm_rejected_${GITHUB_RUN_ID}"
+          ledger_root="$RUNNER_TEMP/ipbox_llm_attempts_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           printf 'VCR_REJECTED_ROOT=%s\n' "$rejected_root" >> "$GITHUB_ENV"
+          printf 'LLM_ATTEMPT_LEDGER_ROOT=%s\n' "$ledger_root" >> "$GITHUB_ENV"
+          printf 'LLM_BUDGET_SCOPE_ID=gh-%s\n' "$GITHUB_RUN_ID" >> "$GITHUB_ENV"
+          # A rerun is not a new budget authorization. Only attempt 1 may create a
+          # new scope; a rerun resumes (and fails closed on an ephemeral runner
+          # with no persisted history) instead of silently resetting the budget.
+          if [[ "${GITHUB_RUN_ATTEMPT}" == "1" ]]; then
+            printf 'LLM_BUDGET_NEW=1\n' >> "$GITHUB_ENV"
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -161,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p reports
-          rm -rf "$VCR_REJECTED_ROOT"
+          # Never delete prior rejected/unresolved attempt evidence on rerun.
           mkdir -p "$VCR_REJECTED_ROOT"
           if [ "$BENCHMARK_MODEL" = "all" ]; then
             ./scripts/record_all_models.sh \
@@ -192,22 +205,31 @@ jobs:
             python scripts/benchmark_report.py --model "$BENCHMARK_MODEL"
           fi
 
-      - name: Collect diagnostics
+      - name: Collect paid accounting evidence
         if: always()
         run: |
           set -euo pipefail
-          mkdir -p reports/rejected reports/responses
-          cp -a "$VCR_REJECTED_ROOT"/. reports/rejected/ 2>/dev/null || true
-          cp -a /tmp/ipbox_llm_responses/. reports/responses/ 2>/dev/null || true
+          # Sanitized summary from the canonical ledger. Missing/corrupt history is
+          # reported as unavailable/invalid, never as zero spend. The operational
+          # ledger and raw diagnostics are NOT uploaded.
+          python scripts/paid_accounting_summary.py \
+            --scope "${LLM_BUDGET_SCOPE_ID:-}" \
+            --output reports/paid-accounting-summary.json
+
 
       - name: Upload cassette candidates and reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: llm-benchmark-${{ github.run_id }}
+          name: llm-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          # Public-safe allowlist only: sanitized accounting summary and the
+          # evidence run directory (JUnit XML + sanitized evidence report).
+          # Operational journals, rejected diagnostics, ledgers and any other
+          # scratch under reports/ are deliberately NOT uploaded.
           path: |
             tests/llm/vcr/cassettes/
-            reports/
+            reports/paid-accounting-summary.json
+            reports/evidence/
           if-no-files-found: warn
           retention-days: 30
 
