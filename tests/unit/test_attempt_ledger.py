@@ -1807,3 +1807,79 @@ def test_cached_handle_uses_resumed_lower_limits(tmp_path: Path) -> None:
     )
     with pytest.raises(BudgetBlockedError):
         resumed.admit(MODEL, request_hash="h2")
+
+
+# ---- R6-F01 remaining authority properties ---------------------------------
+def test_missing_lock_id_is_fail_closed(tmp_path: Path) -> None:
+    import json as _json
+
+    ledger = _scope(tmp_path, "r6-nolock", per=10, total=10)
+    marker = _json.loads(ledger.marker_path.read_text(encoding="utf-8"))
+    marker.pop("lockId", None)
+    ledger.marker_path.write_text(_json.dumps(marker), encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="lock authority"):
+        AttemptLedger.resume(
+            "r6-nolock", per_model_limit=10, total_limit=10, root=tmp_path / "ledger"
+        )
+    assert AttemptLedger.summary("r6-nolock", tmp_path / "ledger")["integrity"] == "invalid"
+    assert "r6-nolock" in _scope_dir_names(
+        AttemptLedger.unresolved_scopes(tmp_path / "ledger"), tmp_path
+    )
+
+
+def _scope_dir_names(found: list[str], tmp_path: Path) -> set[str]:
+    import json as _json
+
+    base = tmp_path / "ledger"
+    names: set[str] = set()
+    for scope_dir in base.iterdir():
+        if not scope_dir.is_dir():
+            continue
+        marker = scope_dir / "scope.json"
+        if scope_dir.name in found and marker.exists():
+            try:
+                names.add(str(_json.loads(marker.read_text(encoding="utf-8"))["scope"]))
+            except Exception:
+                names.add(scope_dir.name)
+    return names
+
+
+def test_replaced_lock_rejected_by_summary_and_discovery(tmp_path: Path) -> None:
+    import stat as stat_module
+
+    ledger = _scope(tmp_path, "r6-repl", per=10, total=10)
+    replacement = tmp_path / "replacement.lock"
+    replacement.write_text("", encoding="utf-8")
+    replacement.chmod(stat_module.S_IRUSR | stat_module.S_IWUSR)
+    os.replace(replacement, ledger.lock_path)
+    assert AttemptLedger.summary("r6-repl", tmp_path / "ledger")["integrity"] == "invalid"
+    assert "r6-repl" in _scope_dir_names(
+        AttemptLedger.unresolved_scopes(tmp_path / "ledger"), tmp_path
+    )
+
+
+def test_marker_json_array_does_not_break_discovery(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path, "r6-array", per=10, total=10)
+    ledger.marker_path.write_text("[]", encoding="utf-8")
+    found = AttemptLedger.unresolved_scopes(tmp_path / "ledger")
+    assert ledger.scope_dir.name in found
+
+
+def test_marker_limits_change_on_existing_handle_is_detected(tmp_path: Path) -> None:
+    import json as _json
+
+    ledger = _scope(tmp_path, "r6-limchg", per=10, total=10)
+    attempt = ledger.admit(MODEL, request_hash="h")
+    ledger.settle_cost(attempt, COST_ZERO, 0)
+    marker = _json.loads(ledger.marker_path.read_text(encoding="utf-8"))
+    marker["totalLimit"] = "99"
+    ledger.marker_path.write_text(_json.dumps(marker), encoding="utf-8")
+    with pytest.raises(LedgerValidationError, match="persisted limits changed"):
+        ledger.snapshot()
+
+
+def test_unsafe_ancestor_root_permissions_rejected(tmp_path: Path) -> None:
+    ledger = _scope(tmp_path, "r6-anc", per=10, total=10)
+    ledger.root.chmod(0o777)
+    with pytest.raises(LedgerPersistenceError):
+        ledger.snapshot()

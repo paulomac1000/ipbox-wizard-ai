@@ -6,6 +6,7 @@
 
 #### Korekcyjny cykl review (F01–F08, R5-F01–F03)
 
+- Authority locka: `lockId` wymagany dla każdego istniejącego scope (marker + treść `ledger.lock`), weryfikowany po `flock`, także przez `summary` i discovery; podmieniony lock dzieli wartości z markerem; historyczne scope bez `lockId` są nieobsługiwanym formatem legacy (fail-closed, bez niejawnej migracji). Stwierdzone ograniczenie: brak ochrony przed celowym przepisaniem całej historii przez zaufanego operatora.
 - Wspólny kontrakt `reason_kind` unresolved (generic / unknown_cost / ambiguous_transport / cost_conflict / outcome_conflict) współdzielony przez wszystkie ścieżki zapisu i replay; replay nie nadaje już siły konfliktu zwykłemu unknown cost ani nie odrzuca ambiguous_transport.
 - Każda mutująca reconciliacja wymaga kwalifikowanego DEAD ownera w porównywalnym process view: rekord ownera zawiera PID namespace (`/proc/self/ns/pid`); obcy namespace, host i legacy rekordy bez `ns` są zawsze UNKNOWN/FOREIGN — brak PID nigdy nie dowodzi śmierci.
 - `resume` waliduje marker/header/limits/sequence/digest i wszystkie transitions pod lockiem przed zwróceniem handle; `summary`/`unresolved_scopes` czytają pod tym samym lockiem z shape-check head; tożsamość locka i journalu potwierdzana po inode także po uzyskaniu flock.

@@ -233,8 +233,11 @@ class VCRRecorder:
             # rejected-attempt evidence. Raw refusal text never reaches disk:
             # the client rejects it to a bounded digest, and the stored
             # response body is a redaction marker, not the provider text.
+            is_refusal = "refusal_sha256" in str(exc)
             redacted = LLMResponse(
-                content="[REDACTED:provider_refusal]",
+                content=(
+                    "[REDACTED:provider_refusal]" if is_refusal else "[REDACTED:provider_error]"
+                ),
                 request_id=None,
                 requested_model=request.model,
                 returned_model=None,

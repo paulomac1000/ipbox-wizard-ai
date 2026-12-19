@@ -33,10 +33,10 @@ validation:
   spec_hash: ca1ff116b6b90647a398406511ac5b487dfe4e2133a2ac00d87793f0bfdd6ee8
   transport_payload_hash: fe670a3bc7b3ae7336a74c74578489596571110795aa1138bce7030ae2cffebc
   engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
-  fingerprint: canonical-source_e9a0b396cd99c209b2ed4dd9c86ed839098687981457ac8476887afe2104730d
+  fingerprint: canonical-source_d0b337e186e3ae1d67f2c53c4ceeaf9b33f67f3f46c3370396ac217533218368
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-18T14:30:42.470879+00:00'
+  validated_at: '2026-12-19T18:49:03.155659+00:00'
 response: '{"status":"FINAL","stops":[],"reviews":["REVIEW_01"]}'
 parsed_response:
   status: FINAL

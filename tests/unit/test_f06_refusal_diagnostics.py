@@ -1,17 +1,21 @@
-"""F06: billed refusals keep known cost and leave sanitized rejected evidence."""
+"""F06: a single record operation proves billed refusal accounting and evidence."""
 
 from __future__ import annotations
 
 import json
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from tests.llm.attempt_ledger import AttemptLedger
 from tests.llm.client import LLMClient, ProviderResponseError
+from tests.llm.request_spec import LLMRequestSpec
+from tests.llm.vcr.config import VCRConfig
 from tests.llm.vcr.recorder import VCRRecorder
+
+MODEL = "google/gemini-3-flash-preview"
+RAW_REFUSAL = "I cannot assist with confidential taxpayer documents"
 
 
 class _Response:
@@ -27,21 +31,34 @@ class _Response:
         return None
 
 
-def _ledger_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AttemptLedger:
-    ledger = AttemptLedger.new_scope("f06", per_model_limit=1, total_limit=1, root=tmp_path / "l")
-    monkeypatch.setenv("LLM_ATTEMPT_LEDGER_ROOT", str(tmp_path / "l"))
+def _request() -> LLMRequestSpec:
+    return LLMRequestSpec(
+        provider="openrouter",
+        model=MODEL,
+        system_prompt="system",
+        user_prompt="user",
+        temperature=None,
+        max_tokens=100,
+        response_format={"type": "json_object"},
+        reasoning={"effort": "minimal"},
+    )
+
+
+def test_single_record_operation_refusal_accounting_and_evidence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ledger = AttemptLedger.new_scope(
+        "f06", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
+    )
+    monkeypatch.setenv("LLM_ATTEMPT_LEDGER_ROOT", str(tmp_path / "ledger"))
     monkeypatch.setenv("LLM_BUDGET_SCOPE_ID", "f06")
     monkeypatch.setenv("LLM_MAX_COST_PER_MODEL_USD", "1")
     monkeypatch.setenv("LLM_MAX_TOTAL_COST_USD", "1")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-synthetic")
-    return ledger
-
-
-def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    ledger = _ledger_env(monkeypatch, tmp_path)
-    raw_refusal = "I cannot assist with confidential taxpayer documents"
+    monkeypatch.setenv("VCR_MODE", "record")
+    monkeypatch.setenv("LLM_MODEL", MODEL)
+    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(tmp_path / "cassettes"))
+    monkeypatch.setenv("VCR_REJECTED_ROOT", str(tmp_path / "rejected"))
 
     calls = {"n": 0}
 
@@ -49,12 +66,12 @@ def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
         calls["n"] += 1
         return _Response(
             {
-                "id": "x",
-                "model": "m",
+                "id": "req-refusal",
+                "model": MODEL,
                 "choices": [
                     {
                         "finish_reason": "stop",
-                        "message": {"content": '{"status":"FINAL"}', "refusal": raw_refusal},
+                        "message": {"content": '{"status":"FINAL"}', "refusal": RAW_REFUSAL},
                     }
                 ],
                 "usage": {
@@ -67,50 +84,94 @@ def test_billed_refusal_keeps_cost_and_writes_sanitized_evidence(
         )
 
     client = LLMClient(synthetic_transport=True, enforce_cost_limits=True, transport=transport)
-    client.scenario_id = "refusal-scenario"
-    with pytest.raises(ProviderResponseError, match="refusal_sha256"):
-        client.call({"model": "m"})
+    recorder = VCRRecorder(VCRConfig())
+    scenario = {"meta": {"id": "refusal-scenario", "name": "refusal-scenario"}, "input": {}}
+    scenario_path = tmp_path / "refusal-scenario.yaml"
+    scenario_path.write_text(
+        "meta:\n  id: refusal-scenario\n  name: refusal-scenario\ninput: {}\n", encoding="utf-8"
+    )
 
-    # Exactly one physical attempt, no semantic retry.
+    with pytest.raises(ProviderResponseError, match="refusal_sha256"):
+        recorder.get_or_record(
+            scenario=scenario,
+            scenario_path=scenario_path,
+            request=_request(),
+            api_call=lambda req: client.call(req.api_payload()),
+            validate_response=json.loads,
+        )
+
+    # One physical attempt, one persisted attempt, no semantic retry.
     assert calls["n"] == 1
-    assert all(record["kind"] != "retry" for record in ledger._records())
-    # Known cost stays durable; terminal outcome is REJECTED; nothing unresolved.
-    states = ledger._state(ledger._records())
+    records = ledger._records()
+    admits = [r for r in records if r["kind"] == "admit"]
+    assert len(admits) == 1
+    assert admits[0]["retry"] == 0
+    states = ledger._state(records)
     assert len(states) == 1
     state = next(iter(states.values()))
     assert state["cost"] == Decimal("0.2")
     assert state["outcome"] == "REJECTED"
     assert state["unresolved"] is False
+    assert ledger.totals()["total"] == Decimal("0.2")
 
-    # The record path must leave sanitized rejected evidence: no raw text.
-    recorder = object.__new__(VCRRecorder)
-    recorder.config = SimpleNamespace(
-        rejected_root=tmp_path / "rejected", model_slug="m", model="m"
+    # Exactly one sanitized rejected record; no accepted cassette; no raw text.
+    rejected = list((tmp_path / "rejected").rglob("*.json"))
+    assert len(rejected) == 1
+    payload = json.loads(rejected[0].read_text(encoding="utf-8"))
+    assert "refusal_sha256" in payload["reason"]
+    assert payload["response"] == "[REDACTED:provider_refusal]"
+    assert RAW_REFUSAL not in json.dumps(payload)
+    assert list((tmp_path / "cassettes").rglob("*.yaml")) == []
+
+
+def test_non_refusal_provider_error_is_not_labelled_refusal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ledger = AttemptLedger.new_scope(
+        "f06-err", per_model_limit=1, total_limit=1, root=tmp_path / "ledger"
     )
-    recorder.manifest = SimpleNamespace(entries={})
-    request = SimpleNamespace(
-        model="m", request_hash=lambda: "h", api_payload=lambda: {"model": "m"}
-    )
+    monkeypatch.setenv("LLM_ATTEMPT_LEDGER_ROOT", str(tmp_path / "ledger"))
+    monkeypatch.setenv("LLM_BUDGET_SCOPE_ID", "f06-err")
+    monkeypatch.setenv("LLM_MAX_COST_PER_MODEL_USD", "1")
+    monkeypatch.setenv("LLM_MAX_TOTAL_COST_USD", "1")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-synthetic")
+    monkeypatch.setenv("VCR_MODE", "record")
+    monkeypatch.setenv("LLM_MODEL", MODEL)
+    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(tmp_path / "cassettes"))
+    monkeypatch.setenv("VCR_REJECTED_ROOT", str(tmp_path / "rejected"))
 
-    def api_call(_request):
-        return client.call({"model": "m"})
-
-    with pytest.raises(ProviderResponseError, match="refusal_sha256"):
-        recorder._record(
-            path=tmp_path / "cassette.yaml",
-            scenario={"meta": {"id": "refusal-scenario"}},
-            scenario_path=tmp_path / "refusal-scenario.yaml",
-            request=request,
-            api_call=api_call,
-            validate_response=lambda content: {},
+    def transport(*args, **kwargs):
+        return _Response(
+            {
+                "id": "req-noc",
+                "model": MODEL,
+                "choices": [],
+                "usage": {
+                    "cost": 0.1,
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "total_tokens": 2,
+                },
+            }
         )
 
-    rejected_files = list((tmp_path / "rejected").rglob("*.json"))
-    assert len(rejected_files) == 1
-    payload = json.loads(rejected_files[0].read_text(encoding="utf-8"))
-    assert "refusal_sha256" in payload["reason"]
-    assert raw_refusal not in json.dumps(payload)
-    assert len(list((tmp_path / "rejected").rglob("*.json"))) == 1
-    assert payload["response"] == "[REDACTED:provider_refusal]"
-    # No accepted cassette exists for a refused response.
-    assert not (tmp_path / "cassette.yaml").exists()
+    client = LLMClient(synthetic_transport=True, enforce_cost_limits=True, transport=transport)
+    recorder = VCRRecorder(VCRConfig())
+    scenario = {"meta": {"id": "no-choices", "name": "no-choices"}, "input": {}}
+    scenario_path = tmp_path / "no-choices.yaml"
+    scenario_path.write_text(
+        "meta:\n  id: no-choices\n  name: no-choices\ninput: {}\n", encoding="utf-8"
+    )
+    with pytest.raises(ProviderResponseError, match="no choices"):
+        recorder.get_or_record(
+            scenario=scenario,
+            scenario_path=scenario_path,
+            request=_request(),
+            api_call=lambda req: client.call(req.api_payload()),
+            validate_response=json.loads,
+        )
+    rejected = list((tmp_path / "rejected").rglob("*.json"))
+    assert len(rejected) == 1
+    payload = json.loads(rejected[0].read_text(encoding="utf-8"))
+    assert payload["response"] == "[REDACTED:provider_error]"
+    assert "refusal_sha256" not in payload["reason"]

@@ -193,6 +193,17 @@ def _proc_start(pid: int) -> tuple[str, str | None]:
         return "UNKNOWN", None
 
 
+def _marker_lock_id(marker: dict[str, Any]) -> str:
+    """Return the required lock authority identity from a scope marker."""
+    lock_id = marker.get("lockId")
+    if not isinstance(lock_id, str) or not lock_id:
+        raise LedgerValidationError(
+            "scope marker has no required lock authority identity; legacy history "
+            "without lockId is unsupported and is never migrated implicitly"
+        )
+    return lock_id
+
+
 def _owner_record() -> dict[str, Any]:
     pid = os.getpid()
     _state, start = _proc_start(pid)
@@ -354,6 +365,7 @@ class AttemptLedger:
         # file (even a valid-looking regular file) cannot become a second
         # authority for the same scope.
         self._lock_id: str | None = None
+        self._persisted_limits: tuple[Decimal, Decimal] | None = None
 
     @classmethod
     def new_scope(
@@ -410,6 +422,7 @@ class AttemptLedger:
             )
             ledger._write_head(0, hashlib.sha256(ledger.ledger_path.read_bytes()).hexdigest())
             ledger._limits = (per_model, total)
+            ledger._persisted_limits = (per_model, total)
             ledger._ledger_id = ledger_id
         return ledger
 
@@ -440,8 +453,7 @@ class AttemptLedger:
         ledger_id = marker.get("ledgerId")
         if not isinstance(ledger_id, str) or not ledger_id:
             raise LedgerValidationError("scope marker has no ledger identity")
-        marker_lock_id = marker.get("lockId")
-        ledger._lock_id = marker_lock_id if isinstance(marker_lock_id, str) else None
+        ledger._lock_id = _marker_lock_id(marker)
         if not ledger.ledger_path.exists():
             raise LedgerValidationError(
                 "ledger history is missing for an existing scope; "
@@ -476,9 +488,8 @@ class AttemptLedger:
                     "for a new authorization"
                 )
             ledger._limits = (per_model, total)
+            ledger._persisted_limits = (stored_per_model, stored_total)
             ledger._ledger_id = ledger_id
-            marker_lock_id = marker.get("lockId")
-            ledger._lock_id = marker_lock_id if isinstance(marker_lock_id, str) else None
             # A successful RESUME must already carry validated continuity: head
             # sequence/digest and every persisted record transition are checked
             # here, never lazily on first use.
@@ -694,6 +705,19 @@ class AttemptLedger:
         marker = self._read_marker()
         if marker["scope"] != self.scope_id or marker.get("ledgerId") != self._ledger_id:
             raise LedgerValidationError("scope marker identity changed under the running handle")
+        if _marker_lock_id(marker) != self._lock_id:
+            raise LedgerValidationError(
+                "scope marker lock identity changed under the running handle"
+            )
+        if self._persisted_limits is not None:
+            persisted = (
+                _decimal(marker["perModelLimit"]),
+                _decimal(marker["totalLimit"]),
+            )
+            if persisted != self._persisted_limits:
+                raise LedgerValidationError(
+                    "scope marker persisted limits changed under the running handle"
+                )
         if not self.ledger_path.exists():
             raise LedgerValidationError("ledger history is missing for an existing scope")
         records = _read_records(self.ledger_path)
@@ -934,11 +958,27 @@ class AttemptLedger:
                 found.append(scope_dir.name)
                 continue
             try:
-                ledger = AttemptLedger(
-                    json.loads(marker_path.read_text(encoding="utf-8"))["scope"], base
-                )
+                raw_marker = json.loads(marker_path.read_text(encoding="utf-8"))
+                if (
+                    not isinstance(raw_marker, dict)
+                    or not isinstance(raw_marker.get("scope"), str)
+                    or not raw_marker.get("scope")
+                ):
+                    found.append(scope_dir.name)
+                    continue
+                ledger = AttemptLedger(raw_marker["scope"], base)
+                if ledger.scope_dir != scope_dir:
+                    # The marker identity does not map to this directory: never
+                    # read one scope's history under another scope's lock.
+                    found.append(scope_dir.name)
+                    continue
+                ledger._lock_id = _marker_lock_id(raw_marker)
+                ledger._ledger_id = raw_marker.get("ledgerId")
                 with ledger._lock():
                     marker = json.loads(marker_path.read_text(encoding="utf-8"))
+                    if _marker_lock_id(marker) != ledger._lock_id:
+                        found.append(scope_dir.name)
+                        continue
                     records = _read_records(ledger_path)
                     header = records[0] if records else None
                     if (
@@ -956,7 +996,7 @@ class AttemptLedger:
                         continue
                     ledger._ledger_id = marker.get("ledgerId")
                     state = ledger._state(records)
-            except (OSError, ValueError, KeyError, LedgerError):
+            except (OSError, ValueError, KeyError, TypeError, LedgerError):
                 found.append(scope_dir.name)
                 continue
             if any(
@@ -985,10 +1025,15 @@ class AttemptLedger:
                 and ledger.lock_path.exists()
             ):
                 return {"scope": scope_id, "integrity": "unavailable"}
+            marker = ledger._read_marker()
+            ledger._lock_id = _marker_lock_id(marker)
+            ledger._ledger_id = marker.get("ledgerId")
             with ledger._lock():
                 ledger._validate_storage()
                 records = _read_records(ledger.ledger_path)
                 marker = ledger._read_marker()
+                if _marker_lock_id(marker) != ledger._lock_id:
+                    return {"scope": scope_id, "integrity": "invalid"}
                 header = records[0] if records else None
                 if (
                     not isinstance(header, dict)
