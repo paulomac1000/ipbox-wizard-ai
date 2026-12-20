@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -83,6 +84,19 @@ def set_config_env(
     monkeypatch.setenv("VCR_REJECTED_ROOT", str(tmp_path / "rejected"))
 
 
+def publish_staged_to_accepted(recorder: VCRRecorder) -> None:
+    """Simulate a promotion in fixtures: staged candidate bytes become accepted.
+
+    Real promotions run through tests/llm/vcr/publication.py; record tests that
+    exercise the accepted-view (playback, tampering) need the same bytes in the
+    accepted root.
+    """
+    accepted_cassette = recorder.config.cassette_path("s")
+    accepted_cassette.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(recorder.config.staged_cassette_path("s"), accepted_cassette)
+    shutil.copy2(recorder.config.staged_manifest_path, recorder.config.manifest_path)
+
+
 def record_valid_cassette(monkeypatch, tmp_path: Path) -> tuple[dict, Path, VCRRecorder]:
     set_config_env(monkeypatch, tmp_path, "record")
     scenario, path = scenario_file(tmp_path)
@@ -94,6 +108,7 @@ def record_valid_cassette(monkeypatch, tmp_path: Path) -> tuple[dict, Path, VCRR
         api_call=lambda req: attempt(response(), req),
         validate_response=validated,
     )
+    publish_staged_to_accepted(recorder)
     return scenario, path, recorder
 
 
@@ -177,8 +192,12 @@ def test_record_then_offline_playback(monkeypatch, tmp_path) -> None:
         validate_response=validated,
     )
     assert parsed == validated('{"ok":true}')
-    assert recorder.config.cassette_path("s").exists()
-    assert recorder.config.manifest_path.exists()
+    # Individual recording stages the candidate (#14); the accepted root is
+    # mutated only by a promotion.
+    assert recorder.config.staged_cassette_path("s").exists()
+    assert recorder.config.staged_manifest_path.exists()
+    assert not recorder.config.cassette_path("s").exists()
+    publish_staged_to_accepted(recorder)
     monkeypatch.setenv("VCR_MODE", "playback")
     playback, parsed2 = VCRRecorder(VCRConfig()).get_or_record(
         scenario=scenario,
@@ -320,6 +339,8 @@ def test_record_rejects_invalid_or_truncated_response(monkeypatch, tmp_path) -> 
             validate_response=validated,
         )
     assert not recorder.config.cassette_path("s").exists()
+    assert not recorder.config.staged_cassette_path("s").exists()
+    assert not recorder.config.staged_manifest_path.exists()
     rejected_files = list(
         (recorder.config.rejected_root / recorder.config.model_slug).glob("s__*.json")
     )
@@ -452,16 +473,7 @@ def test_none_mode_rejects_returned_model_substitution(monkeypatch, tmp_path) ->
 
 
 def test_playback_rejects_tampered_parsed_response(monkeypatch, tmp_path) -> None:
-    set_config_env(monkeypatch, tmp_path, "record")
-    scenario, path = scenario_file(tmp_path)
-    recorder = VCRRecorder(VCRConfig())
-    recorder.get_or_record(
-        scenario=scenario,
-        scenario_path=path,
-        request=spec(),
-        api_call=lambda req: attempt(response(), req),
-        validate_response=validated,
-    )
+    scenario, path, recorder = record_valid_cassette(monkeypatch, tmp_path)
     cassette_path = recorder.config.cassette_path("s")
     cassette = Cassette.load(cassette_path)
     Cassette(

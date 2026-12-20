@@ -13,6 +13,11 @@ sys.path.insert(0, str(ROOT))
 from scripts.vcr_paths import resolve_cassette_root  # noqa: E402
 from scripts.vcr_precommit import validate_model  # noqa: E402
 from tests.llm.models import BENCHMARK_MODELS, model_slug  # noqa: E402
+from tests.llm.vcr.publication import (  # noqa: E402
+    GENERATION_MARKER_NAME,
+    GenerationInvalidError,
+    verify_generation,
+)
 
 
 def unexpected_model_directories(root: Path) -> set[str]:
@@ -28,7 +33,7 @@ def unexpected_root_entries(root: Path) -> set[str]:
     if not root.exists():
         return set()
     expected_directories = {model_slug(model) for model in BENCHMARK_MODELS}
-    allowed_files = {".gitkeep"}
+    allowed_files = {".gitkeep", GENERATION_MARKER_NAME}
     unexpected: set[str] = set()
     for path in root.iterdir():
         if path.is_dir() and path.name in expected_directories:
@@ -55,7 +60,15 @@ def main(root: str | Path | None = None) -> int:
     manifests = list(effective_root.glob("*/_manifest.yaml"))
     extras = unexpected_model_directories(effective_root)
     root_extras = unexpected_root_entries(effective_root)
+    marker = effective_root / GENERATION_MARKER_NAME
     if not cassette_files and not manifests and not extras and not root_extras:
+        if marker.exists():
+            print(
+                "Cassette policy violation: a generation marker exists without any "
+                "published collection.",
+                file=sys.stderr,
+            )
+            return 1
         print("Cassette policy: no cassette matrix committed yet — deterministic CI only")
         return 0
 
@@ -66,6 +79,19 @@ def main(root: str | Path | None = None) -> int:
         for model in BENCHMARK_MODELS
         for error in validate_model(model, cassette_root=effective_root)
     )
+    if not errors and (cassette_files or manifests):
+        # The accepted collection must be one identifiable generation: a
+        # marker binding the exact content digest (#14). A partial, mixed or
+        # tampered tree is never reported as accepted.
+        try:
+            info = verify_generation(effective_root)
+            if not info.complete:
+                errors.append(
+                    "accepted generation is marked incomplete: the required "
+                    "matrix was never fully published"
+                )
+        except GenerationInvalidError as exc:
+            errors.append(f"generation marker validation failed: {exc}")
     if errors:
         print(
             "Cassette policy violation: partial, stale, extra or invalid matrix is committed.",

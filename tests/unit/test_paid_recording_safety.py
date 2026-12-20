@@ -8,6 +8,7 @@ import sys
 import tempfile
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -224,7 +225,11 @@ def test_cassette_policy_propagates_its_effective_root_to_validation(
         observed.append((model, cassette_root))
         return []
 
+    def fake_verify(root: Path):
+        return SimpleNamespace(complete=True)
+
     monkeypatch.setattr(check_cassette_policy, "validate_model", fake_validate)
+    monkeypatch.setattr(check_cassette_policy, "verify_generation", fake_verify)
 
     assert check_cassette_policy.main(cassette_root) == 0
     assert observed == [(model, cassette_root) for model in BENCHMARK_MODELS]

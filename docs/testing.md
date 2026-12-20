@@ -444,3 +444,83 @@ unieważnia stare artefakty.
 - Batch all-offline nie wymaga scope ani zapisywalnego ledger roota; płatny batch bez jawnego scope kończy się kodem 3 przed pierwszym żądaniem.
 - Reconciliation: wymagany DEAD owner w tym samym PID namespace i `LLM_RECONCILE_AUTHORITY`; konflikt finansowy nigdy nie jest reconciliowany.
 - Rejected diagnostics: body zredagowane, powód jako digest; surowy tekst odmowy nie trafia na dysk ani do artefaktów.
+
+## 13. Publikacja generacji kaset (#14)
+
+Accepted collection pod `VCR_CASSETTES_ROOT` jest publikowana jako **jedna
+zidentyfikowana generacja**. Plik `_generation.yaml` w korzeniu kolekcji wiąże
+stabilny `generation_id` (SHA-256 z digestu zawartości, generacji bazowej,
+flagi kompletności i rodzaju publikacji), digest wszystkich materiałów —
+również orphanów — oraz identyfikator operacji publikacji.
+
+### Jednostki publikacji
+
+| Operacja | Jednostka i gwarancja |
+|---|---|
+| Nagranie pojedynczej odpowiedzi | kandydat w stagingu; odtwarzalny, nigdy accepted |
+| Aktualizacja jednego modelu | kompletna generacja modelu (46 kaset + manifest) jako jedna promocja; cała wymagana macierz pozostaje spójna |
+| Refresh `--all-models` | cała wymagana kolekcja jako jedna logiczna publikacja, jeden punkt commit |
+| Weryfikacja i raport | jedna zidentyfikowana generacja; zmieszany odczyt jest jawnie odrzucany |
+
+### Staging, promocja, recovery
+
+- Kandydaci trafiają do `tests/llm/vcr/.vcr-publication/staging/` (katalog
+  koordynacyjny, gitignorowany; nadpisywany przez `VCR_STAGING_ROOT`).
+  Accepted root nie jest mutowany podczas zwykłego nagrywania ani odświeżania.
+- Promocja wymaga writer locka (`flock` na pliku o stabilnym inode), zgodności
+  `base_generation_id`, ponownego wyliczenia digestu kandydata po walidacji
+  (wykrycie podmiany po walidacji) oraz kanonicznej walidacji widoku
+  kandydata (`vcr_precommit`).
+- **Punkt commit** to atomowy replace `_generation.yaml`. Każdy zastępowany
+  plik ma wcześniej kopię rollback, a journal JSONL w
+  `.vcr-publication/journals/` zapisuje stany STAGED → PROMOTING → COMMITTED.
+- Po przerwaniu promocji czytelnik widzi jawną typed non-acceptance (treść bez
+  markera = błąd, nigdy „no matrix”). Recovery przywraca dokładne bajty
+  poprzedniej generacji lub rekonstruuje receipt po commicie:
+
+```bash
+python scripts/vcr_publication.py status
+python scripts/vcr_publication.py recover --cassette-root <root>
+```
+
+- Recovery nigdy nie zgaduje wyniku commitu, nie nadpisuje accepted roota, aby
+  wymusić PASS, i nie usuwa evidence odtwarzalności. Brak journala przy
+  niespójnym drzewie kończy się `recovery_required` (decyzja operatora).
+
+### Nagrywanie do stagingu
+
+`record_model.py` nagrywa do katalogu staged kandydata. Kompletny kandydat jest
+walidowany i publikowany automatycznie; niekompletny staging pozostaje do
+wznowienia i jest raportowany jako `staged_not_published` (osobno od accepted).
+Naprawa dokumentowana w sekcji 6 obsługuje teraz staged przestrzeń:
+
+```bash
+python scripts/record_model.py --model <model> --discard-staged-scenario <id>
+python scripts/record_model.py --model <model> --restart-staging
+```
+
+Obie komendy są offline: nie wymagają klucza API, scope ani jakiegokolwiek
+transportu i dotyczą wyłącznie staged kandydata, nigdy accepted collection.
+Raport sesji podaje `staged_candidate_cost` osobno od
+`accepted_manifest_cost`; koszt staged kaset jest wliczony do
+`model_session_paid`, bo każda z nich to opłacona próba.
+
+### Gwarancje i ograniczenia
+
+Zakres gwarancji: wyjątki aplikacji, błędy zapisu/rename, przerwanie procesu
+(nawet twarde `os._exit`/`kill`), stale/współbieżni współpracujący writerzy i
+czytelnicy na jednym lokalnym filesystem, wspierane lokalne systemy plików.
+Brak gwarancji: power-loss durability, distributed filesystem, ochrona przed
+dowolną manipulacją całego filesystemu przez zaufanego operatora. Recovery
+rozwiązuje przerwania aplikacyjne; utrata rollback copies przez zewnętrzną
+interwencję wymaga kwalifikowanej decyzji operatora, nigdy automatycznego
+naprawiania.
+
+### Czytelnicy
+
+`check_cassette_policy.py`, `verify_all_models.sh` i agregator dowodów
+weryfikują marker przeciwko rzeczywistemu digestowi zawartości. Playback w
+`verify_all_models.sh` czyta marker przed i po odczycie i zapisuje
+`accepted_generation_id` do `playback-manifest.json` — dowód nigdy nie powstaje
+dla zmieszanego drzewa. Zwykłe CI weryfikuje wyłącznie accepted generację;
+staging nie może obejść żadnej wymaganej bramki.

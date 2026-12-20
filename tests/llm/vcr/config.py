@@ -7,6 +7,7 @@ from os import environ
 from pathlib import Path
 
 from scripts.vcr_paths import resolve_cassette_root, resolve_rejected_root
+from tests.llm.vcr.publication import coordination_root_for
 
 from ..models import DEFAULT_MODEL, get_model_profile, model_slug
 
@@ -42,6 +43,26 @@ class VCRConfig:
 
     def cassette_path(self, scenario_id: str) -> Path:
         return self.model_directory / f"{scenario_id}.yaml"
+
+    # --- staged candidate locations (#14) --------------------------------
+    # Record mode never writes the accepted root: every cassette and manifest
+    # lands in the staged candidate directory until a validated promotion.
+
+    @property
+    def staging_record_root(self) -> Path:
+        """Collection root of staged candidates (one model directory each)."""
+        return coordination_root_for(self.cassettes_root) / "staging" / "record"
+
+    @property
+    def staging_model_directory(self) -> Path:
+        return self.staging_record_root / self.model_slug
+
+    @property
+    def staged_manifest_path(self) -> Path:
+        return self.staging_model_directory / "_manifest.yaml"
+
+    def staged_cassette_path(self, scenario_id: str) -> Path:
+        return self.staging_model_directory / f"{scenario_id}.yaml"
 
     @property
     def is_playback(self) -> bool:

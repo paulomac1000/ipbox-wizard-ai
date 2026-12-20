@@ -87,7 +87,9 @@ SUITE_POLICIES: tuple[SuitePolicy, ...] = (
         activation=Activation.NOT_ACTIVE,
         required=False,
         owner_issue=14,
-        reason="Cassette publication generations are owned by issue #14 and do not exist here.",
+        reason="The transactional publication capability (llm.recording.publication) is "
+        "delivered inside deterministic.unit; a broader standalone publication suite "
+        "remains not active.",
         required_milestones=(),
     ),
     SuitePolicy(

@@ -23,7 +23,7 @@ from scripts.migrate_vcr_provenance import (
     load_audit,
     qualify_reconstruction,
 )
-from scripts.refresh_vcr_metadata import refresh_model
+from scripts.refresh_vcr_metadata import refresh_models_with_publication
 from scripts.vcr_precommit import validate_model
 from tests.llm.client import LLMClient, LLMResponse, TransportAttempt
 from tests.llm.models import BENCHMARK_MODELS, model_slug
@@ -123,6 +123,11 @@ def _record_cassette(monkeypatch, tmp_path: Path, request: LLMRequestSpec | None
         api_call=lambda req: attempt(_response(), req),
         validate_response=_validated,
     )
+    # Simulate a promotion: downstream tests exercise the accepted view.
+    accepted = recorder.config.cassette_path("s")
+    accepted.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(recorder.config.staged_cassette_path("s"), accepted)
+    shutil.copy2(recorder.config.staged_manifest_path, recorder.config.manifest_path)
     return scenario, path, recorder
 
 
@@ -210,7 +215,7 @@ def test_refresh_cannot_relabel_a_historical_response(tmp_path, monkeypatch) -> 
         "SYSTEM_PROMPT",
         "INTEGRITY-REPRO material prompt change. " + runner_module.SYSTEM_PROMPT,
     )
-    counts = refresh_model(MODEL, write=True, cassette_root=root)
+    counts = refresh_models_with_publication((MODEL,), root, all_models=False)
 
     assert counts["historical"] == 46
     assert counts["exact"] == 0
@@ -230,9 +235,9 @@ def test_refresh_preserves_recorded_metadata_and_is_closed_under_rerun(
     _env(monkeypatch, tmp_path, "playback")
     monkeypatch.setenv("VCR_CASSETTES_ROOT", str(root))
     before = _recorded_fingerprint(root, MODEL)
-    first = refresh_model(MODEL, write=True, cassette_root=root)
+    first = refresh_models_with_publication((MODEL,), root, all_models=False)
     assert first["exact"] == 46
-    second = refresh_model(MODEL, write=True, cassette_root=root)
+    second = refresh_models_with_publication((MODEL,), root, all_models=False)
     assert second["changed"] == 0, "repeated refresh was not a no-op"
     assert _recorded_fingerprint(root, MODEL) == before
     assert validate_model(MODEL, cassette_root=root) == []
@@ -256,7 +261,7 @@ def test_refresh_refuses_incompatible_recorded_identity(tmp_path, monkeypatch) -
 # ------------------------------------------------------- C. compatibility
 def test_engine_only_change_with_identical_request_stays_exact(tmp_path, monkeypatch) -> None:
     root = _copy_matrix(tmp_path)
-    counts = refresh_model(MODEL, write=True, cassette_root=root)
+    counts = refresh_models_with_publication((MODEL,), root, all_models=False)
     assert counts["exact"] == 46
     assert counts["historical"] == 0
     assert validate_model(MODEL, cassette_root=root) == []
@@ -579,7 +584,7 @@ def test_recording_identity_is_bound_to_the_actual_transport_payload(monkeypatch
     runner = LLMTestRunner(client)
     runner.run_scenario(scenario_path)
 
-    cassette = Cassette.load(VCRConfig().cassette_path(str(scenario["meta"]["id"])))
+    cassette = Cassette.load(VCRConfig().staged_cassette_path(str(scenario["meta"]["id"])))
     assert captured["payload"] is not None
     assert cassette.recording.payload_identity_source == "captured-at-transport"
     assert cassette.recording.transport_payload_hash == transport_identity(captured["payload"])
@@ -626,6 +631,7 @@ def test_material_payload_mutation_at_transport_is_rejected(monkeypatch, tmp_pat
     with pytest.raises(RecordingRejectedError, match="transport payload identity"):
         runner.run_scenario(scenario_path)
     assert not VCRConfig().cassette_path(str(scenario["meta"]["id"])).exists()
+    assert not VCRConfig().staged_cassette_path(str(scenario["meta"]["id"])).exists()
 
 
 def test_playback_never_calls_the_transport(monkeypatch, tmp_path) -> None:
@@ -877,7 +883,7 @@ def test_report_counts_each_blocking_recording_once(tmp_path) -> None:
     from scripts.benchmark_report import summarize_model
 
     root = _copy_matrix(tmp_path)
-    refresh_model(MODEL, write=True, cassette_root=root)
+    refresh_models_with_publication((MODEL,), root, all_models=False)
     target = root / model_slug(MODEL) / f"{SCENARIO_ID}.yaml"
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     data["recording"]["provenance_status"] = "UNKNOWN"
@@ -909,7 +915,7 @@ def test_engine_change_invalidates_then_refresh_restores_without_touching_proven
     errors = validate_model(MODEL, cassette_root=root)
     assert errors, "engine change did not invalidate the cassette gate"
 
-    counts = refresh_model(MODEL, write=True, cassette_root=root)
+    counts = refresh_models_with_publication((MODEL,), root, all_models=False)
     assert counts["exact"] == 46
     assert validate_model(MODEL, cassette_root=root) == []
     assert _recorded_fingerprint(root, MODEL) == before

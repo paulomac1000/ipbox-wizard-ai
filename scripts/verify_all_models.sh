@@ -9,6 +9,17 @@ PY_CASSETTES
 export VCR_CASSETTES_ROOT="$vcr_cassettes_root"
 unset OPENROUTER_API_KEY || true
 
+# Reader-generation binding (#14): capture the accepted generation before any
+# playback and refuse to report a mixed read if it changes underneath us.
+generation_before="$("${PYTHON:-python}" - "$VCR_CASSETTES_ROOT" <<'PY_GEN'
+import sys
+from pathlib import Path
+from tests.llm.vcr.publication import read_generation
+info = read_generation(Path(sys.argv[1]))
+print("" if info is None else f"{info.generation_id} {info.collection_digest}")
+PY_GEN
+)"
+
 evidence_dir="${EVIDENCE_RUN_DIR:-}"
 manifest_tmp=""
 run_id="${EVIDENCE_RUN_ID:-local}"
@@ -53,16 +64,37 @@ PY_SLUG
   "${PYTHON:-python}" scripts/vcr_precommit.py --model "$model"
 done
 
+if [[ -n "$generation_before" ]]; then
+  "${PYTHON:-python}" - "$VCR_CASSETTES_ROOT" "$generation_before" <<'PY_VERIFY'
+import sys
+from pathlib import Path
+from tests.llm.vcr.publication import verify_generation
+root, before = Path(sys.argv[1]), sys.argv[2]
+generation_id, collection_digest = before.split()
+info = verify_generation(root)
+if info.generation_id != generation_id or info.collection_digest != collection_digest:
+    raise SystemExit(
+        "accepted generation changed during verification; refusing to report "
+        "a mixed read as accepted"
+    )
+print(f"generation binding ok: {generation_id[:12]}")
+PY_VERIFY
+fi
+
 if [[ -n "$evidence_dir" ]]; then
   "${PYTHON:-python}" - "$manifest_tmp" "$evidence_dir/playback-manifest.json" "$run_id" \
-    "$VCR_CASSETTES_ROOT" <<'PY_MANIFEST'
+    "$VCR_CASSETTES_ROOT" "$generation_before" <<'PY_MANIFEST'
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-tsv_path, output_path, run_id, cassette_root = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+tsv_path, output_path, run_id, cassette_root, generation_before = sys.argv[1:6]
 root = Path(cassette_root).resolve()
+marker_digest = None
+generation_id = None
+if generation_before.strip():
+    generation_id, marker_digest = generation_before.split()
 
 
 def sha256(path: Path) -> str:
@@ -91,11 +123,17 @@ for line in Path(tsv_path).read_text(encoding="utf-8").splitlines():
             "bytes": junit_path.stat().st_size,
         }
     )
+if marker_digest is not None and marker_digest != cassette_digest.hexdigest():
+    raise SystemExit(
+        "cassette set digest does not match the accepted generation marker; "
+        "refusing to publish verification evidence for a mixed tree"
+    )
 payload = {
     "schema_version": "playback-manifest/1",
     "run_id": run_id,
     "cassette_root": str(root),
     "cassette_set_digest": cassette_digest.hexdigest(),
+    "accepted_generation_id": generation_id,
     "entries": entries,
 }
 Path(output_path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

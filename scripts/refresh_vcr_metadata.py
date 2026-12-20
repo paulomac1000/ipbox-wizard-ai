@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -26,7 +27,8 @@ sys.path.insert(0, str(ROOT))
 
 from python_helper.report_metadata import engine_source_hash  # noqa: E402
 from scripts.vcr_paths import resolve_cassette_root  # noqa: E402
-from tests.llm.models import BENCHMARK_MODELS  # noqa: E402
+from scripts.vcr_precommit import validate_model  # noqa: E402
+from tests.llm.models import BENCHMARK_MODELS, model_slug  # noqa: E402
 from tests.llm.oracle import validate_scenario  # noqa: E402
 from tests.llm.runner import LLMTestRunner  # noqa: E402
 from tests.llm.vcr.cassette import Cassette, CassetteManifest  # noqa: E402
@@ -38,6 +40,18 @@ from tests.llm.vcr.provenance import (  # noqa: E402
     ValidationRecord,
     classify_compatibility,
     transport_identity,
+)
+from tests.llm.vcr.publication import (  # noqa: E402
+    GenerationError,
+    GenerationInvalidError,
+    collection_completeness,
+    compute_collection_digest,
+    coordination_root_for,
+    discard_candidate_view,
+    new_op_id,
+    promote,
+    read_generation,
+    stage_candidate_view,
 )
 
 SCENARIO_ROOT = ROOT / "tests/llm/scenarios"
@@ -91,14 +105,26 @@ def refresh_model(
     *,
     write: bool,
     cassette_root: str | Path | None = None,
+    staged_root: Path | None = None,
 ) -> dict[str, int]:
+    """Revalidate one model's derived metadata.
+
+    Without ``write`` the accepted collection is only read (dry run). With
+    ``write`` a staged copy of the model generation is refreshed: the accepted
+    root is never mutated directly (#14).
+    """
+    if write and staged_root is None:
+        raise RefreshContractError(
+            "write=True requires a staged candidate root; call through main()"
+        )
     effective_root = resolve_cassette_root(cassette_root)
+    process_root = staged_root if write else effective_root
     os.environ.update(
         {
             "LLM_PROVIDER": "openrouter",
             "LLM_MODEL": model,
             "VCR_MODE": "playback",
-            "VCR_CASSETTES_ROOT": str(effective_root),
+            "VCR_CASSETTES_ROOT": str(process_root),
             "IPBOX_CODE_REVISION": f"engine:{engine_source_hash(ROOT)}",
         }
     )
@@ -110,14 +136,23 @@ def refresh_model(
     counts = {"validated": 0, "exact": 0, "historical": 0, "changed": 0}
     incompatible: list[str] = []
 
+    # Inventory and identity checks always run against the accepted bytes so
+    # an inconsistent base is refused before anything is staged.
+    accepted_config_root = effective_root
     for scenario_path in sorted(SCENARIO_ROOT.glob("*.yaml")):
         scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
         validate_scenario(scenario)
         scenario_id = str(scenario["meta"]["id"])
         expected_ids.add(scenario_id)
-        cassette_path = config.cassette_path(scenario_id)
-        if not cassette_path.exists():
+        accepted_path = accepted_config_root / model_slug(model) / f"{scenario_id}.yaml"
+        if not accepted_path.exists():
             raise FileNotFoundError(f"{model}: missing cassette {scenario_id}")
+
+    for scenario_path in sorted(SCENARIO_ROOT.glob("*.yaml")):
+        scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
+        validate_scenario(scenario)
+        scenario_id = str(scenario["meta"]["id"])
+        cassette_path = config.cassette_path(scenario_id)
         cassette = Cassette.load(cassette_path)
         if cassette.meta.requested_model != model or cassette.meta.returned_model != model:
             raise ValueError(f"{model}/{scenario_id}: model identity mismatch")
@@ -160,7 +195,9 @@ def refresh_model(
             counts["historical"] += 1
         if not _materially_equal(refreshed, cassette):
             counts["changed"] += 1
-        if write:
+        if write and not _materially_equal(refreshed, cassette):
+            # Material change only: a validated_at-only difference never
+            # rewrites bytes and never creates a needless generation (#14).
             refreshed.save(cassette_path)
 
     actual_ids = {
@@ -176,11 +213,18 @@ def refresh_model(
             f"{sorted(incompatible)}; refusing to refresh"
         )
     if write:
-        manifest.save(config.manifest_path)
+        accepted_manifest = CassetteManifest.load(
+            accepted_config_root / model_slug(model) / "_manifest.yaml", model
+        )
+        if manifest.entries != accepted_manifest.entries:
+            manifest.save(config.manifest_path)
+        # When entries are unchanged the seeded staged manifest (an exact copy
+        # of the accepted manifest) stays in place: a no-op never creates a
+        # new generation and never rewrites material bytes.
     print(
         f"{model}: validated={counts['validated']}, exact={counts['exact']}, "
         f"historical_only={counts['historical']}, changed={counts['changed']}, "
-        f"write={write}, cassette_root={effective_root}"
+        f"write={write}, cassette_root={process_root}"
     )
     return counts
 
@@ -201,20 +245,160 @@ def main() -> int:
     except ValueError as exc:
         parser.error(str(exc))
     models = BENCHMARK_MODELS if args.all_models else (args.model,)
-    totals = {"validated": 0, "exact": 0, "historical": 0, "changed": 0}
     try:
-        for model in models:
-            counts = refresh_model(model, write=args.write, cassette_root=cassette_root)
-            for key in totals:
-                totals[key] += counts[key]
+        totals = refresh_models_with_publication(
+            models, cassette_root, all_models=args.all_models, write=args.write
+        )
     except RefreshContractError as exc:
         print(f"refresh refused: {exc}", file=sys.stderr)
+        return 1
+    except GenerationError as exc:
+        print(
+            f"publication refused ({type(exc).__name__}): {exc}\n"
+            "Accepted collection unchanged; staged candidates kept. Inspect "
+            "scripts/vcr_publication.py status / recover.",
+            file=sys.stderr,
+        )
         return 1
     print(
         "Total: validated={validated}, exact_request={exact}, "
         "historical_only={historical}, changed={changed}".format(**totals)
     )
     return 0
+
+
+def refresh_models_with_publication(
+    models: tuple[str, ...],
+    cassette_root: Path,
+    *,
+    all_models: bool,
+    write: bool = True,
+) -> dict[str, int]:
+    """Refresh derived metadata for ``models`` and publish one generation.
+
+    Shared by the CLI and tests: staging seed, per-model refresh, canonical
+    candidate validation and a single recoverable promotion (#14). Raises
+    RefreshContractError for refused refreshes and GenerationError for refused
+    publications; the accepted collection stays unchanged in both cases.
+    """
+    totals = {"validated": 0, "exact": 0, "historical": 0, "changed": 0}
+    coordination = coordination_root_for(cassette_root)
+    staged_root: Path | None = None
+    if write:
+        staged_root = coordination / "staging" / "refresh" / new_op_id()
+        staged_root.mkdir(parents=True, exist_ok=True)
+        # Seed each staged model dir as an exact copy of the accepted bytes.
+        for model in models:
+            accepted_dir = cassette_root / model_slug(model)
+            staged_dir = staged_root / model_slug(model)
+            staged_dir.mkdir(parents=True, exist_ok=True)
+            if accepted_dir.is_dir():
+                shutil.copytree(accepted_dir, staged_dir, dirs_exist_ok=True)
+    for model in models:
+        counts = refresh_model(
+            model,
+            write=write,
+            cassette_root=cassette_root,
+            staged_root=staged_root,
+        )
+        for key in totals:
+            totals[key] += counts[key]
+    if write and staged_root is not None:
+        _publish_refresh(cassette_root, coordination, staged_root, models, all_models=all_models)
+    return totals
+
+
+_HISTORICAL_ADMISSION_SIGNATURES = (
+    "does not match the exact current request",
+    "does not match the current payload",
+    "historical-only; not an exact-request recording",
+)
+
+
+def _structural_candidate_errors(model: str, view: Path) -> list[str]:
+    """Return candidate errors minus expected historical-only admission errors.
+
+    Structural problems (missing/orphan material, manifest inconsistency,
+    stale fingerprint/engine hash, tampered identity) still refuse the
+    publication; a refreshed historical-only recording does not.
+    """
+    errors = validate_model(model, cassette_root=str(view))
+    return [
+        error
+        for error in errors
+        if not any(signature in error for signature in _HISTORICAL_ADMISSION_SIGNATURES)
+    ]
+
+
+def _publish_refresh(
+    cassette_root: Path,
+    coordination: Path,
+    staged_root: Path,
+    models: tuple[str, ...],
+    *,
+    all_models: bool,
+) -> None:
+    """Validate the merged candidate view and promote one logical generation."""
+    scenario_ids = {
+        str((yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("meta", {}).get("id"))
+        for path in sorted(SCENARIO_ROOT.glob("*.yaml"))
+    }
+    overlays = {model_slug(model): staged_root / model_slug(model) for model in models}
+    op = new_op_id()
+    view = stage_candidate_view(cassette_root, coordination, op, overlays)
+    try:
+        digest = compute_collection_digest(view)
+        try:
+            base = read_generation(cassette_root)
+        except GenerationInvalidError:
+            # Legacy pre-marker content: an explicit FIRST promotion adopts it
+            # only when no interrupted promotion is in flight (the promotion
+            # itself re-checks under the writer lock).
+            base = None
+        if base is not None and base.collection_digest == digest:
+            # True no-op: the candidate view is byte-identical to the accepted
+            # generation. No needless generation, no rewritten bytes.
+            print(f"no-op: collection unchanged ({digest[:12]})")
+            return
+        # Canonical validation of every refreshed model inside the merged view.
+        # A historical-only refresh result is a legitimate, explicitly marked
+        # outcome (docs/testing.md §4): the exact-request admission errors are
+        # separated from structural errors — the release gate still refuses a
+        # historical-only baseline, but metadata publication may proceed.
+        for model in models:
+            errors = _structural_candidate_errors(model, view)
+            if errors:
+                raise RefreshContractError(
+                    f"staged candidate rejected by canonical validation for {model}: "
+                    + "; ".join(errors[:5])
+                )
+        base_id = base.generation_id if base is not None else None
+        models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
+        complete = collection_completeness(view, models_present, scenario_ids)
+        kind = "WHOLE_MATRIX" if all_models else "SINGLE_MODEL"
+        if base_id is None:
+            kind = "FIRST"
+        receipt = promote(
+            view,
+            cassette_root,
+            coordination,
+            publication_kind=kind,
+            complete=complete,
+            engine_source_hash=engine_source_hash(ROOT),
+            models=models_present,
+            required_scenarios=len(scenario_ids),
+            validated_digest=digest,
+            base_generation_id=base_id,
+            op_id=op,
+        )
+    finally:
+        discard_candidate_view(view)
+    print(
+        f"published generation {receipt.generation_id[:12]} "
+        f"(kind={receipt.publication_kind}, complete={receipt.complete}, "
+        f"base={receipt.base_generation_id[:12] if receipt.base_generation_id else None}, "
+        f"receipt={receipt.receipt_path})"
+    )
 
 
 if __name__ == "__main__":

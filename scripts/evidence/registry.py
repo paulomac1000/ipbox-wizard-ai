@@ -341,14 +341,38 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         capability_id="llm.recording.publication",
-        title="Cassette publication generations and promotion receipts",
-        invariant="Publication would require generation identity and promotion receipts.",
+        title="Transactional cassette generation publication",
+        invariant="The accepted collection is published as one identified generation with "
+        "validated candidates, a single commit point and typed recovery.",
         suite_id=DETERMINISTIC_UNIT_SUITE,
-        applicability=Applicability.NOT_APPLICABLE,
-        applicability_reason="Repository has no cassette publication or promotion mechanism; "
-        "owned by issue #14.",
-        not_implemented=True,
-        future_owner_issue=14,
+        unit_tests=(
+            "tests/unit/test_vcr_publication.py::"
+            "test_first_generation_promotion_binds_validated_bytes",
+            "tests/unit/test_vcr_publication.py::"
+            "test_single_model_publication_through_real_refresh_entrypoint",
+            "tests/unit/test_vcr_publication.py::"
+            "test_later_model_failure_leaves_accepted_collection_unchanged",
+            "tests/unit/test_vcr_publication.py::"
+            "test_candidate_substitution_after_validation_detected",
+            "tests/unit/test_vcr_publication.py::"
+            "test_two_concurrent_promotions_cannot_silently_lose_update",
+            "tests/unit/test_vcr_publication.py::"
+            "test_concurrent_recorders_do_not_lose_staged_manifest_entries",
+            "tests/unit/test_vcr_publication.py::"
+            "test_process_interruption_at_publication_boundaries_recovers_without_guessing",
+            "tests/unit/test_vcr_publication.py::"
+            "test_billed_cost_survives_publication_failure_and_resume_skips_transport",
+            "tests/unit/test_vcr_publication.py::test_policy_refuses_tampered_accepted_generation",
+        ),
+        evidence_kinds=(EvidenceKind.UNIT, EvidenceKind.CONTRACT),
+        limitations=(
+            "Publication is a single-writer cooperating protocol on one local filesystem; "
+            "it does not protect against arbitrary trusted-operator filesystem edits.",
+            "No power-loss durability or distributed-filesystem guarantee is claimed; "
+            "recovery resolves application crashes and process interruptions only.",
+            "Staged candidates are never accepted: an incomplete recording stays resumable "
+            "in the coordination area and is excluded from public artifacts.",
+        ),
     ),
     Capability(
         capability_id="tax.reference.independent_oracle",

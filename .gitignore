@@ -23,6 +23,10 @@ tmp/
 .omo/
 *.log
 
+# VCR publication coordination area (#14): staging candidates, promotion
+# journals, rollback copies and cooperating-writer locks. Never committed.
+.vcr-publication/
+
 # IDE and OS
 .vscode/
 .idea/
