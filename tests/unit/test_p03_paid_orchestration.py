@@ -133,6 +133,7 @@ def test_new_scope_records_only_missing_model(tmp_path: Path) -> None:
     result = _run(repo, env, total="1")
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-4000:]
     assert "NEW budget scope p03-new" in result.stdout
+    assert "incomplete_outcomes=0" in result.stdout
     assert len((tmp_path / "posts.log").read_text().splitlines()) == 1
 
     from tests.llm.attempt_ledger import AttemptLedger

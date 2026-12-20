@@ -431,6 +431,8 @@ def main() -> int:
     model_paid_text = "not_reported"
     global_paid_text = "not_reported"
     unresolved_count: int | None = None
+    summary_complete = False
+    summary_incomplete_outcomes = 0
     if ledger is None:
         ledger_state = "scope_not_inspected"
     else:
@@ -438,6 +440,8 @@ def main() -> int:
         integrity = summary.get("integrity")
         unresolved_count = summary.get("unresolved") if integrity == "complete" else None
         if integrity == "complete":
+            summary_complete = True
+            summary_incomplete_outcomes = int(summary.get("incomplete_outcomes", 0))
             ledger_state = f"complete_known_total=${summary['known_total']}"
             ledger_totals = ledger.totals()
             model_paid_text = f"${float(ledger_totals['per_model'].get(args.model, 0.0)):.6f}"
@@ -447,12 +451,18 @@ def main() -> int:
     unresolved_part = (
         "unresolved=not_reported" if unresolved_count is None else f"unresolved={unresolved_count}"
     )
+    incomplete_outcomes_text = (
+        "incomplete_outcomes=not_reported"
+        if summary_complete is False
+        else f"incomplete_outcomes={summary_incomplete_outcomes}"
+    )
     print(
         f"Model {args.model}: existing={skipped}, failed={len(set(failures))}, "
         f"accepted_manifest_cost=${accepted_total:.6f}, "
         f"model_session_paid={model_paid_text}, "
         f"global_session_paid={global_paid_text}, "
-        f"ledger_state={ledger_state}, {unresolved_part}, cassette_dir={model_dir}"
+        f"ledger_state={ledger_state}, {unresolved_part}, {incomplete_outcomes_text}, "
+        f"cassette_dir={model_dir}"
     )
     if failures:
         print("Failed scenarios:", ", ".join(sorted(set(failures))), file=sys.stderr)

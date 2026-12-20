@@ -41,6 +41,7 @@ def main() -> int:
                 "known_total": summary.get("known_total"),
                 "per_model": summary.get("per_model"),
                 "unresolved": summary.get("unresolved"),
+                "incomplete_outcomes": summary.get("incomplete_outcomes"),
                 "attempts": summary.get("attempts"),
                 "reason": summary.get("reason"),
             }
