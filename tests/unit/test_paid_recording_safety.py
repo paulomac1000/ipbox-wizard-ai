@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 from typing import ClassVar
 
@@ -26,7 +27,8 @@ from scripts.vcr_paths import (
     resolve_cassette_root,
     resolve_storage_path,
 )
-from tests.llm.client import LLMClient, PaidCostLimitError, TransportAttempt
+from tests.llm.attempt_ledger import AttemptLedger
+from tests.llm.client import LLMClient, PaidCostLimitError, ProviderResponseError, TransportAttempt
 from tests.llm.models import BENCHMARK_MODELS, model_slug
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.vcr.config import VCRConfig
@@ -34,6 +36,21 @@ from tests.llm.vcr.recorder import RecordingRejectedError, VCRRecorder
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "google/gemini-3-flash-preview"
+
+
+def _post(*args, **kwargs):
+    return requests.post(*args, **kwargs)
+
+
+def _paid_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> LLMClient:
+    per = os.environ["LLM_MAX_COST_PER_MODEL_USD"]
+    total = os.environ["LLM_MAX_TOTAL_COST_USD"]
+    scope = f"paid-test-{uuid.uuid4().hex[:8]}"
+    root = tmp_path / "ledger"
+    AttemptLedger.new_scope(scope, per_model_limit=per, total_limit=total, root=root)
+    monkeypatch.setenv("LLM_BUDGET_SCOPE_ID", scope)
+    monkeypatch.setenv("LLM_ATTEMPT_LEDGER_ROOT", str(root))
+    return LLMClient(enforce_cost_limits=True)
 
 
 def attempt(resp, request) -> TransportAttempt:
@@ -239,6 +256,7 @@ def test_default_rejected_root_is_user_scoped_temp_directory() -> None:
 
 class _Response:
     headers: ClassVar[dict[str, str]] = {"x-request-id": "req-billed-empty"}
+    status_code: ClassVar[int] = 200
 
     @staticmethod
     def raise_for_status() -> None:
@@ -275,10 +293,11 @@ def test_billed_empty_response_is_preserved_as_rejected_attempt(
         lambda *args, **kwargs: _Response(),
     )
 
-    billed = LLMClient().call({"model": MODEL})
+    billed = LLMClient(synthetic_transport=True, transport=_post).call({"model": MODEL})
     assert billed.content == ""
     assert billed.cost == pytest.approx(0.12)
-    assert billed.provider_error == "non-string content; refusal='provider refused'"
+    assert billed.provider_error.startswith("non-string content; refusal_sha256=")
+    assert "provider refused" not in billed.provider_error
 
     monkeypatch.setenv("VCR_MODE", "record")
     monkeypatch.setenv("LLM_MODEL", MODEL)
@@ -494,7 +513,7 @@ class _PaidResponse:
 
 
 def test_direct_live_client_accounts_cost_and_blocks_after_crossing_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
@@ -508,7 +527,7 @@ def test_direct_live_client_accounts_cost_and_blocks_after_crossing_limit(
         return _PaidResponse(0.12)
 
     monkeypatch.setattr("tests.llm.client.requests.post", post)
-    client = LLMClient(enforce_cost_limits=True)
+    client = _paid_client(monkeypatch, tmp_path)
 
     response = client.call({"model": MODEL})
     assert response.cost == pytest.approx(0.12)
@@ -520,7 +539,7 @@ def test_direct_live_client_accounts_cost_and_blocks_after_crossing_limit(
 
 
 def test_direct_live_client_accounts_and_enforces_total_cost_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
@@ -534,7 +553,7 @@ def test_direct_live_client_accounts_and_enforces_total_cost_limit(
         return _PaidResponse(0.12)
 
     monkeypatch.setattr("tests.llm.client.requests.post", post)
-    client = LLMClient(enforce_cost_limits=True)
+    client = _paid_client(monkeypatch, tmp_path)
 
     client.call({"model": MODEL})
     with pytest.raises(PaidCostLimitError, match=r"total paid \$0\.120000"):
@@ -545,7 +564,7 @@ def test_direct_live_client_accounts_and_enforces_total_cost_limit(
 
 
 def test_direct_live_client_accounts_http_error_cost_before_reraising(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
@@ -559,7 +578,7 @@ def test_direct_live_client_accounts_http_error_cost_before_reraising(
         return _PaidResponse(0.12, status_code=500)
 
     monkeypatch.setattr("tests.llm.client.requests.post", post)
-    client = LLMClient(enforce_cost_limits=True)
+    client = _paid_client(monkeypatch, tmp_path)
 
     with pytest.raises(requests.HTTPError, match="HTTP 500"):
         client.call({"model": MODEL})
@@ -571,7 +590,7 @@ def test_direct_live_client_accounts_http_error_cost_before_reraising(
 
 
 def test_direct_live_client_fails_closed_on_unparsable_http_error(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
@@ -589,7 +608,7 @@ def test_direct_live_client_fails_closed_on_unparsable_http_error(
         )
 
     monkeypatch.setattr("tests.llm.client.requests.post", post)
-    client = LLMClient(enforce_cost_limits=True)
+    client = _paid_client(monkeypatch, tmp_path)
 
     with pytest.raises(requests.HTTPError, match="HTTP 502"):
         client.call({"model": MODEL})
@@ -601,7 +620,7 @@ def test_direct_live_client_fails_closed_on_unparsable_http_error(
 
 
 def test_direct_live_client_fails_closed_when_provider_cost_is_missing(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
@@ -615,9 +634,10 @@ def test_direct_live_client_fails_closed_when_provider_cost_is_missing(
         return _PaidResponse(None)
 
     monkeypatch.setattr("tests.llm.client.requests.post", post)
-    client = LLMClient(enforce_cost_limits=True)
+    client = _paid_client(monkeypatch, tmp_path)
 
-    client.call({"model": MODEL})
+    with pytest.raises(ProviderResponseError, match="cost is not admissible"):
+        client.call({"model": MODEL})
     with pytest.raises(PaidCostLimitError, match="could not be cost-accounted"):
         client.raise_if_cost_limit_exceeded()
     with pytest.raises(PaidCostLimitError, match="could not be cost-accounted"):

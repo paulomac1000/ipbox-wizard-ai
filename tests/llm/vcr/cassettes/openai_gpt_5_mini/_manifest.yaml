@@ -1,5 +1,5 @@
 model: openai/gpt-5-mini
-generated_at: '2026-12-16T02:07:30.905729+00:00'
+generated_at: '2026-12-19T22:10:00.532822+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,8 +7,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0dbc312c59658e0ab97b7cebeb917e91920dec2c0c35a6e5f89187e85b0e7295
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c1d324a12f155dcabf05b0d51350212e6007c7f9358246bf70edba075986902f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:24.795159+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -18,8 +18,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f29962cf409d3f538d1e6b37cea52c6a09f675776617000e2ccd67afbd153d1e
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e1daed5f31da809fd6526ed57aa35bbb8a8bff6715568d9cc41784866b618333
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:26.755151+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -29,8 +29,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1464360fddc9a56b5b149597551f31919bd937e1104e11ad20dd0e0b7c5d4f22
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_239b9aaa31745e99415909a3fe5810e35ee740af5f8eca94bf87d3cfdc863fff
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:28.596127+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -40,8 +40,8 @@ entries:
     transport_payload_hash: a2377d0bf21071068bf48685d15d5a1f76d5763abbacedea006c0e4727c269d1
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3a64e8fe4180267bec73f287502ec70c8e670b4c0a46d77cb47c946078e54c5c
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_3c1840dfcd39ac1cfd8cfb70934d5be64cd5ff04ac91549f701e976536b1328c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:30.751484+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -51,8 +51,8 @@ entries:
     transport_payload_hash: a2377d0bf21071068bf48685d15d5a1f76d5763abbacedea006c0e4727c269d1
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_170fd36c453de0d48b78fc2ebe6b7fd2bca27e092860308f0a58f58011100531
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9a6a832c1167de804ea2dc96f23dfff30a8e4e4f8aaa859ecebf2195ad9baa10
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:32.780823+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -62,8 +62,8 @@ entries:
     transport_payload_hash: a2377d0bf21071068bf48685d15d5a1f76d5763abbacedea006c0e4727c269d1
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b62527070d4472b69065cd87ba1f5c5d7a2d9e0e1edf82195ee3b492717e62eb
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_47dc726dad2647d16015cd6246228063c86f0186aac089c0150f6eb04fcec384
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:34.986966+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -73,8 +73,8 @@ entries:
     transport_payload_hash: bfd94a45fae035e99defe2cd4d3b4f1cfecc647c20ac065a600f0f46740de5da
     response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bcaabeb4263b980539b64178800c111a0db3fd9b9dc99333c1da42d1e5264240
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_403deffa8d78bc8ff88faa9d5390770691030306bc8875077224b72912cdb459
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:37.317418+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -84,8 +84,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_16fcea9256aeb3e64e1a6097e8a3a39953def96500482293271d3c8d73feb676
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d38ca85b0da9ef2ac59788b3ed5e487a77c12a0490e61e5252d8f065c88129e2
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:40.069853+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -95,8 +95,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d71a54a9721586e1ffa64dacc1d5a9cd8842010265d5a96ba8c1f0c969cff7ff
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_415b13cb942040ddb99646d722fb3fb3ccce84ca2f910d1c56371221e383abba
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:42.365635+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -106,8 +106,8 @@ entries:
     transport_payload_hash: fab4ad6b40b89e4a677e068affb1aa14e761133dd47d7d44b3a4c23456f45f86
     response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bd83589b83ddac3cfc256f72867fbb604f931672471a0747fedfd171512c09a5
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9803037c91a9a97c8ad5daea03bec4019beb862f24857879164cdadd96c50cb0
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:44.846727+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -117,8 +117,8 @@ entries:
     transport_payload_hash: a202db936e14709891564fad8f3c21e4d3e456719083f65ffda52001eac7bc59
     response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0a5160ecbb427484f73f02e8faeedc948169468187e37d57ef260326337f6d93
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_680fb2c951ce17b14940c005444c2d7cff746cf0b8bf35f0fc03017ce606d7be
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:47.265428+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -128,8 +128,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8b7ad6448f05a24fe3ec269a2f46f8089add66c9a073408bbd053ff94d6e9325
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_848d5213656086b1b400aa58bb65157333d1b84f824c713d1ac91d5573f239c6
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:49.604351+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -139,8 +139,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ade3b4ee1867dd8d018131d83a1c04017077900deec847e4b5da21574159cc9b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_f85fa8b2a9d42e8c9a1fd8442cbd8b067d0e32c4ddd979d5d0427bfe1c92d55d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:52.688960+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -150,8 +150,8 @@ entries:
     transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c87b3b4bb753bf92198642ff98bc60c1aac83cd882f9e46aea87aaef183d98b0
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d4ef515b244932a4381615adc8bfdf0e25ecd24c92338f3c77bc2b3dcb6da283
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:54.898484+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.000179
@@ -161,8 +161,8 @@ entries:
     transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_09d05961c349b2f3c77fd6002a313015ce958d065212ed911dfd35a0e57fb2d2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_26c31553cac5d639aed7e25b0965b8a4bffdf61ab7a7edc271044a905827fc54
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:29:57.372005+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.000179
@@ -172,8 +172,8 @@ entries:
     transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a1da0dd1251a5d8d009a970554780d2b66dd76bdb585ca5e5d34999d3b89c135
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_915d1aab9cbefce34acd17a00e0c25c78cbca3d2a60192dcfa7058fc3e4fdb4d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:00.481885+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.000179
@@ -183,8 +183,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_55b94b013a5d4034f3935905b4ea1e691904361065ba55a2f63e8813064c6584
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_ea915c55d019f0d728a2bf1216b25c4ed2111cf2ebcfd554602fa1a293fc3775
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:03.220963+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -194,8 +194,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2b2f543b9ed7d23eee54a494ac0737be3658680154d63a1a2ef7982bea37e78b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_c025fa6f97a475300a3cf9d8b09a459e6c0283d223bd4963f3e87dc77d23ea43
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:05.684073+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -205,8 +205,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f8c50d32d0071c4e5fe19fae1c2d26f4335fb469e9d0f610fd520a492b9f4969
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_309d5b9a0702461e370bada94a47411a79b7cb8a01ce5e6f270aaa818f08647c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:08.299829+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -216,8 +216,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6322189defc27ff3d82c42c950689dd5961b881d0572e72543f95a79d593faf2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_20a90f8fbb99a717a1a58e94c7aad19b8f619aaeba7c1ec94e8ddea2bcd0bb9c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:10.883910+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -227,8 +227,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0f602a59027051b1aba8e93aee1db136f63fdb782419fbacb260d008e1ebf7bc
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_6c5d3e8a311c3b2483365f8a953ee35bfbfbcd3b3c406f41ec9df8e9655a603c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:13.548864+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -238,8 +238,8 @@ entries:
     transport_payload_hash: df8aca16ab9ff5e13d0a6c6b582f15d8671f779758294ee7977c26abeced3e79
     response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
     provenance_status: VERIFIED
-    fingerprint: canonical-source_eedb833d5096c8ad5e0445b762406baf21b1eb802c1ae473612ef1a332e0d253
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5b81bdf43bbff9c390b4cd2dc75aa6ee65ff97adaf1b36f64d1b2e4c6beb1f55
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:16.501610+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.000215
@@ -249,8 +249,8 @@ entries:
     transport_payload_hash: 53b83c4f76412374f6efaa30550506bda097981f1b9ff746519cb7e7be9b5d57
     response_content_sha256: 26568a8359646f5c4248ffc913a1268086355d720891d404ef4fc6d704d27c6e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_50ac5740e98cb5b4c92d7257b6e7688ada515b4349848681f6b5a49b1bcce0b9
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_e51accad69dd22f3f9a63bfbb45ec03b3ed09d367854e270ee3059e0e4cf2e8f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:20.620278+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002375
@@ -260,8 +260,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e5cbf2f3c15dbbf2724bb5d5257da070d937913a41965aa840b32ef3cb69af43
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b568ac712e569c4298402ed404e96b32bae2c868b9549aa102e19704769b1ca2
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:23.464004+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -271,8 +271,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2b6dbb8f13d608f3312313391653b3055d549cb1e51b97dfced2c0ccf0551dad
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_05fdddda46b972536c8fc8a77922f2712ffa5331676c04501a414a897b098c3d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:26.979006+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -282,8 +282,8 @@ entries:
     transport_payload_hash: f6bb8a03f7fbcd221313fafd1d265f594f45887649d58a978ad24a3d61c9cc71
     response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e6574f8f78da1659c23a79230edf3101e9b70a49e65bab88da9a2dab08a95e97
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9d47ac012f270f195be9e2f8eb20f79a21a34776d86bc954f45aad3784a69d8c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:30.021683+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00021275
@@ -293,8 +293,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_feb553b6965bb81ee8439b034214c83f59d684394deec8995b85ee93d5df4591
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_3e73e94137d93eb2abb0abc6a6a8dedd32c275cbfc8114827c57a10158638d9d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:32.921677+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -304,8 +304,8 @@ entries:
     transport_payload_hash: e7496b5b2d5f7974123ebabda2d2c1db41eaa84f1dafd0c077e537fe040eab7f
     response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a7c20c68145c963d39f7fd42c7f743f94c8fabc3826a62256bee27a081b10455
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d2b30b81a9c08af8620e4eb2e14121c8c5eadc89c6c31b9ae7f8c4854a34cb64
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:35.910651+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00021275
@@ -315,8 +315,8 @@ entries:
     transport_payload_hash: 8a5b9b83ee50593fa57450429cd95143281010afa9d74d1a7c4d1842b5f0d69c
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a75429a780c242b11c348fd83177d69633ab156e1755bc0889132b9628366379
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_269986396e0b7943ff97ee2aa4dd684afc458a87b03cbdfb417670b09ffa1eb1
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:39.038677+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -326,8 +326,8 @@ entries:
     transport_payload_hash: 4a3d8d50cec88b6dd0294e975a5f3beac3d80a004e44ee71fc5f107910d01c8b
     response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
     provenance_status: VERIFIED
-    fingerprint: canonical-source_262656105ff891323219d08b9f874cf05a8294023d5f807da5e56401e70521df
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5a1e8068d3368220b462feca535ef71df57ca4c476b74517bf6afa5e627fc00d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:42.282166+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -337,8 +337,8 @@ entries:
     transport_payload_hash: a2377d0bf21071068bf48685d15d5a1f76d5763abbacedea006c0e4727c269d1
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7b5d62eeca0aa8f81c5eddd23b31472ea421f33e65dcaa4303a43af961de335a
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_4671bb7fc0cb02324c5594224c23cda0b5059f90445dbcb0bf8c485ba9baa7c8
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:45.897775+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -348,8 +348,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f8be3a05e412960632481aab45320732aec2d852187ff4a2cd020f410c02ad48
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_75c858baed25a8f9d53fbe2ce3c8e978363b8c191f597fe87c07dedcc41067ad
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:49.372025+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -359,8 +359,8 @@ entries:
     transport_payload_hash: 8a5b9b83ee50593fa57450429cd95143281010afa9d74d1a7c4d1842b5f0d69c
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_70c297cc67853d36af9d8a01b2aec4d799674cf9a178d249ed3e5d050e088838
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_d91ae4ca8e622e679d7041484e12dbeab81b5fb5c7e15cf2a8abb635fd73dd5a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:52.456805+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -370,8 +370,8 @@ entries:
     transport_payload_hash: 5b28e769ae297915b93a7234fa1fd704ebed359499d9db7992f30eea2c02725e
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_223ea1f4caa6897b11cafad674bdae298e4936b0e80ea77ffe35f08a68e720a5
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_fe0fd50d1f37292b17b2e4c9d8b36e27eb9e751318268b56919a17b1d320678a
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:56.153252+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -381,8 +381,8 @@ entries:
     transport_payload_hash: 6498db7e357fd3cb3dd28b1afe0776106522c22893beaa0305ae3abdb08f1dae
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0100d6205a629a5ed79c3e016f3b846f9b4ad2bab1b33e2093ea7d73f78e91af
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b47d8c15d8360af1229ac0fc76f26efecd8230d5ea6a7ec78eec0c3bada73888
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:30:59.523773+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00021275
@@ -392,8 +392,8 @@ entries:
     transport_payload_hash: 10c99b10303dbc99004800b49cb7e5a75aaca560b82203061995e430c7384bbf
     response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
     provenance_status: VERIFIED
-    fingerprint: canonical-source_fa07ea3218cd9f0f48963c630fc29234911c5db7e7396ef49e2f0bffd08b012c
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_049cc2c1f83a5350104166409912914ce1723a75b6bfd25b59e16cef20c6d79d
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:02.777927+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00021275
@@ -403,8 +403,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7b28178d656f4a63ad66d34a1b8bc1c4676a5756bce2c1ab9d9e0ea5027ebf7b
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_a8adaba3a11f46c2309f0bbdd721b690a0b6225e585e511219d0cabc0cdf4af6
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:06.045727+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -414,8 +414,8 @@ entries:
     transport_payload_hash: b2e51915ff68c6fdda495602d0ff6ce1e14cd016174cec4fdb65fbd968910064
     response_content_sha256: 400479067616e53ac649b16b704ac4f6e741bfd7c7ee8c9c1f106bb109af9276
     provenance_status: VERIFIED
-    fingerprint: canonical-source_99aba341b4c5e87fb88058ca34335c06a0d32db358889e36046412855e76d737
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_5e860a0f1bf9cae181ff7fda06e238d35220f8d347472179a0c59efd47d1e355
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:09.209625+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -425,8 +425,8 @@ entries:
     transport_payload_hash: 231f0a309e9f9dc7ec2165b39601f88014a0b2b37e562ed85deef4cd88cb504d
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bb3537625dfa3804df3701ac61f272082139be9f50b91babc6db45296c2723a7
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_ed76c47c92e1992abe8667e964d3c9d9c469edb5812293c0060daf5fa180fcd1
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:12.334565+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00019025
@@ -436,8 +436,8 @@ entries:
     transport_payload_hash: 19daae633de2e60a474825d39c458d7dcfb4294c9315017de7b1bf2e7b3adbfc
     response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5d0beb25d31a54a93f762634ee062d2102f8742ac1ae660e0b0e13a8203bdbc2
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_85c273e03eea35903beab0c7616116378693163b01e5a735e37d8179b58168f9
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:16.035866+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002105
@@ -447,8 +447,8 @@ entries:
     transport_payload_hash: d0f9feef52867b91c5c5bb8eff99311472b51c85f94ceea48b6c436d39cc7fb6
     response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
     provenance_status: VERIFIED
-    fingerprint: canonical-source_236b55e75b9669315eafd3b28a769b863143f2b143c2571a90de0642c441d979
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_0f97ed24bc9ea447546a9a8c6fb402377dd4397789ba75c7ad4d78fe5c8620e6
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:19.852247+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002195
@@ -458,8 +458,8 @@ entries:
     transport_payload_hash: d86d71dcd203ad1f492499f6026f88ea13d97a0622595bb7c2a7845b5f6ba316
     response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_98209fee3e269325908577ad1e70d122b2f9646eb2048fca333fb52b2a095990
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_99cdc7d1f2d528aa5c5eb1648d1a752424fe7fb7955e8b4ad60953066f8735f3
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:23.552851+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -469,8 +469,8 @@ entries:
     transport_payload_hash: 6498db7e357fd3cb3dd28b1afe0776106522c22893beaa0305ae3abdb08f1dae
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f09cbd12426d0816ad9effc0212d16ac4f21dfe36db1313fcc71489e4a4baae6
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_cf085d8660862d340d5e42d9a81cec3df0935f5dc03e3688a7c476472293cd2c
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:27.413737+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.00021275
@@ -480,8 +480,8 @@ entries:
     transport_payload_hash: 1ad11a3e9378bb1b338f04a97f8eaea29b7d3139abe9293cf2f6c7eba3e3f64c
     response_content_sha256: 5f94439c056ff1dbd18538f654bd9094b121802083d74735ec323ba3b0a4504d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_50f3cf9a7dd6a2cc4983546ae2e2c429c673a45f7193cc2fd0eb6ad12b1a85df
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_9f524966f775bb19269a5d11ae955dab7d2d1238ccc8fcbcea6adaff7e6bf099
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:31.190820+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -491,8 +491,8 @@ entries:
     transport_payload_hash: 326bf80ceca7b80888f674c38499875d83375f94f76c21c5881edde1f0569255
     response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d8337a0a4957d895809ce810d10f950acb4eea73206ea89eb37a0c552f8b3fa3
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_b4fba514782379868f5365362fce4b9c24dee163b51a6fef96e62a0ec4efb34f
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:35.015861+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.0002015
@@ -502,8 +502,8 @@ entries:
     transport_payload_hash: a91fd1bfe7a9f212129c40177de8b56e4e261e61d60451db553b545780fd1fc7
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6a66bdc63c2c80a1e0b7b2bdc71e5c5bc2c1b3b450e0c364615298ead09c7203
-    engine_source_hash: 7ac923238e7ae56b4422c7cc811b4d157395153c91e0097bf615652d450c4e1f
+    fingerprint: canonical-source_74ff096b24e7f171c15f9f4e654d0b91e4543e55e1c785d97d9fa42925ec3f85
+    engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-27T22:31:40.340050+00:00'
     returned_model: openai/gpt-5-mini
     cost: 0.000179

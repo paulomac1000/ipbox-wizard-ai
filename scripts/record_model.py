@@ -24,6 +24,15 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.local_env import load_local_env  # noqa: E402
 from scripts.vcr_paths import resolve_rejected_root  # noqa: E402
+from tests.llm.attempt_ledger import (  # noqa: E402
+    LEDGER_ROOT_ENV,
+    SCOPE_ENV,
+    AttemptLedger,
+    BudgetBlockedError,
+    LedgerError,
+    UnknownCostBlockedError,
+    resolve_ledger_root,
+)
 from tests.llm.models import get_model_profile, model_slug  # noqa: E402
 from tests.llm.vcr.cassette import CassetteManifest  # noqa: E402
 
@@ -221,8 +230,9 @@ def _budget_exceeded(label: str, current: float, limit: float) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--model")
     parser.add_argument("--scenario")
+    parser.add_argument("--init-scope-only", action="store_true")
     parser.add_argument(
         "--max-cost-per-model-usd",
         type=float,
@@ -237,7 +247,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     load_local_env()
-    get_model_profile(args.model)
+    if not args.init_scope_only:
+        if not args.model:
+            parser.error("--model is required unless --init-scope-only is used")
+        get_model_profile(args.model)
 
     try:
         cassette_root = _cassette_root()
@@ -272,7 +285,7 @@ def main() -> int:
             "LLM_MAX_TOTAL_COST_USD": format(total_limit, ".17g"),
         }
     )
-    model_slug = slug(args.model)
+    model_slug = slug(args.model) if args.model else ""
     model_dir = cassette_root / model_slug
     started_at = time.time()
     try:
@@ -285,6 +298,53 @@ def main() -> int:
         parser.error(f"LLM_RECORDING_STARTED_AT must be a finite epoch number: {exc}")
     if session_started_at > started_at + 1:
         parser.error("LLM_RECORDING_STARTED_AT cannot be in the future")
+
+    # Durable budget scope is resolved lazily: pure offline validation of existing
+    # cassettes never needs a paid scope, but the first missing cassette does.
+    ledger_root = resolve_ledger_root(None)
+    ledger: AttemptLedger | None = None
+
+    def _ensure_ledger() -> AttemptLedger:
+        nonlocal ledger
+        if ledger is not None:
+            return ledger
+        explicit_scope = os.environ.get(SCOPE_ENV)
+        if explicit_scope:
+            scope_id = explicit_scope
+        else:
+            parser.error(
+                f"paid recording requires an explicit budget scope: set {SCOPE_ENV} "
+                "to an authorized scope id (NEW via LLM_BUDGET_NEW=1, otherwise RESUME); "
+                "a recording timestamp is never a budget authorization"
+            )
+        try:
+            if os.environ.get("LLM_BUDGET_NEW") == "1":
+                ledger = AttemptLedger.new_scope(
+                    scope_id,
+                    per_model_limit=per_model_limit,
+                    total_limit=total_limit,
+                    root=ledger_root,
+                )
+                print(f"NEW budget scope {scope_id}", flush=True)
+            else:
+                # An explicit scope without LLM_BUDGET_NEW means RESUME: a missing
+                # marker is a hard failure, never an implicit new budget.
+                ledger = AttemptLedger.resume(
+                    scope_id,
+                    per_model_limit=per_model_limit,
+                    total_limit=total_limit,
+                    root=ledger_root,
+                )
+                print(f"RESUME budget scope {scope_id}", flush=True)
+        except LedgerError as exc:
+            parser.error(str(exc))
+        env[SCOPE_ENV] = scope_id
+        env[LEDGER_ROOT_ENV] = str(ledger_root)
+        return ledger
+
+    if args.init_scope_only:
+        _ensure_ledger()
+        return 0
 
     try:
         scenarios = select_scenarios(list(SCENARIO_DIR.glob("*.yaml")), args.scenario)
@@ -328,20 +388,11 @@ def main() -> int:
         # Require a fresh process-level decision immediately before any missing
         # cassette can lead to a paid provider request.
         _require_paid_confirmation(parser)
-        model_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-            model=model_slug,
-        )
-        total_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-        )
-        if _budget_blocked(args.model, model_paid, per_model_limit) or _budget_blocked(
-            "whole recording session", total_paid, total_limit
-        ):
+        active_ledger = _ensure_ledger()
+        try:
+            active_ledger.check_budget(args.model)
+        except (BudgetBlockedError, UnknownCostBlockedError) as exc:
+            print(f"COST GUARD: {exc}", file=sys.stderr)
             failures.append(path.stem)
             break
 
@@ -359,42 +410,59 @@ def main() -> int:
             env,
         )
 
-        model_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-            model=model_slug,
-        )
-        total_paid = paid_cost_since(
-            cassette_root,
-            rejected_root,
-            since=session_started_at,
-        )
-        if (
-            code
-            or _budget_exceeded(args.model, model_paid, per_model_limit)
-            or _budget_exceeded("whole recording session", total_paid, total_limit)
-        ):
+        if code:
+            failures.append(path.stem)
+            break
+        try:
+            active_ledger.assert_qualified(args.model)
+        except (BudgetBlockedError, UnknownCostBlockedError) as exc:
+            print(
+                f"COST GUARD EXCEEDED: {exc}. The request that crossed the limit was "
+                "accounted and no further request will start.",
+                file=sys.stderr,
+            )
             failures.append(path.stem)
             break
 
     accepted_total = recorded_cost(model_dir, args.model)
-    model_session_paid = paid_cost_since(
-        cassette_root,
-        rejected_root,
-        since=session_started_at,
-        model=model_slug,
+    # Truthful accounting: distinguish proven-no-new-attempts, known spend,
+    # scope-not-inspected, unavailable history and unresolved attempts. A scope
+    # that was never read is never reported as zero spend.
+    model_paid_text = "not_reported"
+    global_paid_text = "not_reported"
+    unresolved_count: int | None = None
+    summary_complete = False
+    summary_incomplete_outcomes = 0
+    if ledger is None:
+        ledger_state = "scope_not_inspected"
+    else:
+        summary = AttemptLedger.summary(ledger.scope_id, ledger.root)
+        integrity = summary.get("integrity")
+        unresolved_count = summary.get("unresolved") if integrity == "complete" else None
+        if integrity == "complete":
+            summary_complete = True
+            summary_incomplete_outcomes = int(summary.get("incomplete_outcomes", 0))
+            ledger_state = f"complete_known_total=${summary['known_total']}"
+            ledger_totals = ledger.totals()
+            model_paid_text = f"${float(ledger_totals['per_model'].get(args.model, 0.0)):.6f}"
+            global_paid_text = f"${float(ledger_totals['total']):.6f}"
+        else:
+            ledger_state = f"history_{integrity}"
+    unresolved_part = (
+        "unresolved=not_reported" if unresolved_count is None else f"unresolved={unresolved_count}"
     )
-    global_session_paid = paid_cost_since(
-        cassette_root,
-        rejected_root,
-        since=session_started_at,
+    incomplete_outcomes_text = (
+        "incomplete_outcomes=not_reported"
+        if summary_complete is False
+        else f"incomplete_outcomes={summary_incomplete_outcomes}"
     )
     print(
         f"Model {args.model}: existing={skipped}, failed={len(set(failures))}, "
         f"accepted_manifest_cost=${accepted_total:.6f}, "
-        f"model_session_paid=${model_session_paid:.6f}, "
-        f"global_session_paid=${global_session_paid:.6f}, cassette_dir={model_dir}"
+        f"model_session_paid={model_paid_text}, "
+        f"global_session_paid={global_paid_text}, "
+        f"ledger_state={ledger_state}, {unresolved_part}, {incomplete_outcomes_text}, "
+        f"cassette_dir={model_dir}"
     )
     if failures:
         print("Failed scenarios:", ", ".join(sorted(set(failures))), file=sys.stderr)

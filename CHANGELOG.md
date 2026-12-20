@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.7.0 — 16 grudnia 2026
+
+### Provider response admission i trwały attempt ledger (#13)
+
+#### Korekcyjny cykl review (F01–F08, R5-F01–F03)
+
+- Authority locka: `lockId` wymagany dla każdego istniejącego scope (marker + treść `ledger.lock`), weryfikowany po `flock`, także przez `summary` i discovery; podmieniony lock dzieli wartości z markerem; historyczne scope bez `lockId` są nieobsługiwanym formatem legacy (fail-closed, bez niejawnej migracji). Stwierdzone ograniczenie: brak ochrony przed celowym przepisaniem całej historii przez zaufanego operatora.
+- R7 (niezależne review): koszt klasyfikowany przez ledger jako UNKNOWN nigdy nie wraca jako dopuszczalna odpowiedź — odpowiedź jest odrzucana przed publikacją kasety (z zachowaniem unresolved i zsanityzowanego rejected evidence); `summary` raportuje `incomplete_outcomes` (znany koszt bez terminal outcome); atrybucja scenariusza jest propagowana przez rzeczywisty runner (`scenario_id` per-call, nie tylko mutowalny stan klienta).
+- Wspólny kontrakt `reason_kind` unresolved (generic / unknown_cost / ambiguous_transport / cost_conflict / outcome_conflict) współdzielony przez wszystkie ścieżki zapisu i replay; replay nie nadaje już siły konfliktu zwykłemu unknown cost ani nie odrzuca ambiguous_transport.
+- Każda mutująca reconciliacja wymaga kwalifikowanego DEAD ownera w porównywalnym process view: rekord ownera zawiera PID namespace (`/proc/self/ns/pid`); obcy namespace, host i legacy rekordy bez `ns` są zawsze UNKNOWN/FOREIGN — brak PID nigdy nie dowodzi śmierci.
+- `resume` waliduje marker/header/limits/sequence/digest i wszystkie transitions pod lockiem przed zwróceniem handle; `summary`/`unresolved_scopes` czytają pod tym samym lockiem z shape-check head; tożsamość locka i journalu potwierdzana po inode także po uzyskaniu flock.
+- Orkiestracja: jawna autoryzacja NEW (`LLM_BUDGET_SCOPE_ID` + `LLM_BUDGET_NEW=1`) lub RESUME; timestamp nigdy nie jest autoryzacją budżetu; inwentarz scenariuszy zamiast liczenia plików; konfigurowany `VCR_CASSETTES_ROOT`; truthful reporting rozróżniający known spend / not-inspected / unavailable / unresolved.
+- Fakturowana odmowa (refusal) zachowuje znany koszt w ledgerze i zostawia zsanityzowany rejected-attempt record (redakcja body, powód tylko jako digest) bez akceptowanej kasety.
+- Workflow uploaduje wyłącznie public-safe allowlistę (sanitized accounting summary + evidence run); operacyjne journal i rejected diagnostics nie są publikowane.
+- Kanoniczna offline revalidation odświeżyła 368 bloków validation bez zmian surowej odpowiedzi, `recorded_at`, kosztu ani request identity.
+
+
+- Zamknięto obejście odmowy: odpowiedź HTTP 200 z poprawnym JSON w `message.content` i niepustym `message.refusal` była wcześniej akceptowana. Teraz jawna odmowa blokuje akceptację, a tekst odmowy nie jest utrwalany (diagnostyka przez skrócony digest).
+- Malformed payloady (brak/pusty/zły `choices`, nie-obiektowy `choice`/`message`) dają kontrolowany `ProviderResponseError` zamiast przypadkowego `AttributeError`/`KeyError`/`TypeError`. Null/pusty `refusal` pozostaje brakiem odmowy.
+- Dodano trwały ledger fizycznych prób (`tests/llm/attempt_ledger.py`): każda próba transportowa otrzymuje trwały `attempt_id` przed wysłaniem, a znany koszt jest rozliczany przed parserem, błędem HTTP i odrzuceniem.
+- Koszt ZERO / KNOWN_NONZERO / UNKNOWN jest niezależny od wyniku wykonania; UNKNOWN blokuje kolejne płatne wywołania w scope do jawnego reconciliation. Sprzeczne rozliczenie tego samego `attempt_id` staje się `unresolved`, zamiast podwójnie liczyć.
+- Budget scope jest jawny (`LLM_BUDGET_SCOPE_ID` / `LLM_RECORDING_STARTED_AT`) i współdzielony przez `record_all_models.sh`, `record_model.py` i procesy potomne; admission i zapis odbywają się pod blokadą POSIX, a nie na podstawie mtime.
+- Regresja cross-process: płatny błąd HTTP przed utworzeniem `LLMResponse` pozostaje rozliczony w kolejnym procesie i blokuje dalsze requesty; UNKNOWN również blokuje; pozostały budżet nadal dopuszcza request.
+- Retry są rozliczane osobno, bez podwójnego liczenia reprezentacji accepted/rejected; awaria zapisu ledgera fail-closed, corrupt state odrzucany.
+- Zachowano pełną macierz VCR 8 × 46 = 368 kaset bez zmian surowej odpowiedzi, kosztu, `recorded_at` ani provenance; `llm.recording.attempt_accounting.durable` jest teraz `DIRECT` w raporcie dowodów.
+- Utwardzono zakres budżetu: jawny `LLM_BUDGET_SCOPE_ID`; nowy scope wymaga `LLM_BUDGET_NEW=1`, a sam identyfikator oznacza RESUME i brak historii jest twardym błędem — retry/resume nie resetuje budżetu.
+- Reconciliation wymaga referencji `operator:<token>`, nie obniża znanego kosztu i nie dotyczy prób in-flight; ledger waliduje schema, przejścia i kwoty jako `Decimal`, a brak kosztu nie jest zerem.
+- Retry ograniczono do 429/503/ConnectTimeout z ograniczonym `Retry-After`; read timeout i zerwane połączenie pozostają `UNKNOWN`. Diagnostyka odmowy to wyłącznie digest.
+- Utwardzono scope: `NEW` wiąże marker z nagłówkiem `ledgerId`; `RESUME` wymaga zgodnej historii i nie traktuje jej braku jako zerowego spendu. Storage jest walidowany (właściciel, uprawnienia, brak symlinków).
+- Reconciliation wymaga `LLM_RECONCILE_AUTHORITY` zgodnego z `operator:<token>`, nie obniża znanego kosztu i nie dotyczy aktywnej próby; znany koszt pozostaje widoczny także przy konflikcie outcome.
+- Transport: redirecty 3xx są odrzucane bez follow-up POST; klient z kluczem API bez ledgera jest odrzucany; `Retry-After` ograniczony.
+- Orkiestracja: scope tworzony dokładnie raz (`--init-scope-only`), dzieci wznawiają; workflow nie resetuje budżetu przy rerunie i nie publikuje operacyjnego ledgera.
+- Domknięto kontrakt: historia ledgera jest weryfikowana przy każdym dostępie (otwarty handle po utracie dziennika fail-closed), właściciel próby ma jawną klasyfikację ACTIVE/DEAD/UNKNOWN/FOREIGN, a syntetyczny transport wymaga wstrzykniętego fake'a. Ledger używa kanonicznego `transport_identity` #12.
+- Zakres: bez płatnych wywołań, bez zmiany silnika podatkowego, bez implementacji #14/#18.
+
 ## 0.6.0 — 16 grudnia 2026
 
 ### Niezmienne provenance nagrań VCR i rozdzielona rewalidacja offline (#12)
