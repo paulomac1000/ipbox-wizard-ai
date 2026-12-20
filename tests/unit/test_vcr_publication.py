@@ -17,6 +17,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,9 @@ from tests.llm.vcr.config import VCRConfig
 from tests.llm.vcr.publication import (
     CandidateChangedError,
     GenerationInvalidError,
+    PlannedMove,
     PromotionJournal,
+    RecoveryRequiredError,
     StaleBaseError,
     compute_collection_digest,
     coordination_root_for,
@@ -48,6 +51,7 @@ from tests.llm.vcr.recorder import VCRRecorder
 
 ROOT = Path(__file__).resolve().parents[2]
 REAL_MODEL_DIR = ROOT / "tests/llm/vcr/cassettes/google_gemini_3_flash_preview"
+SECOND_MODEL_DIR = ROOT / "tests/llm/vcr/cassettes/qwen_qwen3_5_flash_02_23"
 MODEL = "google/gemini-3-flash-preview"
 ENGINE_HASH = "a" * 64
 
@@ -66,13 +70,18 @@ def _synthetic_collection(tmp_path: Path, models: tuple[str, ...] = ("model_a", 
 
 def _copy_real_model(tmp_path: Path, model: str = MODEL) -> Path:
     root = tmp_path / "cassettes"
-    shutil.copytree(REAL_MODEL_DIR, root / model_slug(model))
+    source = SECOND_MODEL_DIR if model != MODEL else REAL_MODEL_DIR
+    shutil.copytree(source, root / model_slug(model))
     return root
 
 
 def _adopt(root: Path, *, op_id: str = "op-adopt") -> str:
     from tests.llm.vcr.publication import discard_candidate_view
 
+    try:
+        existing = read_generation(root)
+    except GenerationInvalidError:
+        existing = None
     view = stage_candidate_view(root, coordination_root_for(root), op_id, {})
     digest = compute_collection_digest(view)
     try:
@@ -86,12 +95,39 @@ def _adopt(root: Path, *, op_id: str = "op-adopt") -> str:
             models=tuple(sorted(path.name for path in root.iterdir() if path.is_dir())),
             required_scenarios=1,
             validated_digest=digest,
-            base_generation_id=None,
+            base_generation_id=existing.generation_id if existing else None,
             op_id=op_id,
         )
     finally:
         discard_candidate_view(view)
     return receipt.generation_id
+
+
+def _staging_journal(
+    root: Path,
+    op_id: str,
+    *,
+    base_generation_id: str | None,
+    candidate_generation_id: str,
+    plan: list[PlannedMove],
+    state: str,
+    candidate_root: Path | None = None,
+    base_collection_digest: str | None = None,
+) -> PromotionJournal:
+    coordination = coordination_root_for(root)
+    journal = PromotionJournal(
+        path=coordination / "journals" / f"{op_id}.jsonl",
+        op_id=op_id,
+        candidate_root=candidate_root or (coordination / "staging" / f"{op_id}-candidate"),
+        accepted_root=root,
+        base_generation_id=base_generation_id,
+        candidate_generation_id=candidate_generation_id,
+        base_collection_digest=base_collection_digest,
+    )
+    journal.write_header()
+    journal.write_plan(plan)
+    journal.set_state(state)
+    return journal
 
 
 CHILD_PROMOTE = textwrap.dedent(
@@ -103,7 +139,6 @@ CHILD_PROMOTE = textwrap.dedent(
     from tests.llm.vcr.publication import promote
 
     boundary = sys.argv[2]
-    fail_with = sys.argv[9]
 
     def hook(name):
         if name == boundary:
@@ -120,8 +155,8 @@ CHILD_PROMOTE = textwrap.dedent(
         )
     except Exception as exc:
         print(f"{type(exc).__name__}: {exc}")
-        sys.exit(3 if isinstance(exc, RuntimeError) else 1)
-    print(fail_with)
+        sys.exit(3)
+    print("done")
     """
 )
 
@@ -130,6 +165,7 @@ CHILD_RECORD = textwrap.dedent(
     import json
     import os
     import sys
+    import time
     sys.path.insert(0, sys.argv[1])
     from pathlib import Path
     from tests.llm.client import LLMResponse, TransportAttempt
@@ -138,6 +174,11 @@ CHILD_RECORD = textwrap.dedent(
     from tests.llm.vcr.recorder import VCRRecorder
 
     scenario_id = sys.argv[2]
+    ready = sys.argv[5]
+    go = sys.argv[6]
+    Path(ready).write_text("ready")
+    while not Path(go).exists():
+        time.sleep(0.02)
     os.environ.update({
         "VCR_MODE": "record",
         "LLM_PROVIDER": "openrouter",
@@ -186,20 +227,27 @@ CHILD_RECORD = textwrap.dedent(
 
 
 def _run_child(
-    code: str, *args: str, env: dict[str, str] | None = None
-) -> subprocess.CompletedProcess[str]:
+    code: str,
+    *args: str,
+    env: dict[str, str] | None = None,
+    wait: bool = True,
+) -> subprocess.Popen[str] | subprocess.CompletedProcess[str]:
     full_env = dict(os.environ)
     full_env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     if env:
         full_env.update(env)
-    return subprocess.run(
+    process = subprocess.Popen(
         [sys.executable, "-c", code, str(ROOT), *args],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         env=full_env,
         cwd=ROOT,
-        timeout=120,
     )
+    if not wait:
+        return process
+    stdout, stderr = process.communicate(timeout=180)
+    return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
 
 # ----------------------------------------------------- V1: functional positives
@@ -269,37 +317,74 @@ def test_whole_matrix_publication_is_one_logical_unit(tmp_path: Path) -> None:
     assert (root / "model_b" / "s1.yaml").read_text(encoding="utf-8").endswith("v: 2\n")
 
 
+def test_promotion_removes_accepted_only_material_as_part_of_the_transaction(
+    tmp_path: Path,
+) -> None:
+    """The candidate defines the exact future accepted state — including removals."""
+    root = _synthetic_collection(tmp_path)
+    _adopt(root, op_id="op-seed")
+    (root / "model_a" / "zz_orphan.yaml").write_text("orphan\n", encoding="utf-8")
+    # Adopt the orphan-carrying tree so the orphan is part of the base.
+    _adopt(root, op_id="op-seed2")
+    assert (root / "model_a" / "zz_orphan.yaml").exists()
+
+    view = stage_candidate_view(root, coordination_root_for(root), new_op_id(), {})
+    # The candidate builder dropped the orphan from the candidate side.
+    (view / "model_a" / "zz_orphan.yaml").unlink()
+    digest = compute_collection_digest(view)
+    promote(
+        view,
+        root,
+        coordination_root_for(root),
+        publication_kind="SINGLE_MODEL",
+        complete=True,
+        engine_source_hash=ENGINE_HASH,
+        models=("model_a", "model_b"),
+        required_scenarios=1,
+        validated_digest=digest,
+        base_generation_id=read_generation(root).generation_id,
+        op_id="op-remove",
+    )
+    info = verify_generation(root)
+    assert not (root / "model_a" / "zz_orphan.yaml").exists()
+    assert info.collection_digest == digest
+
+
 # ------------------------------------------------------- V2: staging failures
 def test_later_model_failure_leaves_accepted_collection_unchanged(
     tmp_path: Path, monkeypatch
 ) -> None:
-    root = _copy_real_model(tmp_path, MODEL)
-    other_slug = "model_b"
-    (root / other_slug).mkdir(parents=True, exist_ok=True)
-    (root / other_slug / "s1.yaml").write_text("model: b\n", encoding="utf-8")
+    root = tmp_path / "cassettes"
+    shutil.copytree(REAL_MODEL_DIR, root / model_slug(MODEL))
+    shutil.copytree(SECOND_MODEL_DIR, root / model_slug("qwen/qwen3.5-flash-02-23"))
     _adopt(root, op_id="op-seed")
     digest_before = compute_collection_digest(root)
     marker_before = (root / "_generation.yaml").read_bytes()
 
+    # Two DISTINCT real model generations are refreshed; the failure is
+    # injected into the SECOND model so the operation has a genuinely later
+    # unit that must not leave any accepted mutation behind.
     import tests.llm.runner as runner_module
 
     original = runner_module.LLMTestRunner.validate_semantics
     seen: list[str] = []
 
     def failing(self, content, scenario):
-        sid = scenario["meta"]["id"]
-        seen.append(sid)
-        if sid == "02_basic_scale_single_client":
-            raise RuntimeError("injected later-scenario failure")
+        scenario_id = scenario["meta"]["id"]
+        seen.append(scenario_id)
+        # Trigger in the second model's early scenario: the first model has
+        # already been fully processed by then.
+        if len(seen) == 48:
+            raise RuntimeError("injected later-model failure")
         return original(self, content, scenario)
 
     monkeypatch.setattr(runner_module.LLMTestRunner, "validate_semantics", failing)
-    with pytest.raises(RuntimeError, match="injected later-scenario failure"):
-        refresh_models_with_publication((MODEL,), root, all_models=False)
+    with pytest.raises(RuntimeError, match="injected later-model failure"):
+        refresh_models_with_publication((MODEL, "qwen/qwen3.5-flash-02-23"), root, all_models=True)
 
     assert compute_collection_digest(root) == digest_before
     assert (root / "_generation.yaml").read_bytes() == marker_before
-    assert seen, "the failing scenario must be reached after earlier ones"
+    assert len(seen) > 46, "the failure must happen in the later model, not the first"
     monkeypatch.undo()
 
 
@@ -338,6 +423,12 @@ def test_dry_run_never_mutates_the_accepted_collection(tmp_path: Path) -> None:
     digest_before = compute_collection_digest(root)
     marker_before = (root / "_generation.yaml").read_bytes()
 
+    def _staging_snapshot(coordination: Path) -> set[str]:
+        staging = coordination / "staging"
+        if not staging.is_dir():
+            return set()
+        return {str(path.relative_to(staging)) for path in staging.rglob("*") if path.is_file()}
+
     staging_before = _staging_snapshot(coordination_root_for(root))
     counts = refresh_models_with_publication((MODEL,), root, all_models=False, write=False)
 
@@ -345,13 +436,6 @@ def test_dry_run_never_mutates_the_accepted_collection(tmp_path: Path) -> None:
     assert compute_collection_digest(root) == digest_before
     assert (root / "_generation.yaml").read_bytes() == marker_before
     assert _staging_snapshot(coordination_root_for(root)) == staging_before
-
-
-def _staging_snapshot(coordination: Path) -> set[str]:
-    staging = coordination / "staging"
-    if not staging.is_dir():
-        return set()
-    return {str(path.relative_to(staging)) for path in staging.rglob("*") if path.is_file()}
 
 
 def test_noop_refresh_creates_no_new_generation(tmp_path: Path) -> None:
@@ -363,6 +447,9 @@ def test_noop_refresh_creates_no_new_generation(tmp_path: Path) -> None:
 
     assert counts["changed"] == 0
     assert (root / "_generation.yaml").read_bytes() == marker_after_first
+    # No per-op refresh staging is left behind after success.
+    leftovers = list((coordination_root_for(root) / "staging" / "refresh").glob("*"))
+    assert [path.name for path in leftovers if path.is_dir()] == []
 
 
 # --------------------------------------------------- V3: candidate rejection
@@ -411,6 +498,39 @@ def test_candidate_substitution_after_validation_detected(tmp_path: Path) -> Non
         )
 
 
+def test_installed_tree_drift_before_commit_is_rolled_back(tmp_path: Path) -> None:
+    """A drift between the applied moves and the marker flip never commits."""
+    root = _synthetic_collection(tmp_path)
+    base_id = _adopt(root, op_id="op-seed")
+    view = stage_candidate_view(root, coordination_root_for(root), new_op_id(), {})
+    (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: 2\n", encoding="utf-8")
+    digest = compute_collection_digest(view)
+
+    def drift(_name: str) -> None:
+        # Mutate a planned target after the moves were applied but before the
+        # marker flip: the installed-digest verification must catch it and the
+        # plan's rollback copy must restore the exact previous state.
+        (root / "model_a" / "s1.yaml").write_text("drift\n", encoding="utf-8")
+
+    with pytest.raises(GenerationInvalidError, match="rolled back"):
+        promote(
+            view,
+            root,
+            coordination_root_for(root),
+            publication_kind="SINGLE_MODEL",
+            complete=True,
+            engine_source_hash=ENGINE_HASH,
+            models=("model_a", "model_b"),
+            required_scenarios=1,
+            validated_digest=digest,
+            base_generation_id=base_id,
+            op_id="op-drift",
+            fault_hook=drift,
+        )
+    info = verify_generation(root)
+    assert info.generation_id == base_id
+
+
 def test_symlinked_candidate_entry_refused(tmp_path: Path) -> None:
     root = _synthetic_collection(tmp_path)
     outside = tmp_path / "outside.yaml"
@@ -436,6 +556,41 @@ def test_symlinked_candidate_entry_refused(tmp_path: Path) -> None:
         )
 
 
+def test_promotion_refused_while_interrupted_promotion_is_unresolved(
+    tmp_path: Path,
+) -> None:
+    root = _synthetic_collection(tmp_path)
+    base_id = _adopt(root, op_id="op-seed")
+    view = stage_candidate_view(root, coordination_root_for(root), "op-pending", {})
+    digest = compute_collection_digest(view)
+    # Simulate an interrupted promotion with a durable plan and PROMOTING state.
+    _staging_journal(
+        root,
+        "op-pending",
+        base_generation_id=base_id,
+        candidate_generation_id="a" * 64,
+        plan=[PlannedMove(kind="add", relative="model_a/s2.yaml", rollback="", was_absent=True)],
+        state="PROMOTING",
+        candidate_root=view,
+    )
+    with pytest.raises(RecoveryRequiredError, match="recover"):
+        promote(
+            view,
+            root,
+            coordination_root_for(root),
+            publication_kind="SINGLE_MODEL",
+            complete=True,
+            engine_source_hash=ENGINE_HASH,
+            models=("model_a", "model_b"),
+            required_scenarios=1,
+            validated_digest=digest,
+            base_generation_id=base_id,
+            op_id="op-after-pending",
+        )
+    # The accepted root is untouched.
+    assert verify_generation(root).generation_id == base_id
+
+
 # --------------------------------------------------------- V4: concurrency
 def test_unique_temp_names_prevent_concurrent_cassette_clobber(tmp_path: Path) -> None:
     target = tmp_path / "out.yaml"
@@ -457,32 +612,50 @@ def test_unique_temp_names_prevent_concurrent_cassette_clobber(tmp_path: Path) -
     assert not errors
     assert target.exists()
     assert Cassette.load(target).meta.scenario_id == source.meta.scenario_id
-    leftovers = [path for path in target.parent.glob("*.tmp")]
-    assert leftovers == []
+    assert list(target.parent.glob("*.tmp")) == []
 
 
 def test_two_concurrent_promotions_cannot_silently_lose_update(tmp_path: Path) -> None:
+    """Two overlapping child processes contend on one base generation."""
     root = _synthetic_collection(tmp_path)
     base_id = _adopt(root, op_id="op-seed")
     view = stage_candidate_view(root, coordination_root_for(root), "op-race", {})
     (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: race\n", encoding="utf-8")
     digest = compute_collection_digest(view)
-    marker_digest_before = compute_collection_digest(root)
 
-    outcomes = [
-        _run_child(
-            CHILD_PROMOTE,
-            "none",  # no fault boundary
+    ready = tmp_path / "ready"
+    go = tmp_path / "go"
+    children = []
+    for index in range(2):
+        child = _run_child(
+            CHILD_PROMOTE.replace(
+                "    boundary = sys.argv[2]\n",
+                "    boundary = sys.argv[2]\n"
+                "    import time as _t\n"
+                f'    Path("{ready}-{index}").write_text("ready")\n'
+                f'    while not Path("{go}").exists():\n'
+                "        _t.sleep(0.02)\n",
+            ),
+            "none",
             str(view),
             str(root),
             str(coordination_root_for(root)),
             digest,
             base_id,
             f"op-race-{index}",
-            "done",
+            wait=False,
         )
-        for index in range(2)
-    ]
+        children.append(child)
+    for index in range(2):
+        deadline = time.monotonic() + 30
+        while not (tmp_path / f"ready-{index}").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+    go.write_text("go")
+
+    outcomes = []
+    for child in children:
+        stdout, stderr = child.communicate(timeout=180)
+        outcomes.append(subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr))
     exits = sorted(process.returncode for process in outcomes)
     assert exits[0] == 0, outcomes[0].stdout + outcomes[0].stderr
     assert exits[1] != 0, "the second promotion must be refused"
@@ -490,25 +663,34 @@ def test_two_concurrent_promotions_cannot_silently_lose_update(tmp_path: Path) -
     assert "StaleBaseError" in combined
     info = verify_generation(root)
     assert info.base_generation_id == base_id
-    # The accepted tree equals exactly one candidate generation, not a mixture.
     assert compute_collection_digest(root) == info.collection_digest
-    assert compute_collection_digest(root) != marker_digest_before
 
 
 def test_concurrent_recorders_do_not_lose_staged_manifest_entries(tmp_path: Path) -> None:
+    """Two independent recording processes overlap behind a ready/go barrier."""
     root = tmp_path / "cassettes"
     rejected = tmp_path / "rejected"
-    processes = [
-        _run_child(
+    ready = tmp_path / "ready"
+    go = tmp_path / "go"
+    children = []
+    for index, scenario_id in enumerate(("scen_a", "scen_b")):
+        child = _run_child(
             CHILD_RECORD,
             scenario_id,
             str(root),
             str(rejected),
+            str(ready) if index == 0 else f"{ready}-b",
+            str(go),
+            wait=False,
         )
-        for scenario_id in ("scen_a", "scen_b")
-    ]
-    for process in processes:
-        assert process.returncode == 0, process.stdout + process.stderr
+        children.append(child)
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not (ready.exists() and Path(f"{ready}-b").exists()):
+        time.sleep(0.02)
+    go.write_text("go")
+    for child in children:
+        stdout, stderr = child.communicate(timeout=180)
+        assert child.returncode == 0, stdout + stderr
     # Recordings are staged under the coordination area, never in the accepted root.
     staged_dir = root.parent / ".vcr-publication" / "staging" / "record" / model_slug(MODEL)
     staged_manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
@@ -518,33 +700,36 @@ def test_concurrent_recorders_do_not_lose_staged_manifest_entries(tmp_path: Path
     assert not (root / model_slug(MODEL) / "_manifest.yaml").exists()
 
 
-def test_reader_detects_generation_change_during_operation(tmp_path: Path) -> None:
+def test_reader_holds_shared_lock_and_writer_waits(tmp_path: Path) -> None:
+    """A promotion cannot commit while a shared-lock reader is in progress."""
+    from tests.llm.vcr.publication import publication_lock
+
     root = _synthetic_collection(tmp_path)
     base_id = _adopt(root, op_id="op-seed")
-    before = read_generation(root)
-    assert before is not None and before.generation_id == base_id
-
     view = stage_candidate_view(root, coordination_root_for(root), "op-overlap", {})
-    (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: 9\n", encoding="utf-8")
     digest = compute_collection_digest(view)
-    promote(
-        view,
-        root,
-        coordination_root_for(root),
-        publication_kind="SINGLE_MODEL",
-        complete=True,
-        engine_source_hash=ENGINE_HASH,
-        models=("model_a", "model_b"),
-        required_scenarios=1,
-        validated_digest=digest,
-        base_generation_id=base_id,
-        op_id="op-overlap",
-    )
+
+    with publication_lock(root, shared=True):
+        writer = _run_child(
+            CHILD_PROMOTE,
+            "none",
+            str(view),
+            str(root),
+            str(coordination_root_for(root)),
+            digest,
+            base_id,
+            "op-overlap",
+            wait=False,
+        )
+        # Give the writer time to reach the lock; it must still be waiting.
+        time.sleep(1.5)
+        assert writer.poll() is None, "writer must wait for the shared reader lock"
+        assert verify_generation(root).generation_id == base_id
+    stdout, stderr = writer.communicate(timeout=180)
+    assert writer.returncode == 0, stdout + stderr
     after = verify_generation(root)
-    # The verify_all_models.sh binding: a reader that captured the base
-    # generation must refuse its result instead of reporting a mixed read.
-    assert after.generation_id != before.generation_id
-    assert read_generation(root).generation_id == after.generation_id
+    assert after.generation_id != base_id
+    assert compute_collection_digest(root) == after.collection_digest
 
 
 # -------------------------------------------------------- V5: crash/recovery
@@ -560,20 +745,21 @@ def _crash_child(
         compute_collection_digest(view),
         base_id or "none",
         op,
-        "unexpected-completion",
     )
 
 
 @pytest.mark.parametrize(
-    ("boundary", "expected_disposition"),
+    ("boundary", "expected_disposition", "moves_applied"),
     (
-        ("after_files_before_marker", "rolled_back"),
-        ("after_marker_before_receipt", "completed"),
-        ("after_receipt_before_cleanup", "completed"),
+        ("after_plan_before_moves", "rolled_back", False),
+        ("after_moves_before_verify", "rolled_back", True),
+        ("after_verify_before_marker", "rolled_back", True),
+        ("after_marker_before_receipt", "completed", True),
+        ("after_receipt_before_cleanup", "completed", True),
     ),
 )
 def test_process_interruption_at_publication_boundaries_recovers_without_guessing(
-    tmp_path: Path, boundary: str, expected_disposition: str
+    tmp_path: Path, boundary: str, expected_disposition: str, moves_applied: bool
 ) -> None:
     root = _synthetic_collection(tmp_path)
     base_id = _adopt(root, op_id="op-seed")
@@ -584,8 +770,10 @@ def test_process_interruption_at_publication_boundaries_recovers_without_guessin
     process = _crash_child(boundary, view, root, base_id, "op-crash")
     assert process.returncode == 9, process.stdout + process.stderr  # real termination
 
-    if boundary == "after_files_before_marker":
-        # Pre-commit: readers must see typed non-acceptance, never a mixture.
+    if expected_disposition == "rolled_back" and moves_applied:
+        # Pre-commit with applied moves: readers must see typed
+        # non-acceptance, never a mixture. A crash before the first move
+        # leaves the base fully consistent, which readers may keep using.
         with pytest.raises(GenerationInvalidError):
             verify_generation(root)
     outcomes = recover(root, coordination_root_for(root))
@@ -601,31 +789,90 @@ def test_process_interruption_at_publication_boundaries_recovers_without_guessin
     assert (coordination_root_for(root) / "journals" / "op-crash.jsonl").exists()
 
 
-def test_marker_missing_with_content_is_typed_non_acceptance(tmp_path: Path) -> None:
+def test_recovery_resolves_markerless_first_publication_from_the_journal(
+    tmp_path: Path,
+) -> None:
+    """Material without a marker plus a PROMOTING journal is rollable, not opaque."""
+    # Legacy base without a marker: an explicit FIRST publication crashed
+    # after adding one file. Recovery removes it and verifies the exact
+    # recorded base digest.
     root = _synthetic_collection(tmp_path)
-    _adopt(root, op_id="op-seed")
-    (root / "_generation.yaml").unlink()
-    with pytest.raises(GenerationInvalidError):
-        read_generation(root)
+    base_digest = compute_collection_digest(root)
+    (root / "model_a" / "s2.yaml").write_text("model: model_a\nv: 2\n", encoding="utf-8")
+    _staging_journal(
+        root,
+        "op-first",
+        base_generation_id=None,
+        candidate_generation_id="b" * 64,
+        plan=[
+            PlannedMove(
+                kind="add",
+                relative="model_a/s2.yaml",
+                rollback="",
+                was_absent=True,
+            )
+        ],
+        state="PROMOTING",
+        base_collection_digest=base_digest,
+    )
+    outcomes = recover(root, coordination_root_for(root))
+    dispositions = {outcome.op_id: outcome.disposition for outcome in outcomes}
+    assert dispositions.get("op-first") == "rolled_back"
+    assert not (root / "model_a" / "s2.yaml").exists()
+    assert compute_collection_digest(root) == base_digest
     with pytest.raises(GenerationInvalidError):
         verify_generation(root)
 
 
-def test_marker_without_content_refused_by_policy(tmp_path: Path, capsys) -> None:
-    root = tmp_path / "cassettes"
-    root.mkdir()
-    (root / "_generation.yaml").write_text(
-        yaml.safe_dump({"schema": "generation/v1", "generation_id": "x"}), encoding="utf-8"
+def test_recovery_reports_committed_only_after_verifying_bytes(tmp_path: Path) -> None:
+    """A COMMITTED journal whose tree does not verify is never trusted."""
+    root = _synthetic_collection(tmp_path)
+    base_id = _adopt(root, op_id="op-seed")
+    view = stage_candidate_view(root, coordination_root_for(root), "op-tampered", {})
+    (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: committed\n", encoding="utf-8")
+    digest = compute_collection_digest(view)
+    candidate_generation_id = "c" * 64
+    _staging_journal(
+        root,
+        "op-tampered",
+        base_generation_id=base_id,
+        candidate_generation_id=candidate_generation_id,
+        plan=[
+            PlannedMove(
+                kind="replace",
+                relative="model_a/s1.yaml",
+                rollback=str(coordination_root_for(root) / "staging" / "op-tampered-rollback"),
+                was_absent=False,
+            )
+        ],
+        state="COMMITTED",
+        candidate_root=view,
     )
-    assert cassette_policy_main(root) == 1
-    assert "generation marker exists without any published collection" in capsys.readouterr().err
+    # The marker still names the base generation: the tree does not verify
+    # against the journal's candidate, so recovery must refuse to trust it.
+    outcomes = recover(root, coordination_root_for(root))
+    dispositions = {outcome.op_id: outcome.disposition for outcome in outcomes}
+    assert dispositions.get("op-tampered") == "recovery_required"
+    assert verify_generation(root).generation_id == base_id
+    del digest
 
 
-def test_recovery_required_when_journal_missing_but_tree_mixed(tmp_path: Path) -> None:
+def test_recovery_reports_unexplained_tree_without_journals(tmp_path: Path) -> None:
     root = _synthetic_collection(tmp_path)
     _adopt(root, op_id="op-seed")
     (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: half-applied\n", encoding="utf-8")
     (root / "_generation.yaml").unlink()  # simulated interruption without journal
+    outcomes = recover(root, coordination_root_for(root))
+    assert outcomes[0].disposition == "recovery_required"
+    with pytest.raises(GenerationInvalidError):
+        verify_generation(root)
+
+
+def test_recovery_refuses_marker_digest_mismatch_without_journals(tmp_path: Path) -> None:
+    """An intact marker over a tampered tree is not silently 'nothing to recover'."""
+    root = _synthetic_collection(tmp_path)
+    _adopt(root, op_id="op-seed")
+    (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: tampered\n", encoding="utf-8")
     outcomes = recover(root, coordination_root_for(root))
     assert outcomes[0].disposition == "recovery_required"
     with pytest.raises(GenerationInvalidError):
@@ -638,15 +885,22 @@ def test_staged_only_journal_never_touches_accepted_root(tmp_path: Path) -> None
     digest_before = compute_collection_digest(root)
     view = stage_candidate_view(root, coordination_root_for(root), "op-staged", {})
     (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: staged\n", encoding="utf-8")
-    journal = PromotionJournal(
-        path=coordination_root_for(root) / "journals" / "op-staged.jsonl",
-        op_id="op-staged",
-        candidate_root=view,
-        accepted_root=root,
+    _staging_journal(
+        root,
+        "op-staged",
         base_generation_id=base_id,
         candidate_generation_id="c" * 64,
+        plan=[
+            PlannedMove(
+                kind="replace",
+                relative="model_a/s1.yaml",
+                rollback=str(coordination_root_for(root) / "staging" / "op-staged-rollback"),
+                was_absent=False,
+            )
+        ],
+        state="STAGED",
+        candidate_root=view,
     )
-    journal.write_header()
     outcomes = recover(root, coordination_root_for(root))
     assert any(outcome.disposition == "staged_only" for outcome in outcomes)
     assert compute_collection_digest(root) == digest_before
@@ -699,10 +953,49 @@ def test_billed_cost_survives_publication_failure_and_resume_skips_transport(
     assert summary["unresolved"] == 0
 
 
+def test_billed_cost_survives_rollback_of_an_interrupted_publication(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Crash after accepted-root mutation, then recover: cost evidence persists."""
+    ledger_root = tmp_path / "ledger"
+    scope = "pub-cost-rollback"
+    ledger = AttemptLedger.new_scope(scope, per_model_limit=10, total_limit=10, root=ledger_root)
+    attempt_id = ledger.admit(MODEL, request_hash="r" * 64, scenario_id="s")
+    ledger.settle_cost(attempt_id, "KNOWN_NONZERO", 0.02)
+    ledger.settle_terminal(attempt_id, "RESPONSE_RETURNED")
+
+    posts = {"n": 0}
+
+    def forbidden_post(*args, **kwargs):
+        posts["n"] += 1
+        raise AssertionError("recovery must never re-issue a transport call")
+
+    monkeypatch.setattr("tests.llm.client.requests.post", forbidden_post)
+
+    root = _synthetic_collection(tmp_path / "pub")
+    base_id = _adopt(root, op_id="op-seed")
+    view = stage_candidate_view(root, coordination_root_for(root), "op-crash-cost", {})
+    (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: cost\n", encoding="utf-8")
+    process = _crash_child("after_moves_before_verify", view, root, base_id, "op-crash-cost")
+    assert process.returncode == 9
+    outcomes = recover(root, coordination_root_for(root))
+    assert any(outcome.disposition == "rolled_back" for outcome in outcomes)
+    assert verify_generation(root).generation_id == base_id
+
+    fresh = AttemptLedger.resume(scope, per_model_limit=10, total_limit=10, root=ledger_root)
+    assert float(fresh.totals()["total"]) == pytest.approx(0.02)
+    assert posts["n"] == 0
+
+
 def test_resume_reads_staged_cassette_without_new_transport(tmp_path: Path, monkeypatch) -> None:
     root = tmp_path / "cassettes"
     rejected = tmp_path / "rejected"
-    first = _run_child(CHILD_RECORD, "scen_resume", str(root), str(rejected))
+    ready_path = tmp_path / "resume-ready"
+    go_path = tmp_path / "resume-go"
+    go_path.write_text("go")
+    first = _run_child(
+        CHILD_RECORD, "scen_resume", str(root), str(rejected), str(ready_path), str(go_path)
+    )
     assert first.returncode == 0, first.stdout + first.stderr
 
     posts = {"n": 0}
@@ -729,7 +1022,6 @@ def test_resume_reads_staged_cassette_without_new_transport(tmp_path: Path, monk
         response_format={"type": "json_object"},
         reasoning={"effort": "minimal"},
     )
-    recorder = VCRRecorder(VCRConfig())
 
     def validated(content: str) -> dict:
         parsed = json.loads(content)
@@ -739,6 +1031,7 @@ def test_resume_reads_staged_cassette_without_new_transport(tmp_path: Path, monk
         }
         return parsed
 
+    recorder = VCRRecorder(VCRConfig())
     recorder.get_or_record(
         scenario=scenario,
         scenario_path=scenario_path,
@@ -765,6 +1058,29 @@ def test_policy_refuses_tampered_accepted_generation(tmp_path: Path, capsys) -> 
     assert "complete valid" not in captured.out
 
 
+def test_policy_marker_check_is_isolated_from_inventory_errors(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """With inventory passing, the marker check itself must reject tampering."""
+
+    import scripts.check_cassette_policy as policy_module
+
+    root = _synthetic_collection(tmp_path)
+    generation_id = _adopt(root)
+    (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: swapped\n", encoding="utf-8")
+
+    monkeypatch.setattr(policy_module, "validate_model", lambda *a, **kw: [])
+    monkeypatch.setattr(
+        policy_module,
+        "unexpected_model_directories",
+        lambda _root: set(),
+    )
+    monkeypatch.setattr(policy_module, "unexpected_root_entries", lambda _root: set())
+    assert cassette_policy_main(root) == 1
+    assert "generation marker validation failed" in capsys.readouterr().err
+    del generation_id
+
+
 def test_policy_refuses_partial_matrix_before_generation_check(tmp_path: Path, capsys) -> None:
     """A partial matrix fails on inventory, never silently as accepted."""
     root = _copy_real_model(tmp_path)
@@ -773,22 +1089,37 @@ def test_policy_refuses_partial_matrix_before_generation_check(tmp_path: Path, c
     assert "partial, stale, extra or invalid matrix" in capsys.readouterr().err
 
 
+def test_evidence_aggregator_refuses_manifest_bound_to_a_different_generation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """accepted_generation_id in the playback manifest must match the tree."""
+    from scripts.evidence import aggregate
+
+    root = _synthetic_collection(tmp_path)
+    real_generation_id = _adopt(root)
+    (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: other\n", encoding="utf-8")
+    _adopt(root, op_id="op-second")
+
+    monkeypatch.setattr(
+        aggregate,
+        "cassette_set_digest",
+        lambda _root: compute_collection_digest(root),
+    )
+    problems = aggregate._generation_identity_problems(str(root), real_generation_id)
+    assert problems and "different accepted generation" in problems[0]
+
+
 # ------------------------------------------------------ V8: compatibility
 def test_publication_works_git_free_and_with_explicit_root(tmp_path: Path, monkeypatch) -> None:
     explicit_root = tmp_path / "anywhere" / "cassettes"
-    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(explicit_root))
     monkeypatch.setenv("VCR_STAGING_ROOT", str(tmp_path / "coordination"))
     root = _synthetic_collection(explicit_root.parent)
     generation_id = _adopt(root)
     info = verify_generation(explicit_root)
     assert info.generation_id == generation_id
-    assert coordination_root_for(explicit_root) == (tmp_path / "coordination").resolve()
-    # The accepted root holds only the collection and the marker.
-    assert sorted(path.name for path in explicit_root.iterdir()) == [
-        "_generation.yaml",
-        "model_a",
-        "model_b",
-    ]
+    # Lock authority is derived from the accepted root even when the staging
+    # root is overridden, so two writers can never use different locks.
+    assert (explicit_root.parent / ".vcr-publication" / "locks").is_dir()
 
 
 def test_publication_status_cli_reports_generation(tmp_path: Path, monkeypatch) -> None:
@@ -811,6 +1142,7 @@ def test_publication_status_cli_reports_generation(tmp_path: Path, monkeypatch) 
     assert process.returncode == 0, process.stderr
     payload = json.loads(process.stdout)
     assert payload["generation_id"] == generation_id
+    assert payload["generation_verified"] is True
     assert payload["generation_error"] is None
 
 

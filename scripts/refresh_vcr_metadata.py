@@ -13,6 +13,7 @@ It is never relabelled with a request identity the model never received.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -44,6 +45,7 @@ from tests.llm.vcr.provenance import (  # noqa: E402
 from tests.llm.vcr.publication import (  # noqa: E402
     GenerationError,
     GenerationInvalidError,
+    atomic_write_text,
     collection_completeness,
     compute_collection_digest,
     coordination_root_for,
@@ -287,6 +289,17 @@ def refresh_models_with_publication(
     if write:
         staged_root = coordination / "staging" / "refresh" / new_op_id()
         staged_root.mkdir(parents=True, exist_ok=True)
+        # The staged refresh is bound to the accepted generation it seeded
+        # from: a concurrent promotion between seeding and publication is a
+        # stale candidate, never a silent revert of the newer generation.
+        atomic_write_text(
+            coordination / "staging" / "refresh" / f"{staged_root.name}.base.json",
+            json.dumps(
+                {"base_generation_id": _current_base_id(cassette_root)},
+                sort_keys=True,
+            )
+            + "\n",
+        )
         # Seed each staged model dir as an exact copy of the accepted bytes.
         for model in models:
             accepted_dir = cassette_root / model_slug(model)
@@ -305,7 +318,21 @@ def refresh_models_with_publication(
             totals[key] += counts[key]
     if write and staged_root is not None:
         _publish_refresh(cassette_root, coordination, staged_root, models, all_models=all_models)
+        # Cleanup only after a successful promotion; refused publications keep
+        # the staged candidates for inspection.
+        shutil.rmtree(staged_root, ignore_errors=True)
+        (coordination / "staging" / "refresh" / f"{staged_root.name}.base.json").unlink(
+            missing_ok=True
+        )
     return totals
+
+
+def _current_base_id(cassette_root: Path) -> str | None:
+    try:
+        base = read_generation(cassette_root)
+    except GenerationInvalidError:
+        return None
+    return base.generation_id if base is not None else None
 
 
 _HISTORICAL_ADMISSION_SIGNATURES = (
@@ -343,18 +370,27 @@ def _publish_refresh(
         str((yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("meta", {}).get("id"))
         for path in sorted(SCENARIO_ROOT.glob("*.yaml"))
     }
+    base_file = coordination / "staging" / "refresh" / f"{staged_root.name}.base.json"
+    recorded_base: str | None = None
+    if base_file.exists():
+        payload = json.loads(base_file.read_text(encoding="utf-8"))
+        recorded_base = payload.get("base_generation_id") or None
+    current_base = _current_base_id(cassette_root)
+    if recorded_base is not None and recorded_base != current_base:
+        raise GenerationError(
+            f"staged refresh was seeded from generation {recorded_base[:12]} but the "
+            f"accepted generation is now {current_base[:12] if current_base else None}; "
+            "rerun the refresh against the new base"
+        )
     overlays = {model_slug(model): staged_root / model_slug(model) for model in models}
     op = new_op_id()
     view = stage_candidate_view(cassette_root, coordination, op, overlays)
     try:
         digest = compute_collection_digest(view)
-        try:
-            base = read_generation(cassette_root)
-        except GenerationInvalidError:
-            # Legacy pre-marker content: an explicit FIRST promotion adopts it
-            # only when no interrupted promotion is in flight (the promotion
-            # itself re-checks under the writer lock).
-            base = None
+        # _current_base_id tolerates legacy pre-marker roots (explicit FIRST
+        # adoption); the promotion re-checks the base under the writer lock.
+        base_id = _current_base_id(cassette_root)
+        base = read_generation(cassette_root) if base_id is not None else None
         if base is not None and base.collection_digest == digest:
             # True no-op: the candidate view is byte-identical to the accepted
             # generation. No needless generation, no rewritten bytes.
@@ -372,9 +408,9 @@ def _publish_refresh(
                     f"staged candidate rejected by canonical validation for {model}: "
                     + "; ".join(errors[:5])
                 )
-        base_id = base.generation_id if base is not None else None
         models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
-        complete = collection_completeness(view, models_present, scenario_ids)
+        required_slugs = tuple(model_slug(model) for model in BENCHMARK_MODELS)
+        complete = collection_completeness(view, required_slugs, scenario_ids)
         kind = "WHOLE_MATRIX" if all_models else "SINGLE_MODEL"
         if base_id is None:
             kind = "FIRST"

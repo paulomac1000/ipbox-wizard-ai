@@ -60,6 +60,7 @@ from tests.llm.vcr.provenance import (  # noqa: E402
     transport_identity,
 )
 from tests.llm.vcr.publication import (  # noqa: E402
+    GenerationInvalidError,
     collection_completeness,
     compute_collection_digest,
     coordination_root_for,
@@ -600,9 +601,16 @@ def _publish_migration(
             for path in sorted(SCENARIO_ROOT.glob("*.yaml"))
         }
         digest = compute_collection_digest(view)
-        base = read_generation(cassette_root)
+        # read_generation on a legacy pre-marker root raises; an explicit
+        # FIRST migration adopts it via base None (promote re-checks under
+        # the writer lock).
+        try:
+            base = read_generation(cassette_root)
+        except GenerationInvalidError:
+            base = None
         base_id = base.generation_id if base is not None else None
         models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
+        required_slugs = tuple(model_slug(model) for model in BENCHMARK_MODELS)
         receipt = promote(
             view,
             cassette_root,
@@ -610,7 +618,7 @@ def _publish_migration(
             publication_kind=(
                 "FIRST" if base_id is None else ("WHOLE_MATRIX" if all_models else "SINGLE_MODEL")
             ),
-            complete=collection_completeness(view, models_present, scenario_ids),
+            complete=collection_completeness(view, required_slugs, scenario_ids),
             engine_source_hash=engine_source_hash(ROOT),
             models=models_present,
             required_scenarios=len(scenario_ids),

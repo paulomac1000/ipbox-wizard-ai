@@ -193,7 +193,11 @@ def _copy_workspace(root: Path, destination: Path, manifest: dict[str, str]) -> 
         shutil.copy(root / relative, target)
 
 
-_COPY_IGNORE_PARTS = frozenset({"__pycache__", "cassettes"})
+# Runtime/generated state inside the source trees: never copied, never part
+# of the executable projection. ``cassettes`` is the generated VCR matrix;
+# ``.vcr-publication`` is the #14 publication coordination area (staging,
+# journals, locks).
+_COPY_IGNORE_PARTS = frozenset({"__pycache__", "cassettes", ".vcr-publication"})
 _SOURCE_TREES = ("python_helper", "tests", "scripts")
 
 

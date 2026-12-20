@@ -1,10 +1,10 @@
 schema: generation/v1
-generation_id: 71286a1e73a2fc165906f7db124639881d2e73c1e7e7adde7ddf6391832ae7f9
-collection_digest: 3543935842e659aee8cbf30a2b568b58a7ce48e4ecca435a49c65719b99c687d
-base_generation_id: a903bcd0c421282564df9ee987334e5f6ed8c61ae05083f364f10cf8b7314b00
+generation_id: 21e3bde248eaa6a0a531c3ec5b06a4c8bc327e574cdc8dc71ceda60446be0df2
+collection_digest: bae8f74608bf8345276f60c00f20b6ef28d56203851efceb158dd681d0aba2d9
+base_generation_id: 71286a1e73a2fc165906f7db124639881d2e73c1e7e7adde7ddf6391832ae7f9
 complete: true
 publication_kind: WHOLE_MATRIX
-published_at: '2026-12-20T21:06:01.913215+00:00'
+published_at: '2026-12-20T23:10:52.097062+00:00'
 engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
 models:
 - anthropic_claude_haiku_4_5
@@ -16,4 +16,4 @@ models:
 - openai_gpt_5_mini
 - qwen_qwen3_5_flash_02_23
 required_scenarios: 46
-op_id: 20261220T210547Z-68a269ed9296
+op_id: 20261220T231031Z-dbaa02814fa9

@@ -33,10 +33,10 @@ validation:
   spec_hash: 49a4a1ebeab4e807dc380eb5d44e8736e99083fab46335e9e415536b890adf70
   transport_payload_hash: 53b83c4f76412374f6efaa30550506bda097981f1b9ff746519cb7e7be9b5d57
   engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
-  fingerprint: canonical-source_bfc37b5bfbe8f8d4339e1fb3f62f52af7aa61314ab9d5efde4d72c218abd3f05
+  fingerprint: canonical-source_1732dde4746684ba0e7c724f3cddd9b9edcf4723ae1eb79a3bf6d98771b78c70
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-20T21:05:45.807229+00:00'
+  validated_at: '2026-12-20T23:10:30.012829+00:00'
 response: '{"status":"STOPPED","stops":["SOURCE_KPIR_REQUIRES_CORRECTION","STOP_12"],"reviews":["REVIEW_09","REVIEW_22"]}'
 parsed_response:
   status: STOPPED

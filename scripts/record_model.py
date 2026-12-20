@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -36,11 +37,13 @@ from tests.llm.attempt_ledger import (  # noqa: E402
     UnknownCostBlockedError,
     resolve_ledger_root,
 )
-from tests.llm.models import get_model_profile, model_slug  # noqa: E402
+from tests.llm.models import BENCHMARK_MODELS, get_model_profile, model_slug  # noqa: E402
 from tests.llm.vcr.cassette import CassetteManifest  # noqa: E402
 from tests.llm.vcr.publication import (  # noqa: E402
     GenerationError,
     GenerationInvalidError,
+    StaleBaseError,
+    atomic_write_text,
     collection_completeness,
     compute_collection_digest,
     coordination_root_for,
@@ -48,6 +51,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     new_op_id,
     promote,
     read_generation,
+    record_lock,
     stage_candidate_view,
 )
 
@@ -212,6 +216,39 @@ def _staged_model_dir(coordination: Path, model_slug_value: str) -> Path:
     return coordination / "staging" / "record" / model_slug_value
 
 
+def _current_base_id(cassette_root: Path) -> str | None:
+    """Return the accepted generation id, tolerating legacy pre-marker roots."""
+    try:
+        base = read_generation(cassette_root)
+    except GenerationInvalidError:
+        return None
+    return base.generation_id if base is not None else None
+
+
+def _staged_base_path(coordination: Path, model_slug_value: str) -> Path:
+    return coordination / "staging" / "record" / f"{model_slug_value}.base.json"
+
+
+def _write_staged_base(coordination: Path, model_slug_value: str, base_id: str | None) -> None:
+    payload = {"base_generation_id": base_id, "recorded_at": datetime.now(UTC).isoformat()}
+    atomic_write_text(
+        _staged_base_path(coordination, model_slug_value),
+        json.dumps(payload, sort_keys=True) + "\n",
+    )
+
+
+def _read_staged_base(coordination: Path, model_slug_value: str) -> str | None:
+    path = _staged_base_path(coordination, model_slug_value)
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    base_id = payload.get("base_generation_id")
+    return str(base_id) if base_id else None
+
+
 def prepare_staged_model(
     coordination: Path,
     cassette_root: Path,
@@ -220,9 +257,10 @@ def prepare_staged_model(
 ) -> Path:
     """Initialize (or resume) the staged candidate directory for one model.
 
-    Seeding copies the accepted model generation; manifest entries without a
-    cassette file are dropped, so the documented delete-and-re-record repair
-    queues the scenario for recording instead of blocking the recorder.
+    Seeding copies the accepted model generation and records the base
+    generation identity; manifest entries without a cassette file are
+    dropped, so the documented delete-and-re-record repair queues the
+    scenario for recording instead of blocking the recorder.
     """
     staged = _staged_model_dir(coordination, model_slug_value)
     has_work = False
@@ -233,6 +271,7 @@ def prepare_staged_model(
     if has_work:
         return staged  # resume staged work exactly as persisted
     staged.mkdir(parents=True, exist_ok=True)
+    _write_staged_base(coordination, model_slug_value, _current_base_id(cassette_root))
     accepted = cassette_root / model_slug_value
     if accepted.is_dir():
         shutil.copytree(accepted, staged, dirs_exist_ok=True)
@@ -256,7 +295,23 @@ def prepare_staged_model(
     return staged
 
 
-def discard_staged_scenario(coordination: Path, model_slug_value: str, scenario_id: str) -> int:
+def _validated_scenario_id(scenario_id: str) -> str:
+    """Refuse anything that is not one safe path component."""
+    if (
+        not scenario_id
+        or scenario_id in {".", ".."}
+        or "/" in scenario_id
+        or "\\" in scenario_id
+        or Path(scenario_id).name != scenario_id
+    ):
+        raise ValueError(f"scenario id must be one safe path component: {scenario_id!r}")
+    return scenario_id
+
+
+def discard_staged_scenario(
+    coordination: Path, cassette_root: Path, model_slug_value: str, scenario_id: str
+) -> int:
+    scenario_id = _validated_scenario_id(scenario_id)
     staged = _staged_model_dir(coordination, model_slug_value)
     if not staged.is_dir():
         print(f"no staged candidate directory for {model_slug_value}", file=sys.stderr)
@@ -269,13 +324,15 @@ def discard_staged_scenario(coordination: Path, model_slug_value: str, scenario_
             file=sys.stderr,
         )
         return 1
-    if cassette.exists():
-        cassette.unlink()
-    if manifest_path.exists():
-        manifest = CassetteManifest.load(manifest_path, _model_from_manifest(manifest_path))
-        if scenario_id in manifest.entries:
-            del manifest.entries[scenario_id]
-            manifest.save(manifest_path)
+    # Exclusive model lock: discard never races a recording or a publication.
+    with record_lock(cassette_root, model_slug_value):
+        if cassette.exists():
+            cassette.unlink()
+        if manifest_path.exists():
+            manifest = CassetteManifest.load(manifest_path, _model_from_manifest(manifest_path))
+            if scenario_id in manifest.entries:
+                del manifest.entries[scenario_id]
+                manifest.save(manifest_path)
     print(f"discarded staged scenario {scenario_id}")
     return 0
 
@@ -287,13 +344,16 @@ def _model_from_manifest(manifest_path: Path) -> str:
     return str(payload["model"])
 
 
-def restart_staging(coordination: Path, model_slug_value: str) -> int:
+def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: str) -> int:
     staged = _staged_model_dir(coordination, model_slug_value)
-    if staged.is_dir():
-        shutil.rmtree(staged)
-        print(f"removed staged candidate directory {staged}")
-    else:
-        print(f"no staged candidate directory for {model_slug_value}")
+    # Exclusive model lock: restart never races a recording or a publication.
+    with record_lock(cassette_root, model_slug_value):
+        if staged.is_dir():
+            shutil.rmtree(staged)
+            print(f"removed staged candidate directory {staged}")
+        else:
+            print(f"no staged candidate directory for {model_slug_value}")
+        _staged_base_path(coordination, model_slug_value).unlink(missing_ok=True)
     return 0
 
 
@@ -304,42 +364,63 @@ def _publish_staged(
     model_slug_value: str,
     required_ids: set[str],
 ) -> None:
-    """Validate the merged candidate view and promote it as one generation."""
+    """Validate the merged candidate view and promote it as one generation.
+
+    The candidate view is materialized first and validated in place; its
+    digest, not the mutable staging directory, is what promotion binds to.
+    A staged snapshot derived from an older base is refused: publishing it
+    would silently revert a newer accepted generation.
+    """
+    staged_dir = _staged_model_dir(coordination, model_slug_value)
+    staged_base = _read_staged_base(coordination, model_slug_value)
+    current_base = _current_base_id(cassette_root)
+    if staged_base is not None and staged_base != current_base:
+        raise StaleBaseError(
+            f"staged candidate was seeded from generation {staged_base[:12]} but the "
+            f"accepted generation is now {current_base[:12] if current_base else None}; "
+            "run --restart-staging to rebase the staged work"
+        )
     op = new_op_id()
     view = stage_candidate_view(
         cassette_root,
         coordination,
         op,
-        {model_slug_value: _staged_model_dir(coordination, model_slug_value)},
+        {model_slug_value: staged_dir},
     )
-    digest = compute_collection_digest(view)
     try:
-        base = read_generation(cassette_root)
-    except GenerationInvalidError:
-        # Legacy pre-marker content: an explicit FIRST publication adopts it
-        # only when no interrupted promotion is in flight (the promotion
-        # itself re-checks under the writer lock).
-        base = None
-    base_id = base.generation_id if base is not None else None
-    models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
-    complete = collection_completeness(view, models_present, required_ids)
-    kind = "FIRST" if base_id is None else "SINGLE_MODEL"
-    receipt = promote(
-        view,
-        cassette_root,
-        coordination,
-        publication_kind=kind,
-        complete=complete,
-        engine_source_hash=engine_source_hash(ROOT),
-        models=models_present,
-        required_scenarios=len(required_ids),
-        validated_digest=digest,
-        base_generation_id=base_id,
-        op_id=op,
-    )
-    # Cleanup only after the promotion receipt is persisted.
-    shutil.rmtree(_staged_model_dir(coordination, model_slug_value), ignore_errors=True)
-    discard_candidate_view(view)
+        # Canonical validation of the changed model inside the merged view.
+        candidate_errors = validate_model(model, cassette_root=str(view))
+        if candidate_errors:
+            raise GenerationError(
+                "staged candidate rejected by canonical validation: "
+                + "; ".join(candidate_errors[:5])
+            )
+        digest = compute_collection_digest(view)
+        base_id = current_base
+        required_slugs = tuple(model_slug(m) for m in BENCHMARK_MODELS)
+        models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
+        complete = collection_completeness(view, required_slugs, required_ids)
+        kind = "FIRST" if base_id is None else "SINGLE_MODEL"
+        receipt = promote(
+            view,
+            cassette_root,
+            coordination,
+            publication_kind=kind,
+            complete=complete,
+            engine_source_hash=engine_source_hash(ROOT),
+            models=models_present,
+            required_scenarios=len(required_ids),
+            validated_digest=digest,
+            base_generation_id=base_id,
+            op_id=op,
+        )
+    finally:
+        discard_candidate_view(view)
+    # Cleanup only after the promotion receipt is persisted, under the model
+    # lock so a concurrent recorder cannot be racing the removal.
+    with record_lock(cassette_root, model_slug_value):
+        shutil.rmtree(staged_dir, ignore_errors=True)
+        _staged_base_path(coordination, model_slug_value).unlink(missing_ok=True)
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "
@@ -455,11 +536,13 @@ def main() -> int:
     if args.discard_staged_scenario:
         if not args.model:
             parser.error("--model is required for --discard-staged-scenario")
-        return discard_staged_scenario(coordination, model_slug_value, args.discard_staged_scenario)
+        return discard_staged_scenario(
+            coordination, cassette_root, model_slug_value, args.discard_staged_scenario
+        )
     if args.restart_staging:
         if not args.model:
             parser.error("--model is required for --restart-staging")
-        return restart_staging(coordination, model_slug_value)
+        return restart_staging(coordination, cassette_root, model_slug_value)
 
     per_model_limit = _resolve_limit(
         parser,
@@ -568,19 +651,22 @@ def main() -> int:
             playback_env.pop("OPENROUTER_API_KEY", None)
             playback_env["VCR_MODE"] = "playback"
             playback_env["VCR_CASSETTES_ROOT"] = str(staging_record_root)
-            playback_code = run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "tests/llm/test_scenarios.py",
-                    "--run-llm",
-                    "--vcr-mode=playback",
-                    "-q",
-                    "--tb=short",
-                ],
-                playback_env,
-            )
+            # Shared reader lock: another recorder must not mutate the staged
+            # model (manifest-then-rename gap) while this playback reads it.
+            with record_lock(cassette_root, model_slug, shared=True):
+                playback_code = run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "pytest",
+                        "tests/llm/test_scenarios.py",
+                        "--run-llm",
+                        "--vcr-mode=playback",
+                        "-q",
+                        "--tb=short",
+                    ],
+                    playback_env,
+                )
             if playback_code == 0:
                 print(f"SKIP {path.stem}: existing staged cassette passed offline validation")
                 skipped += 1
@@ -671,17 +757,10 @@ def main() -> int:
         else set()
     )
     published = False
-    if staged_files and staged_files == required_ids:
-        candidate_errors = validate_model(args.model, cassette_root=str(staging_record_root))
-        if candidate_errors:
-            print(
-                "Staged candidate rejected by canonical validation; accepted root "
-                "unchanged. Staged work kept for repair.",
-                file=sys.stderr,
-            )
-            for error in candidate_errors:
-                print(f"- {error}", file=sys.stderr)
-            return 1
+    # Publication requires a successful, authorized model-level operation: a
+    # run with failed or budget-refused scenarios never promotes, even when
+    # the staged inventory happens to be complete.
+    if not failures and staged_files and staged_files == required_ids:
         try:
             _publish_staged(
                 coordination,

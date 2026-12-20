@@ -143,6 +143,10 @@ def material_entries(root: Path) -> list[Path]:
         return []
     entries: list[Path] = []
     for child in sorted(root.iterdir()):
+        if child.is_symlink() and child.is_dir():
+            raise GenerationInvalidError(
+                f"symlinked cassette-root directory is not supported: {child}"
+            )
         if child.is_dir():
             entries.extend(sorted(child.glob("*.yaml")))
         elif child.is_file() and child.name not in ALLOWED_ROOT_EXTRAS:
@@ -337,11 +341,20 @@ class PublicationLock:
     Authority is the lock file's stable inode arbitrated by ``flock``; the
     file is created once with ``O_EXCL`` and never replaced. A post-acquire
     inode check refuses locks whose file was swapped underneath the holder.
+    Writers take ``LOCK_EX``; collection readers take ``LOCK_SH`` so a
+    verified read snapshot can never span a promotion.
     """
 
-    def __init__(self, path: Path, *, timeout: float = LOCK_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        timeout: float = LOCK_TIMEOUT_SECONDS,
+        shared: bool = False,
+    ) -> None:
         self.path = path
         self.timeout = timeout
+        self.shared = shared
         self._fd: int | None = None
 
     def __enter__(self) -> PublicationLock:
@@ -351,10 +364,11 @@ class PublicationLock:
             fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             fd = os.open(self.path, os.O_RDWR)
+        mode = fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX
         deadline = time.monotonic() + self.timeout
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, mode | fcntl.LOCK_NB)
                 break
             except OSError as exc:
                 if exc.errno not in (errno.EAGAIN, errno.EACCES):
@@ -362,19 +376,23 @@ class PublicationLock:
                     raise
                 if time.monotonic() >= deadline:
                     os.close(fd)
+                    holder = "readers" if self.shared else "another writer"
                     raise LockUnavailableError(
-                        f"publication lock {self.path} held by another writer "
+                        f"publication lock {self.path} held by {holder} "
                         f"for more than {self.timeout:.0f}s"
                     ) from exc
                 time.sleep(0.05)
-        held = os.fstat(fd)
-        current = os.stat(self.path)
-        if (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino):
+        try:
+            held = os.fstat(fd)
+            current = os.stat(self.path)
+            if (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino):
+                raise LockUnavailableError(
+                    f"publication lock file {self.path} was replaced; refusing to "
+                    "treat a swapped lock as writer authority"
+                )
+        except BaseException:
             os.close(fd)
-            raise LockUnavailableError(
-                f"publication lock file {self.path} was replaced; refusing to "
-                "treat a swapped lock as writer authority"
-            )
+            raise
         self._fd = fd
         return self
 
@@ -385,12 +403,35 @@ class PublicationLock:
             self._fd = None
 
 
-def record_lock(coordination: Path, model_slug: str) -> PublicationLock:
-    return PublicationLock(coordination / "locks" / f"record-{model_slug}.lock")
+def locks_dir_for(accepted_root: Path) -> Path:
+    """Fixed lock authority derived only from the accepted root.
+
+    Locks never depend on the configurable staging root: two writers with
+    different ``VCR_STAGING_ROOT`` values must still contend on the same lock
+    files, and sibling cassette roots must not interfere with each other.
+    """
+    resolved = accepted_root.resolve(strict=False)
+    scope = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+    return resolved.parent / ".vcr-publication" / "locks" / scope
 
 
-def publication_lock(coordination: Path, timeout: float = LOCK_TIMEOUT_SECONDS) -> PublicationLock:
-    return PublicationLock(coordination / "locks" / "publication.lock", timeout=timeout)
+def record_lock(accepted_root: Path, model_slug: str, *, shared: bool = False) -> PublicationLock:
+    return PublicationLock(
+        locks_dir_for(accepted_root) / f"record-{model_slug}.lock", shared=shared
+    )
+
+
+def publication_lock(
+    accepted_root: Path,
+    *,
+    timeout: float = LOCK_TIMEOUT_SECONDS,
+    shared: bool = False,
+) -> PublicationLock:
+    return PublicationLock(
+        locks_dir_for(accepted_root) / "publication.lock",
+        timeout=timeout,
+        shared=shared,
+    )
 
 
 def _check_private_dir(path: Path) -> None:
@@ -408,6 +449,16 @@ def _check_private_dir(path: Path) -> None:
 
 
 @dataclass
+class PlannedMove:
+    """One pre-committed undo step, durable before any accepted mutation."""
+
+    kind: str  # replace | add | remove
+    relative: str
+    rollback: str  # rollback copy path (for replace/remove) or "" for add
+    was_absent: bool = False  # add: target did not exist before promotion
+
+
+@dataclass
 class PromotionJournal:
     path: Path
     op_id: str
@@ -416,16 +467,10 @@ class PromotionJournal:
     base_generation_id: str | None
     candidate_generation_id: str
     state: str = "STAGED"
-    applied: list[str] = field(default_factory=list)
-
-    HEADER_FIELDS = (
-        "schema",
-        "op_id",
-        "candidate_root",
-        "accepted_root",
-        "base_generation_id",
-        "candidate_generation_id",
-    )
+    plan: list[PlannedMove] = field(default_factory=list)
+    applied: set[str] = field(default_factory=set)
+    candidate_collection_digest: str | None = None
+    base_collection_digest: str | None = None
 
     def write_header(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -436,6 +481,8 @@ class PromotionJournal:
             "accepted_root": str(self.accepted_root),
             "base_generation_id": self.base_generation_id,
             "candidate_generation_id": self.candidate_generation_id,
+            "candidate_collection_digest": self.candidate_collection_digest,
+            "base_collection_digest": self.base_collection_digest,
             "state": self.state,
             "started_at": datetime.now(UTC).isoformat(),
         }
@@ -453,19 +500,37 @@ class PromotionJournal:
             handle.flush()
             os.fsync(handle.fileno())
 
-    def record_applied(self, relative: str, rollback: str) -> None:
-        self.applied.append(relative)
+    def write_plan(self, plan: list[PlannedMove]) -> None:
+        """Persist the complete undo plan atomically BEFORE any mutation.
+
+        A crash after the plan is durable but before (or during) the apply
+        phase is fully recoverable: every planned step is rolled back whether
+        or not its ``applied`` event made it to disk. A crash before the plan
+        exists means no accepted mutation has started.
+        """
+        self.plan = list(plan)
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(
-                _canonical_json(
-                    {
-                        "event": "applied",
-                        "relative": relative,
-                        "rollback": rollback,
-                    }
+            for move in self.plan:
+                handle.write(
+                    _canonical_json(
+                        {
+                            "event": "plan",
+                            "kind": move.kind,
+                            "relative": move.relative,
+                            "rollback": move.rollback,
+                            "was_absent": move.was_absent,
+                        }
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
+            handle.flush()
+            os.fsync(handle.fileno())
+        _fsync_dir(self.path.parent)
+
+    def record_applied(self, relative: str) -> None:
+        self.applied.add(relative)
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(_canonical_json({"event": "applied", "relative": relative}) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
 
@@ -476,8 +541,9 @@ class PromotionJournal:
             raise RecoveryRequiredError(f"empty promotion journal {path}")
         try:
             header = json.loads(lines[0])
+            events = [json.loads(line) for line in lines[1:]]
         except json.JSONDecodeError as exc:
-            raise RecoveryRequiredError(f"corrupt promotion journal header {path}: {exc}") from exc
+            raise RecoveryRequiredError(f"corrupt promotion journal {path}: {exc}") from exc
         if header.get("schema") != JOURNAL_SCHEMA:
             raise RecoveryRequiredError(f"unsupported journal schema in {path}")
         journal = cls(
@@ -488,23 +554,50 @@ class PromotionJournal:
             base_generation_id=header["base_generation_id"],
             candidate_generation_id=str(header["candidate_generation_id"]),
             state=str(header.get("state", "STAGED")),
+            candidate_collection_digest=header.get("candidate_collection_digest"),
+            base_collection_digest=header.get("base_collection_digest"),
         )
-        for line in lines[1:]:
-            event = json.loads(line)
-            if event.get("event") == "state":
+        for event in events:
+            kind = event.get("event")
+            if kind == "state":
                 journal.state = str(event["state"])
-            elif event.get("event") == "applied":
-                journal.applied.append(str(event["relative"]))
+            elif kind == "plan":
+                journal.plan.append(
+                    PlannedMove(
+                        kind=str(event["kind"]),
+                        relative=str(event["relative"]),
+                        rollback=str(event.get("rollback", "")),
+                        was_absent=bool(event.get("was_absent", False)),
+                    )
+                )
+            elif kind == "applied":
+                journal.applied.add(str(event["relative"]))
+            else:
+                raise RecoveryRequiredError(f"unknown journal event {kind!r} in {path}")
         return journal
 
+    def plan_for_root(self, accepted_root: Path) -> bool:
+        """Whether this journal belongs to the given accepted root."""
+        try:
+            return self.accepted_root.resolve(strict=False) == accepted_root.resolve(strict=False)
+        except OSError:
+            return False
 
-def list_journals(coordination: Path) -> list[PromotionJournal]:
+
+def list_journals(coordination: Path, accepted_root: Path | None = None) -> list[PromotionJournal]:
+    """Load persisted journals, optionally scoped to one accepted root.
+
+    Journals belonging to a different root never influence this root's
+    recovery or promotion decisions.
+    """
     journals_dir = coordination / "journals"
     if not journals_dir.is_dir():
         return []
     loaded: list[PromotionJournal] = []
     for path in sorted(journals_dir.glob("*.jsonl")):
-        loaded.append(PromotionJournal.load(path))
+        journal = PromotionJournal.load(path)
+        if accepted_root is None or journal.plan_for_root(accepted_root):
+            loaded.append(journal)
     return loaded
 
 
@@ -614,6 +707,160 @@ def read_base_generation(accepted_root: Path) -> GenerationInfo | None:
     return read_generation(accepted_root)
 
 
+def shutil_copy_preserve(source: Path, target: Path) -> None:
+    """Copy bytes and reject symlinked sources (path confinement)."""
+    if source.is_symlink():
+        raise GenerationError(f"refusing to publish symlinked path: {source}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.parent / f".{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    try:
+        with source.open("rb") as src, temporary.open("wb") as dst:
+            for block in iter(lambda: src.read(65536), b""):
+                dst.write(block)
+            dst.flush()
+            os.fsync(dst.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _compute_move_plan(
+    candidate_root: Path,
+    accepted_root: Path,
+    coordination: Path,
+    op_id: str,
+) -> list[PlannedMove]:
+    """Precompute the complete undo plan for one promotion.
+
+    The plan covers every accepted-root mutation: replacements, additions and
+    removals, each with its rollback copy. It is persisted in full before the
+    first mutation, so any interruption is recoverable without guessing which
+    steps had already run.
+    """
+    plan: list[PlannedMove] = []
+    rollback_dir = coordination / "staging" / f"{op_id}-rollback"
+    candidate_files = {
+        path.relative_to(candidate_root).as_posix(): path
+        for path in material_entries(candidate_root)
+    }
+    accepted_files = {
+        path.relative_to(accepted_root).as_posix(): path for path in material_entries(accepted_root)
+    }
+
+    for relative, source in sorted(candidate_files.items()):
+        target = accepted_root / relative
+        if target.exists() and sha256_file(target) == sha256_file(source):
+            continue  # byte-identical: no mutation, no plan entry
+        if target.exists():
+            rollback_rel = relative.replace("/", "__") + ".orig"
+            rollback_path = rollback_dir / rollback_rel
+            # Rollback copies materialize during planning: a crash in any
+            # later gap can always restore this exact previous state.
+            shutil_copy_preserve(target, rollback_path)
+            plan.append(PlannedMove(kind="replace", relative=relative, rollback=str(rollback_path)))
+        else:
+            plan.append(PlannedMove(kind="add", relative=relative, rollback="", was_absent=True))
+
+    for relative in sorted(set(accepted_files) - set(candidate_files)):
+        # Accepted-only material (e.g. a removed orphan) is part of the
+        # transaction: the candidate defines the exact future accepted state.
+        rollback_rel = relative.replace("/", "__") + ".orig"
+        rollback_path = rollback_dir / rollback_rel
+        shutil_copy_preserve(accepted_files[relative], rollback_path)
+        plan.append(PlannedMove(kind="remove", relative=relative, rollback=str(rollback_path)))
+    return plan
+
+
+def _apply_plan(
+    plan: list[PlannedMove],
+    candidate_root: Path,
+    accepted_root: Path,
+    coordination: Path,
+    journal: PromotionJournal,
+) -> None:
+    rollback_dir = coordination / "staging" / f"{journal.op_id}-rollback"
+    for move in plan:
+        target = accepted_root / move.relative
+        if move.kind in ("replace", "add"):
+            source = candidate_root / move.relative
+            shutil_copy_preserve(source, target)
+        elif move.kind == "remove" and target.exists():
+            target.unlink()
+            _fsync_dir(target.parent)
+        # The applied event is written after the mutation, but the plan entry
+        # already covers this step: a crash in any gap rolls the step back.
+        journal.record_applied(move.relative)
+    del rollback_dir  # rollback paths live under the per-op rollback directory
+
+
+def _rollback(journal: PromotionJournal) -> int:
+    """Undo every planned step of an interrupted promotion, then verify.
+
+    Steps are rolled back whether or not their ``applied`` event survived:
+    the plan is the authority on what may have been mutated. Restoration is
+    verified before the journal reports success; failure escalates to
+    ``recovery_required`` with the rollback copies retained.
+    """
+    restored = 0
+    accepted_root = journal.accepted_root
+
+    for move in reversed(journal.plan):
+        target = accepted_root / move.relative
+        if move.kind == "add":
+            if move.was_absent and target.exists():
+                target.unlink()
+                _fsync_dir(target.parent)
+                restored += 1
+        else:
+            rollback_path = Path(move.rollback)
+            if rollback_path.exists():
+                shutil_copy_preserve(rollback_path, target)
+                restored += 1
+            elif move.kind == "remove" and not target.exists():
+                restored += 1  # removal never happened; already consistent
+            else:
+                raise RecoveryRequiredError(
+                    f"rollback copy missing for {move.relative} ({move.kind}); "
+                    "refusing to report a verified rollback"
+                )
+    expected_base_digest = journal.base_collection_digest
+    if expected_base_digest is None:
+        # Legacy journals without a recorded base digest fall back to the
+        # accepted marker; a markerless first publication must be empty.
+        try:
+            base_info = read_generation(accepted_root)
+        except GenerationInvalidError:
+            base_info = None
+        expected_base_digest = base_info.collection_digest if base_info is not None else None
+        if expected_base_digest is None and any(
+            child.is_dir() and any(child.glob("*.yaml")) for child in accepted_root.iterdir()
+        ):
+            raise RecoveryRequiredError(
+                "first-publication rollback left material behind; "
+                "keeping evidence for operator recovery"
+            )
+    if (
+        expected_base_digest is not None
+        and compute_collection_digest(accepted_root) != expected_base_digest
+    ):
+        raise RecoveryRequiredError(
+            "rollback did not restore the base generation bytes; "
+            "keeping rollback copies for operator recovery"
+        )
+    journal.set_state("ROLLED_BACK")
+    return restored
+
+
+def _cleanup_staging(journal: PromotionJournal) -> None:
+    shutil.rmtree(journal.candidate_root, ignore_errors=True)
+    shutil.rmtree(
+        journal.path.parent.parent / "staging" / f"{journal.op_id}-rollback",
+        ignore_errors=True,
+    )
+
+
 def promote(
     candidate_root: Path,
     accepted_root: Path,
@@ -632,13 +879,14 @@ def promote(
 ) -> PromotionReceipt:
     """Promote a validated candidate through the recoverable commit protocol.
 
-    Commit point: the atomic replace of ``_generation.yaml``. Before it, the
-    previous accepted generation stays intact (rollback copies are kept for
-    every replaced file); after it, the new generation is accepted and the
-    receipt is persisted before staging cleanup.
+    Commit point: the atomic replace of ``_generation.yaml``. The complete
+    undo plan is durable before the first accepted mutation; the installed
+    tree is re-verified against the validated digest before the marker flips;
+    and the receipt is persisted before staging cleanup.
 
     ``fault_hook`` is a test-only fault-injection point invoked with a
-    boundary name (``after_files_before_marker``, ``after_marker_before_receipt``,
+    boundary name (``after_plan_before_moves``, ``after_moves_before_verify``,
+    ``after_verify_before_marker``, ``after_marker_before_receipt``,
     ``after_receipt_before_cleanup``); production callers never pass it.
     """
     if publication_kind not in PUBLICATION_KINDS:
@@ -646,7 +894,20 @@ def promote(
     op = op_id or new_op_id()
     journal_path = coordination / "journals" / f"{op}.jsonl"
 
-    with publication_lock(coordination, timeout=lock_timeout):
+    with publication_lock(accepted_root, timeout=lock_timeout):
+        # --- refuse unresolved interrupted promotions ----------------------
+        pending = [
+            journal
+            for journal in list_journals(coordination, accepted_root)
+            if journal.state == "PROMOTING"
+        ]
+        if pending:
+            raise RecoveryRequiredError(
+                "an interrupted promotion exists for this accepted root "
+                + ", ".join(journal.op_id for journal in pending)
+                + "; run scripts/vcr_publication.py recover first"
+            )
+
         # --- pre-commit checks under the exclusive writer lock -------------
         # read_generation raises GenerationInvalidError for material content
         # without a marker. That state is legal only as an explicit legacy
@@ -657,17 +918,6 @@ def promote(
         except GenerationInvalidError:
             if base_generation_id is not None:
                 raise
-            interrupted = any(
-                journal.state == "PROMOTING"
-                and journal.accepted_root.resolve() == accepted_root.resolve()
-                for journal in list_journals(coordination)
-            )
-            if interrupted:
-                raise RecoveryRequiredError(
-                    "accepted root has material content without a generation marker "
-                    "while an interrupted promotion exists; run "
-                    "scripts/vcr_publication.py recover first"
-                ) from None
             current = None
         if current is not None and current.generation_id != base_generation_id:
             raise StaleBaseError(
@@ -700,32 +950,44 @@ def promote(
             accepted_root=accepted_root,
             base_generation_id=base_generation_id,
             candidate_generation_id=generation_id,
+            candidate_collection_digest=candidate_digest,
+            base_collection_digest=(
+                current.collection_digest
+                if current is not None
+                else compute_collection_digest(accepted_root)
+            ),
         )
         journal.write_header()
-        # From this point the accepted root may be mutated: the journal must
-        # say PROMOTING so recovery knows rollback evidence is required.
-        journal.set_state("PROMOTING")
 
-        # --- files before marker: apply moves with rollback copies --------
+        plan = _compute_move_plan(candidate_root, accepted_root, coordination, op)
+        if fault_hook is not None:
+            fault_hook("after_plan_computed")
+        # The plan is durable before the first accepted mutation: every gap
+        # below is covered by recovery.
+        journal.write_plan(plan)
+        journal.set_state("PROMOTING")
+        if fault_hook is not None:
+            fault_hook("after_plan_before_moves")
+
         accepted_root.mkdir(parents=True, exist_ok=True)
-        rollback_dir = coordination / "staging" / f"{op}-rollback"
-        for source in material_entries(candidate_root):
-            relative = source.relative_to(candidate_root)
-            target = accepted_root / relative
-            if target.exists() and sha256_file(target) == sha256_file(source):
-                continue
-            rollback_rel = relative.with_suffix(relative.suffix + ".orig")
-            rollback_path = rollback_dir / rollback_rel
-            rollback_path.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists():
-                shutil_copy_preserve(target, rollback_path)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil_copy_preserve(source, target)
-            journal.record_applied(relative.as_posix(), rollback_path.as_posix())
+        _apply_plan(plan, candidate_root, accepted_root, coordination, journal)
+        if fault_hook is not None:
+            fault_hook("after_moves_before_verify")
+
+        # The installed tree must equal the validated candidate before the
+        # commit point; any drift is rolled back, never committed.
+        installed_digest = compute_collection_digest(accepted_root)
+        if installed_digest != candidate_digest:
+            _rollback(journal)
+            raise GenerationInvalidError(
+                "installed tree does not match the validated candidate "
+                f"({installed_digest[:12]} != {candidate_digest[:12]}); "
+                "promotion rolled back, accepted generation restored"
+            )
+        if fault_hook is not None:
+            fault_hook("after_verify_before_marker")
 
         # --- commit point --------------------------------------------------
-        if fault_hook is not None:
-            fault_hook("after_files_before_marker")
         marker_payload = {
             "schema": GENERATION_SCHEMA,
             "generation_id": generation_id,
@@ -766,33 +1028,9 @@ def promote(
             fault_hook("after_receipt_before_cleanup")
 
         # --- cleanup: only after the receipt is persisted -------------------
-        shutil.rmtree(rollback_dir, ignore_errors=True)
+        shutil.rmtree(coordination / "staging" / f"{op}-rollback", ignore_errors=True)
         _fsync_dir(accepted_root)
     return receipt
-
-
-def shutil_copy_preserve(source: Path, target: Path) -> None:
-    """Copy bytes and reject symlinked sources (path confinement)."""
-    if source.is_symlink():
-        raise GenerationError(f"refusing to publish symlinked path: {source}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.parent / f".{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
-    try:
-        with source.open("rb") as src, temporary.open("wb") as dst:
-            for block in iter(lambda: src.read(65536), b""):
-                dst.write(block)
-            dst.flush()
-            os.fsync(dst.fileno())
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, target)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-
-
-# ---------------------------------------------------------------------------
-# Recovery
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -805,102 +1043,194 @@ class RecoveryOutcome:
 def recover(accepted_root: Path, coordination: Path) -> list[RecoveryOutcome]:
     """Resolve every persisted publication journal against actual state.
 
-    Never guesses a commit outcome, never deletes durable attempt evidence,
-    and never overwrites the accepted root to force a pass. When the journal
-    is missing but the tree is inconsistent, the state is reported as
-    ``recovery_required`` for the operator. Serialized with the publication
-    lock so recovery never races a live promotion mid-commit.
+    Journals are consulted BEFORE any marker-based judgment so an interrupted
+    promotion always explains material-without-marker states. Recovery never
+    guesses a commit outcome, never deletes durable attempt evidence and
+    never overwrites the accepted root to force a pass. A COMMITTED journal
+    is trusted only after the installed tree verifies against the marker.
     """
     outcomes: list[RecoveryOutcome] = []
-    with publication_lock(coordination):
-        outcomes.extend(_recover_locked(accepted_root, coordination))
-    return outcomes
+    with publication_lock(accepted_root):
+        journals = list_journals(coordination, accepted_root)
+        marker_error: str | None = None
+        try:
+            read_generation(accepted_root)
+        except GenerationInvalidError as exc:
+            marker_error = str(exc)
 
+        if not journals:
+            if marker_error is not None:
+                # Unexplained material/marker state: typed non-acceptance.
+                outcomes.append(
+                    RecoveryOutcome(op_id="-", disposition="recovery_required", detail=marker_error)
+                )
+            return outcomes
 
-def _recover_locked(accepted_root: Path, coordination: Path) -> list[RecoveryOutcome]:
-    outcomes: list[RecoveryOutcome] = []
-    try:
-        read_generation(accepted_root)
-    except GenerationInvalidError as exc:
-        outcomes.append(
-            RecoveryOutcome(
-                op_id="-",
-                disposition="recovery_required",
-                detail=str(exc),
-            )
-        )
-        return outcomes
-
-    for journal in list_journals(coordination):
-        if journal.state in {"STAGED", "ROLLED_BACK"}:
-            outcomes.append(
-                RecoveryOutcome(
-                    op_id=journal.op_id,
-                    disposition="staged_only",
-                    detail=(
-                        "staged candidate kept for resume; accepted root untouched "
-                        f"(state={journal.state})"
-                    ),
-                )
-            )
-            continue
-        if journal.state == "COMMITTED":
-            receipt = coordination / "journals" / f"{journal.op_id}.receipt.json"
-            detail = "promotion already committed"
-            if not receipt.exists():
-                write_receipt(
-                    coordination,
-                    {
-                        "op_id": journal.op_id,
-                        "publication_kind": "RECOVERED",
-                        "base_generation_id": journal.base_generation_id,
-                        "generation_id": journal.candidate_generation_id,
-                        "collection_digest": "",
-                        "complete": None,
-                        "models": [],
-                        "committed_at": datetime.now(UTC).isoformat(),
-                        "recovered": True,
-                    },
-                )
-                detail = "promotion was committed; missing receipt reconstructed"
-            _cleanup_staging(journal)
-            outcomes.append(RecoveryOutcome(journal.op_id, "completed", detail))
-            continue
-        if journal.state == "PROMOTING":
-            current = read_generation(accepted_root)
-            if current is not None and current.generation_id == journal.candidate_generation_id:
-                journal.set_state("COMMITTED")
-                write_receipt(
-                    coordination,
-                    {
-                        "op_id": journal.op_id,
-                        "publication_kind": "RECOVERED",
-                        "base_generation_id": journal.base_generation_id,
-                        "generation_id": journal.candidate_generation_id,
-                        "collection_digest": current.collection_digest,
-                        "complete": current.complete,
-                        "models": list(current.models),
-                        "committed_at": datetime.now(UTC).isoformat(),
-                        "recovered": True,
-                    },
-                )
-                _cleanup_staging(journal)
+        for journal in journals:
+            if journal.state in {"STAGED", "ROLLED_BACK"}:
                 outcomes.append(
                     RecoveryOutcome(
-                        journal.op_id,
-                        "completed",
-                        "marker flip had completed; receipt reconstructed",
+                        op_id=journal.op_id,
+                        disposition="staged_only",
+                        detail=(
+                            "staged candidate kept for resume; accepted root untouched "
+                            f"(state={journal.state})"
+                        ),
                     )
                 )
                 continue
-            if current is None or current.generation_id == journal.base_generation_id:
-                restored = _rollback(journal)
+            if journal.state == "COMMITTED":
+                info: GenerationInfo | None
+                try:
+                    info = verify_generation(accepted_root)
+                except GenerationInvalidError as exc:
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "recovery_required",
+                            f"journal says committed but the tree does not verify: {exc}",
+                        )
+                    )
+                    continue
+                if info.generation_id != journal.candidate_generation_id:
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "recovery_required",
+                            "committed journal does not match the accepted generation; "
+                            "refusing to guess",
+                        )
+                    )
+                    continue
+                receipt = coordination / "journals" / f"{journal.op_id}.receipt.json"
+                detail = "promotion already committed and verified"
+                if not receipt.exists():
+                    write_receipt(
+                        coordination,
+                        {
+                            "op_id": journal.op_id,
+                            "publication_kind": "RECOVERED",
+                            "base_generation_id": journal.base_generation_id,
+                            "generation_id": journal.candidate_generation_id,
+                            "collection_digest": info.collection_digest,
+                            "complete": info.complete,
+                            "models": list(info.models),
+                            "committed_at": datetime.now(UTC).isoformat(),
+                            "recovered": True,
+                        },
+                    )
+                    detail = "promotion committed and verified; missing receipt reconstructed"
+                _cleanup_staging(journal)
+                outcomes.append(RecoveryOutcome(journal.op_id, "completed", detail))
+                continue
+            if journal.state == "PROMOTING":
+                try:
+                    current = verify_generation(accepted_root)
+                except GenerationInvalidError:
+                    current = None
+                if current is not None and current.generation_id == (
+                    journal.candidate_generation_id
+                ):
+                    # The marker flip had already completed and the tree
+                    # verifies against the candidate. Finalize as committed —
+                    # rolling back now would corrupt an accepted generation.
+                    write_receipt(
+                        coordination,
+                        {
+                            "op_id": journal.op_id,
+                            "publication_kind": "RECOVERED",
+                            "base_generation_id": journal.base_generation_id,
+                            "generation_id": journal.candidate_generation_id,
+                            "collection_digest": current.collection_digest,
+                            "complete": current.complete,
+                            "models": list(current.models),
+                            "committed_at": datetime.now(UTC).isoformat(),
+                            "recovered": True,
+                        },
+                    )
+                    journal.set_state("COMMITTED")
+                    _cleanup_staging(journal)
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "completed",
+                            "marker flip had completed and the tree verifies; "
+                            "finalized as committed",
+                        )
+                    )
+                    continue
+                if not journal.plan:
+                    # No durable plan means no accepted mutation could have
+                    # started; but the marker identity above already decided
+                    # the outcome, so reaching here is unexplained.
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "recovery_required",
+                            "PROMOTING journal has no durable plan; refusing to guess",
+                        )
+                    )
+                    continue
+                if current is None or current.generation_id == journal.base_generation_id:
+                    try:
+                        restored = _rollback(journal)
+                    except RecoveryRequiredError as exc:
+                        outcomes.append(
+                            RecoveryOutcome(journal.op_id, "recovery_required", str(exc))
+                        )
+                        continue
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "rolled_back",
+                            (
+                                "promotion interrupted before commit; planned "
+                                "steps rolled back and restoration verified "
+                                + ("empty root" if current is None else current.generation_id[:12])
+                                + f"; files_restored={restored}"
+                            ),
+                        )
+                    )
+                    continue
+                outcomes.append(
+                    RecoveryOutcome(
+                        journal.op_id,
+                        "recovery_required",
+                        "accepted generation matches neither journal base nor "
+                        "candidate; refusing to guess",
+                    )
+                )
+                continue
+                try:
+                    current = verify_generation(accepted_root)
+                except GenerationInvalidError:
+                    current = None
+                if (
+                    current is not None
+                    and current.generation_id != journal.base_generation_id
+                    and current.generation_id != journal.candidate_generation_id
+                ):
+                    outcomes.append(
+                        RecoveryOutcome(
+                            journal.op_id,
+                            "recovery_required",
+                            "accepted generation matches neither journal base nor "
+                            "candidate; refusing to guess",
+                        )
+                    )
+                    continue
+                try:
+                    restored = _rollback(journal)
+                except RecoveryRequiredError as exc:
+                    outcomes.append(RecoveryOutcome(journal.op_id, "recovery_required", str(exc)))
+                    continue
                 outcomes.append(
                     RecoveryOutcome(
                         journal.op_id,
                         "rolled_back",
                         (
-                            "promotion interrupted before commit; restored previous "
+                            "promotion interrupted before commit; planned steps rolled "
+                            "back and restoration verified "
                             "generation "
                             f"({'empty root' if current is None else current.generation_id[:12]})"
                             f"; files_restored={restored}"
@@ -912,69 +1242,28 @@ def _recover_locked(accepted_root: Path, coordination: Path) -> list[RecoveryOut
                 RecoveryOutcome(
                     journal.op_id,
                     "recovery_required",
-                    (
-                        "accepted generation does not match journal base or candidate; "
-                        "refusing to guess"
-                    ),
+                    f"unknown journal state {journal.state!r}",
                 )
             )
-            continue
-        outcomes.append(
-            RecoveryOutcome(
-                journal.op_id,
-                "recovery_required",
-                f"unknown journal state {journal.state!r}",
-            )
-        )
     return outcomes
 
 
-def _rollback(journal: PromotionJournal) -> int:
-    """Restore every applied move from its rollback copy."""
-    restored = 0
-    for entry in journal.applied:
-        source = journal.accepted_root / entry
-        # Rollback copies live under coordination/staging/<op>-rollback/<rel>.orig
-        marker_prefix = f"{journal.op_id}-rollback"
-        # Recover the rollback path from the journal events is not stored on the
-        # dataclass; recompute deterministically.
-        relative = Path(entry)
-        rollback = (
-            journal.path.parent.parent
-            / "staging"
-            / f"{marker_prefix}"
-            / relative.with_suffix(relative.suffix + ".orig")
-        )
-        if rollback.exists():
-            shutil_copy_preserve(rollback, source)
-            restored += 1
-    journal.set_state("ROLLED_BACK")
-    return restored
-
-
-def _cleanup_staging(journal: PromotionJournal) -> None:
-    shutil.rmtree(journal.candidate_root, ignore_errors=True)
-    shutil.rmtree(
-        journal.path.parent.parent / "staging" / f"{journal.op_id}-rollback",
-        ignore_errors=True,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Status helper (CLI)
-# ---------------------------------------------------------------------------
-
-
 def status(accepted_root: Path, coordination: Path) -> dict[str, Any]:
+    generation: str | None = None
+    generation_error: str | None = None
+    verified: bool | None = None
     try:
         info = read_generation(accepted_root)
-        generation: str | None = info.generation_id if info else None
-        generation_error: str | None = None
+        generation = info.generation_id if info else None
+        if info is not None:
+            verify_generation(accepted_root)
+            verified = True
     except GenerationInvalidError as exc:
         generation = None
         generation_error = str(exc)
+        verified = None if generation is None else False
     journals = []
-    for journal in list_journals(coordination):
+    for journal in list_journals(coordination, accepted_root):
         journals.append(
             {
                 "op_id": journal.op_id,
@@ -994,6 +1283,7 @@ def status(accepted_root: Path, coordination: Path) -> dict[str, Any]:
         "accepted_root": str(accepted_root),
         "coordination_root": str(coordination),
         "generation_id": generation,
+        "generation_verified": verified,
         "generation_error": generation_error,
         "journals": journals,
         "staged_directories": staged,

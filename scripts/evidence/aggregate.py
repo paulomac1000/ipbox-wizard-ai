@@ -25,6 +25,7 @@ from scripts.mutation.validate import (
 )
 from scripts.mutation.validate import validate_artifact as validate_mutation_artifact
 from tests.llm.models import BENCHMARK_MODELS
+from tests.llm.vcr.publication import GenerationInvalidError, read_generation
 
 from . import SCHEMA_VERSION, execution
 from .contracts import contract_names
@@ -139,6 +140,7 @@ class PlaybackEvidence:
     cassette_root: str | None
     cassette_set_digest: str | None
     junit_paths: dict[str, str] = field(default_factory=dict)
+    accepted_generation_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,6 +266,23 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
     return ids
 
 
+def _generation_identity_problems(
+    cassette_root: str | None, accepted_generation_id: str
+) -> list[str]:
+    """Return integrity problems for generation-identity binding (#14)."""
+    if not cassette_root:
+        return ["playback evidence names an accepted generation without a cassette tree"]
+    try:
+        info = read_generation(Path(cassette_root))
+    except GenerationInvalidError as exc:
+        return [f"accepted generation is not verifiable: {exc}"]
+    if info is None:
+        return ["playback evidence names an accepted generation but the cassette tree holds none"]
+    if info.generation_id != accepted_generation_id:
+        return ["playback evidence was bound to a different accepted generation"]
+    return []
+
+
 def cassette_set_digest(cassette_root: Path) -> str | None:
     """Recompute the cassette bytes digest so a swapped tree cannot verify."""
     if not cassette_root.is_dir():
@@ -327,11 +346,20 @@ def load_playback(
         cassette_digest = digest_value
     else:
         problems.append("playback manifest does not fingerprint the cassette set")
+    generation_value = payload.get("accepted_generation_id")
+    accepted_generation_id = (
+        generation_value if isinstance(generation_value, str) and generation_value else None
+    )
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         problems.append("playback manifest has no entries")
         return PlaybackEvidence(
-            reports, tuple(problems), cassette_root, cassette_digest, junit_paths
+            reports,
+            tuple(problems),
+            cassette_root,
+            cassette_digest,
+            junit_paths,
+            accepted_generation_id,
         )
     expected_ids = {expected_playback_id(scenario_id) for scenario_id in inventory.scenario_ids}
     seen_models: set[str] = set()
@@ -402,7 +430,14 @@ def load_playback(
     missing_models = sorted(set(models) - seen_models)
     if missing_models:
         problems.append(f"playback manifest is missing models: {missing_models}")
-    return PlaybackEvidence(reports, tuple(problems), cassette_root, cassette_digest, junit_paths)
+    return PlaybackEvidence(
+        reports,
+        tuple(problems),
+        cassette_root,
+        cassette_digest,
+        junit_paths,
+        accepted_generation_id,
+    )
 
 
 def evaluate_matrix(
@@ -1257,6 +1292,16 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
             problems.integrity.append("cassette tree is missing at the recorded location")
         elif actual_digest != playback.cassette_set_digest:
             problems.integrity.append("cassette set digest does not match the recorded tree")
+        # Evidence identity binding (#14): a manifest that names an accepted
+        # generation must match the generation actually committed in that
+        # tree — a same-digest tree with a different (or missing) marker is
+        # a different accepted state and can never back this evidence.
+        if playback.accepted_generation_id is not None:
+            problems.integrity.extend(
+                _generation_identity_problems(
+                    playback.cassette_root, playback.accepted_generation_id
+                )
+            )
     _contradiction_problems(receipts, problems)
 
     current_identity = capture_identity(root)

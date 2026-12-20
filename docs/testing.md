@@ -467,16 +467,22 @@ również orphanów — oraz identyfikator operacji publikacji.
 - Kandydaci trafiają do `tests/llm/vcr/.vcr-publication/staging/` (katalog
   koordynacyjny, gitignorowany; nadpisywany przez `VCR_STAGING_ROOT`).
   Accepted root nie jest mutowany podczas zwykłego nagrywania ani odświeżania.
-- Promocja wymaga writer locka (`flock` na pliku o stabilnym inode), zgodności
-  `base_generation_id`, ponownego wyliczenia digestu kandydata po walidacji
-  (wykrycie podmiany po walidacji) oraz kanonicznej walidacji widoku
-  kandydata (`vcr_precommit`).
-- **Punkt commit** to atomowy replace `_generation.yaml`. Każdy zastępowany
-  plik ma wcześniej kopię rollback, a journal JSONL w
-  `.vcr-publication/journals/` zapisuje stany STAGED → PROMOTING → COMMITTED.
+- Promocja wymaga writer locka (`flock` na pliku o stabilnym inode),
+  braku nierozwiązanych przerwanych promocji dla tego roota, zgodności
+  `base_generation_id` z zapisanym w staged work identyfikatorem bazowym,
+  ponownego wyliczenia digestu kandydata po walidacji (TOCTOU) oraz
+  kanonicznej walidacji widoku kandydata (`vcr_precommit`).
+- **Punkt commit** to atomowy replace `_generation.yaml`. Pełny plan undo
+  (replace/add/remove wraz z kopiami rollback tworzonymi w fazie planowania)
+  jest trwały PRZED pierwszą mutacją accepted roota; journal JSONL w
+  `.vcr-publication/journals/` zapisuje stany STAGED → PROMOTING → COMMITTED
+  oraz digest generacji bazowej. Przed flipem markera zainstalowane drzewo
+  jest ponownie porównywane z walidowanym digestem kandydata.
 - Po przerwaniu promocji czytelnik widzi jawną typed non-acceptance (treść bez
-  markera = błąd, nigdy „no matrix”). Recovery przywraca dokładne bajty
-  poprzedniej generacji lub rekonstruuje receipt po commicie:
+  markera = błąd, nigdy „no matrix”). Recovery rozwiązuje stan z journala
+  (plan jest wyrocznią o zakresze mutacji), przywraca zaplanowane kroki
+  i weryfikuje odtworzenie przeciwko zapisanemu digestowi bazowemu przed
+  zgłoszeniem sukcesu; po commicie rekonstruuje receipt:
 
 ```bash
 python scripts/vcr_publication.py status
@@ -484,8 +490,13 @@ python scripts/vcr_publication.py recover --cassette-root <root>
 ```
 
 - Recovery nigdy nie zgaduje wyniku commitu, nie nadpisuje accepted roota, aby
-  wymusić PASS, i nie usuwa evidence odtwarzalności. Brak journala przy
-  niespójnym drzewie kończy się `recovery_required` (decyzja operatora).
+  wymusić PASS, i nie usuwa evidence odtwarzalności; `COMMITTED` jest uznawany
+  dopiero po pozytywnej weryfikacji drzewa. Brak journala przy niespójnym
+  drzewie kończy się `recovery_required` (decyzja operatora). Czytelnicy
+  kolekcji (`check_cassette_policy`, `verify_all_models.sh`, evidence) trzymają
+  wspólny reader lock w trybie współdzielonym, więc zweryfikowany odczyt nie
+  może rozciągać się na dwie strony promocji; rezydualne ryzyko obejmuje
+  wyłącznie modyfikacje poza współpracującymi entrypointami.
 
 ### Nagrywanie do stagingu
 
@@ -510,11 +521,11 @@ Raport sesji podaje `staged_candidate_cost` osobno od
 Zakres gwarancji: wyjątki aplikacji, błędy zapisu/rename, przerwanie procesu
 (nawet twarde `os._exit`/`kill`), stale/współbieżni współpracujący writerzy i
 czytelnicy na jednym lokalnym filesystem, wspierane lokalne systemy plików.
-Brak gwarancji: power-loss durability, distributed filesystem, ochrona przed
-dowolną manipulacją całego filesystemu przez zaufanego operatora. Recovery
-rozwiązuje przerwania aplikacyjne; utrata rollback copies przez zewnętrzną
-interwencję wymaga kwalifikowanej decyzji operatora, nigdy automatycznego
-naprawiania.
+Rollback odtwarza wyłącznie kroki z trwałego planu; weryfikacja odtworzenia
+jest obowiązkowa, a jej negatywny wynik to `recovery_required` z zachowanymi
+kopiami. Brak gwarancji: power-loss durability, distributed filesystem,
+ochrona przed dowolną manipulacją całego filesystemu przez zaufanego operatora
+(poza zakresem modelu wspólpracy).
 
 ### Czytelnicy
 

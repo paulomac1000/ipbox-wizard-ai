@@ -16,6 +16,7 @@ from tests.llm.models import BENCHMARK_MODELS, model_slug  # noqa: E402
 from tests.llm.vcr.publication import (  # noqa: E402
     GENERATION_MARKER_NAME,
     GenerationInvalidError,
+    publication_lock,
     verify_generation,
 )
 
@@ -74,24 +75,36 @@ def main(root: str | Path | None = None) -> int:
 
     errors = [f"unexpected model directory: {name}" for name in sorted(extras)]
     errors.extend(f"unexpected cassette root entry: {name}" for name in sorted(root_extras))
-    errors.extend(
-        error
-        for model in BENCHMARK_MODELS
-        for error in validate_model(model, cassette_root=effective_root)
-    )
-    if not errors and (cassette_files or manifests):
-        # The accepted collection must be one identifiable generation: a
-        # marker binding the exact content digest (#14). A partial, mixed or
-        # tampered tree is never reported as accepted.
-        try:
-            info = verify_generation(effective_root)
-            if not info.complete:
-                errors.append(
-                    "accepted generation is marked incomplete: the required "
-                    "matrix was never fully published"
-                )
-        except GenerationInvalidError as exc:
-            errors.append(f"generation marker validation failed: {exc}")
+    # Shared reader lock: the validated bytes and the verified marker must
+    # come from one snapshot, never from two sides of a concurrent promotion.
+    marker_checked = False
+    if cassette_files or manifests:
+        with publication_lock(effective_root, shared=True):
+            errors.extend(
+                error
+                for model in BENCHMARK_MODELS
+                for error in validate_model(model, cassette_root=effective_root)
+            )
+            if not errors:
+                # The accepted collection must be one identifiable generation:
+                # a marker binding the exact content digest (#14). A partial,
+                # mixed or tampered tree is never reported as accepted.
+                try:
+                    info = verify_generation(effective_root)
+                    if not info.complete:
+                        errors.append(
+                            "accepted generation is marked incomplete: the required "
+                            "matrix was never fully published"
+                        )
+                except GenerationInvalidError as exc:
+                    errors.append(f"generation marker validation failed: {exc}")
+                marker_checked = True
+    if not marker_checked:
+        errors.extend(
+            error
+            for model in BENCHMARK_MODELS
+            for error in validate_model(model, cassette_root=effective_root)
+        )
     if errors:
         print(
             "Cassette policy violation: partial, stale, extra or invalid matrix is committed.",

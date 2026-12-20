@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 from collections.abc import Callable
@@ -35,7 +36,7 @@ from .provenance import (
     response_identity,
     transport_identity,
 )
-from .publication import coordination_root_for, record_lock
+from .publication import record_lock
 
 
 class CassetteError(RuntimeError):
@@ -385,18 +386,28 @@ class VCRRecorder:
         return response, parsed
 
     def _commit_staged(self, cassette: Cassette, staged_path: Path) -> None:
-        """Persist one staged cassette into the staged manifest without lost updates.
+        """Persist one staged cassette as a recoverable (manifest, file) pair.
 
-        Concurrent recorders of the same model serialize on the per-model
-        cooperating-writer lock, reload the persisted staged manifest under it,
-        and apply their single entry before the atomic save. No admitted write
-        from another process can be lost by a stale in-memory manifest.
+        The whole staged write happens under the per-model cooperating-writer
+        lock: concurrent recorders serialize, the manifest is updated with a
+        fresh reload (no admitted write is lost), and the cassette file lands
+        via one atomic rename after the manifest records its entry. The only
+        interruptible gap leaves a manifest entry without its cassette file —
+        a typed, explicitly discardable state.
         """
-        staged_cassette_relative = staged_path.name
-        with record_lock(coordination_root_for(self.config.cassettes_root), self.config.model_slug):
+        with record_lock(self.config.cassettes_root, self.config.model_slug):
             fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
-            fresh.update(cassette, staged_cassette_relative)
-            fresh.save(self.config.staged_manifest_path)
+            fresh.update(cassette, staged_path.name)
+            temporary = staged_path.parent / (
+                f".{staged_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            try:
+                temporary.write_text(cassette.to_yaml(), encoding="utf-8")
+                fresh.save(self.config.staged_manifest_path)
+                os.replace(temporary, staged_path)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
         self.staged_manifest = fresh
 
     @staticmethod

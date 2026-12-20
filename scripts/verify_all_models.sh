@@ -9,8 +9,24 @@ PY_CASSETTES
 export VCR_CASSETTES_ROOT="$vcr_cassettes_root"
 unset OPENROUTER_API_KEY || true
 
-# Reader-generation binding (#14): capture the accepted generation before any
-# playback and refuse to report a mixed read if it changes underneath us.
+# Reader-generation binding (#14): hold a SHARED publication lock for the
+# whole verification so no promotion can commit (or be rolled back) between
+# the reads; writers take the same lock exclusively.
+publication_lock_file="$("${PYTHON:-python}" - "$VCR_CASSETTES_ROOT" <<'PY_LOCK'
+import sys
+from pathlib import Path
+from tests.llm.vcr.publication import locks_dir_for
+print(locks_dir_for(Path(sys.argv[1])) / "publication.lock")
+PY_LOCK
+)"
+exec 9>>"$publication_lock_file"
+if ! /usr/bin/flock -s -w 120 9; then
+  echo "shared reader lock unavailable on $publication_lock_file" >&2
+  exit 1
+fi
+
+# Capture the accepted generation before any playback and refuse to report a
+# mixed read if it changes underneath us (defence in depth under the lock).
 generation_before="$("${PYTHON:-python}" - "$VCR_CASSETTES_ROOT" <<'PY_GEN'
 import sys
 from pathlib import Path

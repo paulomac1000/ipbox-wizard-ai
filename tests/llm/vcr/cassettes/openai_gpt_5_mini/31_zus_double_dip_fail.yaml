@@ -33,10 +33,10 @@ validation:
   spec_hash: 7eacfec56d07488cabc5c29f09b4678703a6e9f348e42893f0c19201bfb88faa
   transport_payload_hash: df8aca16ab9ff5e13d0a6c6b582f15d8671f779758294ee7977c26abeced3e79
   engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
-  fingerprint: canonical-source_69001e9bf0e4f2d4b36808f89b2228f671b3116b4799c9014a1aefc8e7682e08
+  fingerprint: canonical-source_5c7d7681630c6a3be32e1bca2f2b57d7deb184a09fa090b0ad1367b4e673c284
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-20T21:05:45.729294+00:00'
+  validated_at: '2026-12-20T23:10:29.925096+00:00'
 response: '{"status":"STOPPED","stops":["ZUS_DOUBLE_DIP"],"reviews":["REVIEW_01","REVIEW_09"]}'
 parsed_response:
   status: STOPPED
