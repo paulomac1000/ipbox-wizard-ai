@@ -574,6 +574,11 @@ def _publish_migration(
     coordination = coordination_root_for(cassette_root)
     op = new_op_id()
     staged_root = coordination / "staging" / "migrate" / op
+    try:
+        _migration_base = read_generation(cassette_root)
+    except GenerationInvalidError:
+        _migration_base = None
+    migration_base_id = _migration_base.generation_id if _migration_base is not None else None
     overlays: dict[str, Path] = {}
     for plan in plans:
         if not plan.pending:
@@ -601,14 +606,9 @@ def _publish_migration(
             for path in sorted(SCENARIO_ROOT.glob("*.yaml"))
         }
         digest = compute_collection_digest(view)
-        # read_generation on a legacy pre-marker root raises; an explicit
-        # FIRST migration adopts it via base None (promote re-checks under
-        # the writer lock).
-        try:
-            base = read_generation(cassette_root)
-        except GenerationInvalidError:
-            base = None
-        base_id = base.generation_id if base is not None else None
+        # Bound to the base captured before staging (never a reread): a
+        # concurrent promotion makes this migration a stale candidate.
+        base_id = migration_base_id
         models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
         required_slugs = tuple(model_slug(model) for model in BENCHMARK_MODELS)
         receipt = promote(

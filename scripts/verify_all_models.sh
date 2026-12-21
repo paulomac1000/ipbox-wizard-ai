@@ -16,7 +16,9 @@ publication_lock_file="$("${PYTHON:-python}" - "$VCR_CASSETTES_ROOT" <<'PY_LOCK'
 import sys
 from pathlib import Path
 from tests.llm.vcr.publication import locks_dir_for
-print(locks_dir_for(Path(sys.argv[1])) / "publication.lock")
+locks_dir = locks_dir_for(Path(sys.argv[1]))
+locks_dir.mkdir(parents=True, exist_ok=True)
+print(locks_dir / "publication.lock")
 PY_LOCK
 )"
 exec 9>>"$publication_lock_file"

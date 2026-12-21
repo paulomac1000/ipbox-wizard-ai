@@ -381,7 +381,9 @@ class VCRRecorder:
             ) from exc
         # Candidate cassettes are staged (#14): the accepted root is mutated
         # only by a validated promotion, never by an individual recording.
-        cassette.save(staged_path)
+        # The staged file lands only inside _commit_staged (temp + manifest
+        # entry + atomic rename, under the per-model lock) so the final
+        # filename is never exposed before its manifest entry exists.
         self._commit_staged(cassette, staged_path)
         return response, parsed
 
@@ -396,6 +398,7 @@ class VCRRecorder:
         a typed, explicitly discardable state.
         """
         with record_lock(self.config.cassettes_root, self.config.model_slug):
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
             fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
             fresh.update(cassette, staged_path.name)
             temporary = staged_path.parent / (

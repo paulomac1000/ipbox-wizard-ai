@@ -262,6 +262,18 @@ def prepare_staged_model(
     dropped, so the documented delete-and-re-record repair queues the
     scenario for recording instead of blocking the recorder.
     """
+    # Seeding is part of the staging lifecycle: under the exclusive model
+    # lock so it cannot race a concurrent recorder's staged writes.
+    with record_lock(cassette_root, model_slug_value):
+        return _seed_staged_model_locked(coordination, cassette_root, model_slug_value, model)
+
+
+def _seed_staged_model_locked(
+    coordination: Path,
+    cassette_root: Path,
+    model_slug_value: str,
+    model: str,
+) -> Path:
     staged = _staged_model_dir(coordination, model_slug_value)
     has_work = False
     if staged.is_dir():
@@ -396,7 +408,10 @@ def _publish_staged(
                 + "; ".join(candidate_errors[:5])
             )
         digest = compute_collection_digest(view)
-        base_id = current_base
+        # Promotion is bound to the staged base binding, never to a reread:
+        # if another writer advanced the accepted generation after seeding,
+        # promote's stale-base check refuses instead of silently reverting.
+        base_id = staged_base
         required_slugs = tuple(model_slug(m) for m in BENCHMARK_MODELS)
         models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
         complete = collection_completeness(view, required_slugs, required_ids)

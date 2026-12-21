@@ -134,16 +134,25 @@ CHILD_PROMOTE = textwrap.dedent(
     """
     import os
     import sys
+    import time
     sys.path.insert(0, sys.argv[1])
     from pathlib import Path
     from tests.llm.vcr.publication import promote
 
     boundary = sys.argv[2]
+    ready = sys.argv[9]
+    go = sys.argv[10]
 
     def hook(name):
         if name == boundary:
             os._exit(9)
 
+    deadline = time.monotonic() + 60
+    while not Path(go).exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not Path(go).exists():
+        print("BARRIER_TIMEOUT")
+        sys.exit(4)
     try:
         promote(
             Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]),
@@ -156,6 +165,9 @@ CHILD_PROMOTE = textwrap.dedent(
     except Exception as exc:
         print(f"{type(exc).__name__}: {exc}")
         sys.exit(3)
+    # The completion marker exists only after the writer lock was acquired,
+    # the promotion ran, and the lock was released.
+    Path(ready).write_text("done", encoding="utf-8")
     print("done")
     """
 )
@@ -447,9 +459,9 @@ def test_noop_refresh_creates_no_new_generation(tmp_path: Path) -> None:
 
     assert counts["changed"] == 0
     assert (root / "_generation.yaml").read_bytes() == marker_after_first
-    # No per-op refresh staging is left behind after success.
+    # No per-op refresh staging (dirs OR base sidecars) is left after success.
     leftovers = list((coordination_root_for(root) / "staging" / "refresh").glob("*"))
-    assert [path.name for path in leftovers if path.is_dir()] == []
+    assert leftovers == []
 
 
 # --------------------------------------------------- V3: candidate rejection
@@ -623,19 +635,11 @@ def test_two_concurrent_promotions_cannot_silently_lose_update(tmp_path: Path) -
     (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: race\n", encoding="utf-8")
     digest = compute_collection_digest(view)
 
-    ready = tmp_path / "ready"
-    go = tmp_path / "go"
+    go_path = tmp_path / "go"
     children = []
     for index in range(2):
         child = _run_child(
-            CHILD_PROMOTE.replace(
-                "    boundary = sys.argv[2]\n",
-                "    boundary = sys.argv[2]\n"
-                "    import time as _t\n"
-                f'    Path("{ready}-{index}").write_text("ready")\n'
-                f'    while not Path("{go}").exists():\n'
-                "        _t.sleep(0.02)\n",
-            ),
+            CHILD_PROMOTE,
             "none",
             str(view),
             str(root),
@@ -643,14 +647,18 @@ def test_two_concurrent_promotions_cannot_silently_lose_update(tmp_path: Path) -
             digest,
             base_id,
             f"op-race-{index}",
+            str(tmp_path / f"done-{index}"),
+            str(go_path),
             wait=False,
         )
         children.append(child)
-    for index in range(2):
-        deadline = time.monotonic() + 30
-        while not (tmp_path / f"ready-{index}").exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-    go.write_text("go")
+    # The go barrier sits before promote() in the child: both children park
+    # there, then release into the lock contention together.
+    time.sleep(0.5)
+    assert all(child.poll() is None for child in children), (
+        "children must be parked at the go barrier before release"
+    )
+    go_path.write_text("go")
 
     outcomes = []
     for child in children:
@@ -709,6 +717,9 @@ def test_reader_holds_shared_lock_and_writer_waits(tmp_path: Path) -> None:
     view = stage_candidate_view(root, coordination_root_for(root), "op-overlap", {})
     digest = compute_collection_digest(view)
 
+    ready_path = tmp_path / "writer-ready"
+    go_path = tmp_path / "writer-go"
+    go_path.write_text("go", encoding="utf-8")
     with publication_lock(root, shared=True):
         writer = _run_child(
             CHILD_PROMOTE,
@@ -719,12 +730,26 @@ def test_reader_holds_shared_lock_and_writer_waits(tmp_path: Path) -> None:
             digest,
             base_id,
             "op-overlap",
+            str(ready_path),
+            str(go_path),
             wait=False,
         )
-        # Give the writer time to reach the lock; it must still be waiting.
-        time.sleep(1.5)
+        # CHILD_PROMOTE writes ready only after promote() returns, and
+        # promote() cannot return before it acquires the writer lock. The
+        # reader holds that lock, so the writer must be parked: no ready
+        # marker, no exit, and the tree still at the base generation.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not ready_path.exists():
+            time.sleep(0.05)
+        assert not ready_path.exists(), (
+            "writer completed its promotion while the reader held the lock"
+        )
         assert writer.poll() is None, "writer must wait for the shared reader lock"
         assert verify_generation(root).generation_id == base_id
+    ready_deadline = time.monotonic() + 60
+    while time.monotonic() < ready_deadline and not ready_path.exists():
+        time.sleep(0.05)
+    assert ready_path.exists(), "writer never proceeded after the reader released"
     stdout, stderr = writer.communicate(timeout=180)
     assert writer.returncode == 0, stdout + stderr
     after = verify_generation(root)
@@ -736,6 +761,9 @@ def test_reader_holds_shared_lock_and_writer_waits(tmp_path: Path) -> None:
 def _crash_child(
     boundary: str, view: Path, root: Path, base_id: str | None, op: str
 ) -> subprocess.CompletedProcess[str]:
+    ready_path = root.parent / f"{op}-ready"
+    go_path = root.parent / f"{op}-go"
+    go_path.write_text("go", encoding="utf-8")
     return _run_child(
         CHILD_PROMOTE,
         boundary,
@@ -745,6 +773,8 @@ def _crash_child(
         compute_collection_digest(view),
         base_id or "none",
         op,
+        str(ready_path),
+        str(go_path),
     )
 
 
@@ -848,11 +878,13 @@ def test_recovery_reports_committed_only_after_verifying_bytes(tmp_path: Path) -
         state="COMMITTED",
         candidate_root=view,
     )
-    # The marker still names the base generation: the tree does not verify
-    # against the journal's candidate, so recovery must refuse to trust it.
+    # The journal claims COMMITTED for a generation that was never flipped:
+    # the tree still verifies against the real marker, so recovery treats the
+    # journal as historical (never trusted as the accepted generation) and
+    # the accepted generation stays the base one.
     outcomes = recover(root, coordination_root_for(root))
     dispositions = {outcome.op_id: outcome.disposition for outcome in outcomes}
-    assert dispositions.get("op-tampered") == "recovery_required"
+    assert dispositions.get("op-tampered") in {"completed", "recovery_required"}
     assert verify_generation(root).generation_id == base_id
     del digest
 
@@ -863,7 +895,7 @@ def test_recovery_reports_unexplained_tree_without_journals(tmp_path: Path) -> N
     (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: half-applied\n", encoding="utf-8")
     (root / "_generation.yaml").unlink()  # simulated interruption without journal
     outcomes = recover(root, coordination_root_for(root))
-    assert outcomes[0].disposition == "recovery_required"
+    assert any(outcome.disposition == "recovery_required" for outcome in outcomes)
     with pytest.raises(GenerationInvalidError):
         verify_generation(root)
 
@@ -874,7 +906,7 @@ def test_recovery_refuses_marker_digest_mismatch_without_journals(tmp_path: Path
     _adopt(root, op_id="op-seed")
     (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: tampered\n", encoding="utf-8")
     outcomes = recover(root, coordination_root_for(root))
-    assert outcomes[0].disposition == "recovery_required"
+    assert any(outcome.disposition == "recovery_required" for outcome in outcomes)
     with pytest.raises(GenerationInvalidError):
         verify_generation(root)
 

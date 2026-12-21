@@ -387,9 +387,9 @@ def _publish_refresh(
     view = stage_candidate_view(cassette_root, coordination, op, overlays)
     try:
         digest = compute_collection_digest(view)
-        # _current_base_id tolerates legacy pre-marker roots (explicit FIRST
-        # adoption); the promotion re-checks the base under the writer lock.
-        base_id = _current_base_id(cassette_root)
+        # Promotion binds to the recorded staged base, never to a reread: a
+        # concurrent promotion after seeding is refused as a stale base.
+        base_id = recorded_base
         base = read_generation(cassette_root) if base_id is not None else None
         if base is not None and base.collection_digest == digest:
             # True no-op: the candidate view is byte-identical to the accepted
