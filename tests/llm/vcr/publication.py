@@ -460,58 +460,47 @@ def record_lock(accepted_root: Path, model_slug: str, *, shared: bool = False) -
     )
 
 
-def migrate_legacy_record_scope(accepted_root: Path, model_slug: str) -> Path:
-    """Make v0.8.0 staged recordings visible to the scoped layout (F14-R03).
+def detect_legacy_record_scope(accepted_root: Path) -> list[Path]:
+    """Detect unscoped v0.8.0 staged items for one accepted root (F14-R03/R3-05).
 
-    v0.8.0 staged model work directly under ``staging/record/{slug}``; the
-    root-scoped layout hides it, so an in-progress paid campaign would
-    silently re-request already-paid recordings. When the coordination area
-    is the default one, ownership is unambiguous and the legacy state is
-    migrated audibly (one rename per item, nothing deleted). With a staging
-    relocation active, legacy ownership is unknown and the call fails closed
-    with concrete recovery instructions.
-
-    Idempotent: returns the scoped directory either way.
+    v0.8.0 staged model work directly under ``staging/record/{slug}`` of the
+    DEFAULT coordination root; the root-scoped layout hides it. Default
+    coordination is shared by sibling roots, so a location alone is never
+    ownership proof: this function only DETECTS, it never moves or deletes.
     """
-    resolved = accepted_root.resolve(strict=False)
-    coordination = coordination_root_for(resolved)
-    # v0.8.0 writers always staged under the DEFAULT coordination root, so
-    # legacy detection must look there regardless of any relocation.
-    record_root = default_coordination_root(resolved) / "staging" / "record"
-    scope_dir = coordination / "staging" / "record" / _root_scope_id(resolved)
+    record_root = (
+        default_coordination_root(accepted_root.resolve(strict=False)) / "staging" / "record"
+    )
     if not record_root.is_dir():
-        return scope_dir
-    scope_name = _root_scope_id(resolved)
-    legacy_items = [
+        return []
+    return [
         entry
         for entry in sorted(record_root.iterdir())
-        if entry.name != scope_name and not re.fullmatch(r"[0-9a-f]{12}", entry.name)
+        if not re.fullmatch(r"[0-9a-f]{12}", entry.name)
     ]
-    if not legacy_items:
-        return scope_dir
-    if coordination != default_coordination_root(resolved):
-        raise GenerationError(
-            "unscoped v0.8.0 staged recordings exist under the relocated "
-            f"staging root {coordination}; their owning accepted root is "
-            "unknown. Move them manually into the staging/record/<root-scope> "
-            "directory of the owning root, or delete them explicitly with "
-            "record_model.py --restart-staging."
-        )
-    scope_dir.mkdir(parents=True, exist_ok=True)
-    for item in legacy_items:
-        target = scope_dir / item.name
-        if target.exists():
-            raise GenerationError(
-                f"legacy staged item {item.name} collides with scoped state; "
-                "resolve it manually before recording"
-            )
-        try:
-            os.replace(item, target)
-        except FileNotFoundError:
-            # A concurrent migrator moved this item first; nothing to do.
-            continue
-        print(f"migrated legacy staged item {item.name} into {scope_dir.name}/")
-    return scope_dir
+
+
+def require_no_legacy_record_scope(accepted_root: Path) -> None:
+    """Typed refusal while unqualified legacy staged state exists (R3-05).
+
+    The default coordination root is shared by sibling accepted roots, so a
+    legacy item's ownership cannot be proven from its location and NO
+    automatic migration is performed. Recording attempts fail closed until
+    the operator resolves ownership non-destructively.
+    """
+    legacy = detect_legacy_record_scope(accepted_root)
+    if not legacy:
+        return
+    scope = record_scope_dir_for(accepted_root)
+    names = ", ".join(item.name for item in legacy[:5])
+    raise GenerationError(
+        "unscoped v0.8.0 staged recordings exist and their owning accepted "
+        f"root cannot be proven from location: {names}. Non-destructive "
+        "recovery: inspect each item's staged manifest and cassettes, then "
+        f"manually move the items owned by THIS root into {scope} (one "
+        "rename per item) or move them out of the coordination area to "
+        "retain them. Nothing is deleted automatically."
+    )
 
 
 def publication_lock(

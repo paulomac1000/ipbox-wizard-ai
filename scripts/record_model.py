@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,12 +53,12 @@ from tests.llm.vcr.publication import (  # noqa: E402
     compute_collection_digest,
     coordination_root_for,
     discard_candidate_view,
-    migrate_legacy_record_scope,
     new_op_id,
     promote,
     read_generation,
     record_lock,
     record_scope_dir_for,
+    require_no_legacy_record_scope,
     stage_candidate_view,
 )
 
@@ -296,6 +298,9 @@ def write_replace_intent(
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             payload = {"scenarios": []}
+        # Each explicit operator write is a NEW authorization (R3-03):
+        # concurrent holders share the op only while the file is unchanged.
+        payload["op"] = uuid.uuid4().hex
         scenarios = payload.get("scenarios")
         if not isinstance(scenarios, list):
             scenarios = []
@@ -361,8 +366,8 @@ def prepare_staged_model(
     dropped, so the documented delete-and-re-record repair queues the
     scenario for recording instead of blocking the recorder.
     """
-    # F14-R03: make pre-scope (v0.8.0) staged work visible before seeding.
-    migrate_legacy_record_scope(cassette_root, model_slug_value)
+    # R3-05: unqualified legacy staged state fails closed, never moves.
+    require_no_legacy_record_scope(cassette_root)
     # Seeding is part of the staging lifecycle: under the exclusive model
     # lock so it cannot race a concurrent recorder's staged writes.
     with record_lock(cassette_root, model_slug_value):
@@ -382,7 +387,36 @@ def _seed_staged_model_locked(
             path.name != "_manifest.yaml" for path in staged.glob("*.yaml")
         )
     if has_work:
-        return staged  # resume staged work exactly as persisted
+        # R3-02: survivors stay authoritative, but the accepted inventory
+        # still fills gaps so the staged candidate can become a complete,
+        # publishable generation without any transport.
+        accepted = cassette_root / model_slug_value
+        staged_manifest_path = staged / "_manifest.yaml"
+        if accepted.is_dir() and (accepted / "_manifest.yaml").exists():
+            accepted_manifest = CassetteManifest.load(accepted / "_manifest.yaml", model)
+            manifest = (
+                CassetteManifest.load(staged_manifest_path, model)
+                if staged_manifest_path.exists()
+                else CassetteManifest(model=model)
+            )
+            filled = 0
+            for scenario_id, entry in accepted_manifest.entries.items():
+                if scenario_id in manifest.entries:
+                    continue
+                source = accepted / entry.file
+                if not source.exists():
+                    continue
+                shutil.copy2(source, staged / entry.file)
+                manifest.entries[scenario_id] = entry
+                filled += 1
+            if filled:
+                manifest.save(staged_manifest_path)
+                print(
+                    f"staged candidate filled {filled} missing accepted "
+                    "scenario(s); survivors preserved",
+                    flush=True,
+                )
+        return staged
     if not staged.exists():
         _bump_staging_epoch(cassette_root, model_slug_value)
     staged.mkdir(parents=True, exist_ok=True)
@@ -473,8 +507,8 @@ def _model_from_manifest(manifest_path: Path) -> str:
 
 def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: str) -> int:
     staged = _staged_model_dir(cassette_root, model_slug_value)
-    # F14-R03: legacy staged work must be visible before it can be retired.
-    migrate_legacy_record_scope(cassette_root, model_slug_value)
+    # R3-05: unqualified legacy staged state fails closed, never moves.
+    require_no_legacy_record_scope(cassette_root)
     # Exclusive model lock: restart never races a recording or a publication.
     with record_lock(cassette_root, model_slug_value):
         # Epoch bump BEFORE delete: a kill between bump and delete still
@@ -494,7 +528,7 @@ def release_published_staging(
     cassette_root: Path,
     model: str,
     model_slug_value: str,
-    published_entries: dict[str, str],
+    published_files: dict[str, str],
     published_generation_id: str,
 ) -> None:
     """Remove exactly the staged bytes the published generation consumed.
@@ -515,19 +549,49 @@ def release_published_staging(
     if manifest_path.exists():
         staged_manifest = CassetteManifest.load(manifest_path, model)
         kept_entries: dict[str, Any] = {}
+        published_files = published_files or {}
         for scenario_id, entry in staged_manifest.entries.items():
-            published_sha = published_entries.get(scenario_id)
-            if published_sha is not None and published_sha == entry.response_content_sha256:
-                (staged_dir / entry.file).unlink(missing_ok=True)
+            published_sha = published_files.get(scenario_id)
+            staged_file = staged_dir / entry.file
+            identical = (
+                published_sha is not None
+                and staged_file.exists()
+                and hashlib.sha256(staged_file.read_bytes()).hexdigest() == published_sha
+            )
+            if identical:
+                # Full byte identity: the staged file IS the published take
+                # (response bytes, request identity, provenance — everything).
+                staged_file.unlink(missing_ok=True)
                 continue
             kept_entries[scenario_id] = entry
         staged_manifest.entries = kept_entries
-        if kept_entries or not published_entries:
+        if kept_entries or not published_files:
             staged_manifest.save(manifest_path)
         else:
             manifest_path.unlink(missing_ok=True)
-    # The accepted generation advanced: staged survivors descend from it.
-    if _staged_base_path(cassette_root, model_slug_value).exists():
+    # R3-08 idempotent resume: an interrupted run may have persisted the
+    # rebuilt manifest without unlinking released files; leftover cassette
+    # files without manifest entries are released exactly like their
+    # identical published counterparts would be.
+    if manifest_path.parent.is_dir():
+        known_files = (
+            {entry.file for entry in staged_manifest.entries.values()}
+            if (manifest_path.exists())
+            else set()
+        )
+        released_sidecars = {
+            f"{sid}.yaml" for sid in published_files if sid not in staged_manifest.entries
+        }
+        for leftover in sorted(staged_dir.glob("*.yaml")):
+            if leftover.name == "_manifest.yaml" or leftover.name in known_files:
+                continue
+            if leftover.name in released_sidecars:
+                leftover.unlink(missing_ok=True)
+    # The accepted generation advanced: staged survivors descend from it —
+    # but only a well-formed sidecar may be rebound (R3-08: no unqualified
+    # rebase of a malformed lifecycle).
+    binding = read_staged_base_binding(cassette_root, model_slug_value)
+    if binding.state in {"bound", "first"}:
         _write_staged_base(cassette_root, model_slug_value, published_generation_id)
     # Published scenarios no longer await replacement.
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
@@ -540,13 +604,13 @@ def release_published_staging(
         completed = payload.get("completed")
         if isinstance(scenarios, list):
             payload["scenarios"] = [
-                scenario for scenario in scenarios if scenario not in published_entries
+                scenario for scenario in scenarios if scenario not in published_files
             ]
         if isinstance(completed, dict):
             payload["completed"] = {
-                scenario: sha
-                for scenario, sha in completed.items()
-                if scenario not in published_entries
+                scenario: binding
+                for scenario, binding in completed.items()
+                if scenario not in published_files
             }
         atomic_write_text(
             intent_path,
@@ -606,7 +670,7 @@ def _publish_staged(
         op,
         {model_slug_value: staged_dir},
     )
-    published_entries: dict[str, str] = {}
+    published_files: dict[str, str] = {}
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -637,13 +701,17 @@ def _publish_staged(
             base_generation_id=base_id,
             op_id=op,
         )
-        # F14-R02: capture the published snapshot identity BEFORE discarding
-        # the view — the per-scenario response hashes this generation holds.
+        # F14-R02/R3-01: capture the published snapshot identity BEFORE
+        # discarding the view — full per-recording identity (response hash +
+        # provenance fingerprint), so only exactly-published recordings are
+        # ever released from staging.
         published_manifest_path = view / model_slug_value / "_manifest.yaml"
         if published_manifest_path.exists():
             published_manifest = CassetteManifest.load(published_manifest_path, model)
-            published_entries = {
-                scenario_id: entry.response_content_sha256
+            published_files = {
+                scenario_id: hashlib.sha256(
+                    (view / model_slug_value / entry.file).read_bytes()
+                ).hexdigest()
                 for scenario_id, entry in published_manifest.entries.items()
             }
     finally:
@@ -658,7 +726,7 @@ def _publish_staged(
             cassette_root,
             model,
             model_slug_value,
-            published_entries,
+            published_files,
             receipt.generation_id,
         )
     print(
