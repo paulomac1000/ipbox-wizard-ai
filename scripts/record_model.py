@@ -24,6 +24,9 @@ CASSETTE_ROOT = DEFAULT_CASSETTE_ROOT
 PAID_RUN_CONFIRMATION = "RUN_PAID_BENCHMARK"
 sys.path.insert(0, str(ROOT))
 
+from dataclasses import dataclass  # noqa: E402
+from typing import Any  # noqa: E402
+
 from python_helper.report_metadata import engine_source_hash  # noqa: E402
 from scripts.local_env import load_local_env  # noqa: E402
 from scripts.vcr_paths import resolve_rejected_root  # noqa: E402
@@ -48,6 +51,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     compute_collection_digest,
     coordination_root_for,
     discard_candidate_view,
+    migrate_legacy_record_scope,
     new_op_id,
     promote,
     read_generation,
@@ -313,15 +317,39 @@ def _write_staged_base(cassette_root: Path, model_slug_value: str, base_id: str 
 
 
 def _read_staged_base(cassette_root: Path, model_slug_value: str) -> str | None:
+    return read_staged_base_binding(cassette_root, model_slug_value).base_generation_id
+
+
+@dataclass(frozen=True)
+class StagedBaseBinding:
+    """Typed staged-base sidecar state (F14-R04).
+
+    ``absent`` and ``malformed`` are never equivalent to an explicit
+    ``first`` record: only a durably written binding may authorise a
+    publication.
+    """
+
+    state: str  # absent | first | bound | malformed
+    base_generation_id: str | None
+    path: Path
+
+
+def read_staged_base_binding(cassette_root: Path, model_slug_value: str) -> StagedBaseBinding:
     path = _staged_base_path(cassette_root, model_slug_value)
     if not path.exists():
-        return None
+        return StagedBaseBinding("absent", None, path)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        return None
-    base_id = payload.get("base_generation_id")
-    return str(base_id) if base_id else None
+        return StagedBaseBinding("malformed", None, path)
+    if not isinstance(payload, dict) or "base_generation_id" not in payload:
+        return StagedBaseBinding("malformed", None, path)
+    base_id = payload["base_generation_id"]
+    if base_id is None:
+        return StagedBaseBinding("first", None, path)
+    if isinstance(base_id, str) and base_id:
+        return StagedBaseBinding("bound", base_id, path)
+    return StagedBaseBinding("malformed", None, path)
 
 
 def prepare_staged_model(
@@ -333,10 +361,12 @@ def prepare_staged_model(
     """Initialize (or resume) the staged candidate directory for one model.
 
     Seeding copies the accepted model generation and records the base
-    generation identity; manifest entries without a cassette file are
+    generation identity;     manifest entries without a cassette file are
     dropped, so the documented delete-and-re-record repair queues the
     scenario for recording instead of blocking the recorder.
     """
+    # F14-R03: make pre-scope (v0.8.0) staged work visible before seeding.
+    migrate_legacy_record_scope(cassette_root, model_slug_value)
     # Seeding is part of the staging lifecycle: under the exclusive model
     # lock so it cannot race a concurrent recorder's staged writes.
     with record_lock(cassette_root, model_slug_value):
@@ -363,8 +393,20 @@ def _seed_staged_model_locked(
     _write_staged_base(cassette_root, model_slug_value, _current_base_id(cassette_root))
     accepted = cassette_root / model_slug_value
     if accepted.is_dir():
-        shutil.copytree(accepted, staged, dirs_exist_ok=True)
+        # F14-R03: seeding must preserve already-scoped staged work (e.g.
+        # migrated v0.8.0 recordings): accepted bytes fill gaps only, the
+        # staged manifest keeps its extra entries and stays authoritative.
+        for accepted_path in accepted.iterdir():
+            target = staged / accepted_path.name
+            if accepted_path.name == "_manifest.yaml" or target.exists():
+                continue
+            if accepted_path.is_dir():
+                shutil.copytree(accepted_path, target)
+            else:
+                shutil.copy2(accepted_path, target)
         staged_manifest_path = staged / "_manifest.yaml"
+        if not staged_manifest_path.exists():
+            shutil.copy2(accepted / "_manifest.yaml", staged_manifest_path)
         if staged_manifest_path.exists():
             manifest = CassetteManifest.load(staged_manifest_path, model)
             dropped = [
@@ -435,6 +477,8 @@ def _model_from_manifest(manifest_path: Path) -> str:
 
 def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: str) -> int:
     staged = _staged_model_dir(cassette_root, model_slug_value)
+    # F14-R03: legacy staged work must be visible before it can be retired.
+    migrate_legacy_record_scope(cassette_root, model_slug_value)
     # Exclusive model lock: restart never races a recording or a publication.
     with record_lock(cassette_root, model_slug_value):
         # Epoch bump BEFORE delete: a kill between bump and delete still
@@ -448,6 +492,72 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
         _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
         _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
     return 0
+
+
+def release_published_staging(
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    published_entries: dict[str, str],
+    published_generation_id: str,
+) -> None:
+    """Remove exactly the staged bytes the published generation consumed.
+
+    F14-R02: cleanup is bound to the publication snapshot identity (the
+    per-scenario response hashes the promoted generation actually contains),
+    never to the whole staged directory. Staged recordings committed after
+    the snapshot was taken (different response hashes) survive cleanup for
+    the next publish cycle; no epoch bump happens here, so in-flight work
+    is never retired by a publisher.
+
+    Caller holds the model lock. Atomic order: the rebuilt staged manifest
+    lands first (orphaned files are then typed-refused on the next access),
+    published cassette files are unlinked afterwards.
+    """
+    staged_dir = _staged_model_dir(cassette_root, model_slug_value)
+    manifest_path = staged_dir / "_manifest.yaml"
+    if manifest_path.exists():
+        staged_manifest = CassetteManifest.load(manifest_path, model)
+        kept_entries: dict[str, Any] = {}
+        for scenario_id, entry in staged_manifest.entries.items():
+            published_sha = published_entries.get(scenario_id)
+            if published_sha is not None and published_sha == entry.response_content_sha256:
+                (staged_dir / entry.file).unlink(missing_ok=True)
+                continue
+            kept_entries[scenario_id] = entry
+        staged_manifest.entries = kept_entries
+        if kept_entries or not published_entries:
+            staged_manifest.save(manifest_path)
+        else:
+            manifest_path.unlink(missing_ok=True)
+    # The accepted generation advanced: staged survivors descend from it.
+    if _staged_base_path(cassette_root, model_slug_value).exists():
+        _write_staged_base(cassette_root, model_slug_value, published_generation_id)
+    # Published scenarios no longer await replacement.
+    intent_path = _replace_intent_path(cassette_root, model_slug_value)
+    if intent_path.exists():
+        try:
+            payload = json.loads(intent_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            payload = {}
+        scenarios = payload.get("scenarios")
+        completed = payload.get("completed")
+        if isinstance(scenarios, list):
+            payload["scenarios"] = [
+                scenario for scenario in scenarios if scenario not in published_entries
+            ]
+        if isinstance(completed, dict):
+            payload["completed"] = {
+                scenario: sha
+                for scenario, sha in completed.items()
+                if scenario not in published_entries
+            }
+        atomic_write_text(
+            intent_path,
+            json.dumps(payload, sort_keys=True) + "\n",
+        )
+    if staged_dir.is_dir() and not any(staged_dir.iterdir()):
+        staged_dir.rmdir()
 
 
 def _publish_staged(
@@ -465,16 +575,29 @@ def _publish_staged(
     would silently revert a newer accepted generation.
     """
     staged_dir = _staged_model_dir(cassette_root, model_slug_value)
-    staged_base = _read_staged_base(cassette_root, model_slug_value)
+    staged_base_binding = read_staged_base_binding(cassette_root, model_slug_value)
     current_base = _current_base_id(cassette_root)
-    if staged_base != current_base:
-        # The binding must exist and match: a missing, corrupt or stale
-        # sidecar means this staged work cannot be proven to descend from
-        # the accepted generation — publishing it could revert a newer one.
-        # (A None binding is legitimate only for a markerless base, where
-        # promote's explicit FIRST adoption rules apply.)
+    # F14-R04: the binding state is typed. A missing or malformed sidecar is
+    # never equivalent to an explicit first-generation binding.
+    if staged_base_binding.state == "absent":
         raise StaleBaseError(
-            "staged candidate base binding missing, stale or corrupt "
+            "staged candidate base binding is missing; this staged work cannot "
+            "be proven to descend from the accepted generation — run "
+            "--restart-staging to re-seed the staged work"
+        )
+    if staged_base_binding.state == "malformed":
+        raise StaleBaseError(
+            "staged candidate base binding is malformed; discard the corrupt "
+            f"sidecar {staged_base_binding.path.name} and re-seed the staged work"
+        )
+    staged_base = staged_base_binding.base_generation_id
+    if staged_base != current_base:
+        # The binding must exist and match: a stale binding means this staged
+        # work cannot be proven to descend from the accepted generation —
+        # publishing it could revert a newer one. (A None binding is
+        # legitimate only as an explicit first-generation record.)
+        raise StaleBaseError(
+            "staged candidate base binding stale "
             f"(recorded={staged_base[:12] if staged_base else None}, "
             f"accepted={current_base[:12] if current_base else None}); "
             "run --restart-staging to re-seed the staged work from the "
@@ -487,6 +610,7 @@ def _publish_staged(
         op,
         {model_slug_value: staged_dir},
     )
+    published_entries: dict[str, str] = {}
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -517,16 +641,30 @@ def _publish_staged(
             base_generation_id=base_id,
             op_id=op,
         )
+        # F14-R02: capture the published snapshot identity BEFORE discarding
+        # the view — the per-scenario response hashes this generation holds.
+        published_manifest_path = view / model_slug_value / "_manifest.yaml"
+        if published_manifest_path.exists():
+            published_manifest = CassetteManifest.load(published_manifest_path, model)
+            published_entries = {
+                scenario_id: entry.response_content_sha256
+                for scenario_id, entry in published_manifest.entries.items()
+            }
     finally:
         discard_candidate_view(view)
     # Cleanup only after the promotion receipt is persisted, under the model
-    # lock so a concurrent recorder cannot be racing the removal.
+    # lock so a concurrent recorder cannot be racing the removal. The
+    # release is bound to the published snapshot (F14-R02): staged bytes
+    # committed after the snapshot survive; no epoch bump retires in-flight
+    # recording work.
     with record_lock(cassette_root, model_slug_value):
-        # Epoch bump BEFORE delete (interruption-safe retirement order).
-        _bump_staging_epoch(cassette_root, model_slug_value)
-        shutil.rmtree(staged_dir, ignore_errors=True)
-        _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
-        _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
+        release_published_staging(
+            cassette_root,
+            model,
+            model_slug_value,
+            published_entries,
+            receipt.generation_id,
+        )
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "

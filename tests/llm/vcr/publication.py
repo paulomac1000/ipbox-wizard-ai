@@ -26,6 +26,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import stat
@@ -314,8 +315,23 @@ def coordination_root_for(cassettes_root: Path, *, environ: dict[str, str] | Non
     return default_coordination_root(cassettes_root).resolve(strict=False)
 
 
+def _root_scope_id(accepted_root: Path) -> str:
+    resolved = accepted_root.resolve(strict=False)
+    return hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+
+
 def journals_dir_for(accepted_root: Path) -> Path:
-    """Single-authority journal directory for one accepted root."""
+    """Single-authority journal directory for exactly one accepted root.
+
+    Journals are scoped by the resolved accepted root (one stable scope id,
+    independent of any staging relocation), so sibling cassette roots under
+    one parent can never read, block on or delete each other's journals.
+    """
+    return default_coordination_root(accepted_root) / "journals" / _root_scope_id(accepted_root)
+
+
+def legacy_journals_dir(accepted_root: Path) -> Path:
+    """Pre-scope journal directory (v0.8.0/v0.8.1 writers)."""
     return default_coordination_root(accepted_root) / "journals"
 
 
@@ -423,8 +439,7 @@ def locks_dir_for(accepted_root: Path) -> Path:
     files, and sibling cassette roots must not interfere with each other.
     """
     resolved = accepted_root.resolve(strict=False)
-    scope = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
-    return resolved.parent / ".vcr-publication" / "locks" / scope
+    return resolved.parent / ".vcr-publication" / "locks" / _root_scope_id(resolved)
 
 
 def record_scope_dir_for(accepted_root: Path) -> Path:
@@ -436,14 +451,63 @@ def record_scope_dir_for(accepted_root: Path) -> Path:
     overwrite or delete each other's recordings.
     """
     resolved = accepted_root.resolve(strict=False)
-    scope = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
-    return coordination_root_for(resolved) / "staging" / "record" / scope
+    return coordination_root_for(resolved) / "staging" / "record" / _root_scope_id(resolved)
 
 
 def record_lock(accepted_root: Path, model_slug: str, *, shared: bool = False) -> PublicationLock:
     return PublicationLock(
         locks_dir_for(accepted_root) / f"record-{model_slug}.lock", shared=shared
     )
+
+
+def migrate_legacy_record_scope(accepted_root: Path, model_slug: str) -> Path:
+    """Make v0.8.0 staged recordings visible to the scoped layout (F14-R03).
+
+    v0.8.0 staged model work directly under ``staging/record/{slug}``; the
+    root-scoped layout hides it, so an in-progress paid campaign would
+    silently re-request already-paid recordings. When the coordination area
+    is the default one, ownership is unambiguous and the legacy state is
+    migrated audibly (one rename per item, nothing deleted). With a staging
+    relocation active, legacy ownership is unknown and the call fails closed
+    with concrete recovery instructions.
+
+    Idempotent: returns the scoped directory either way.
+    """
+    resolved = accepted_root.resolve(strict=False)
+    coordination = coordination_root_for(resolved)
+    # v0.8.0 writers always staged under the DEFAULT coordination root, so
+    # legacy detection must look there regardless of any relocation.
+    record_root = default_coordination_root(resolved) / "staging" / "record"
+    scope_dir = coordination / "staging" / "record" / _root_scope_id(resolved)
+    if not record_root.is_dir():
+        return scope_dir
+    scope_name = _root_scope_id(resolved)
+    legacy_items = [
+        entry
+        for entry in sorted(record_root.iterdir())
+        if entry.name != scope_name and not re.fullmatch(r"[0-9a-f]{12}", entry.name)
+    ]
+    if not legacy_items:
+        return scope_dir
+    if coordination != default_coordination_root(resolved):
+        raise GenerationError(
+            "unscoped v0.8.0 staged recordings exist under the relocated "
+            f"staging root {coordination}; their owning accepted root is "
+            "unknown. Move them manually into the staging/record/<root-scope> "
+            "directory of the owning root, or delete them explicitly with "
+            "record_model.py --restart-staging."
+        )
+    scope_dir.mkdir(parents=True, exist_ok=True)
+    for item in legacy_items:
+        target = scope_dir / item.name
+        if target.exists():
+            raise GenerationError(
+                f"legacy staged item {item.name} collides with scoped state; "
+                "resolve it manually before recording"
+            )
+        os.replace(item, target)
+        print(f"migrated legacy staged item {item.name} into {scope_dir.name}/")
+    return scope_dir
 
 
 def publication_lock(
@@ -659,18 +723,32 @@ class PromotionJournal:
 def list_journals(accepted_root: Path) -> list[PromotionJournal]:
     """Load the journals of exactly one accepted root.
 
-    Journals live under the accepted root's own authority (never the
+    Journals live under the accepted root's own scoped authority (never the
     configurable staging area), so recovery and promotion decisions always
-    see every transaction that targeted this root.
+    see every transaction that targeted this root, and a corrupt journal of
+    a sibling root can never block this root's recovery.
+
+    Legacy (unscoped) journals from v0.8.0/v0.8.1 writers are still read,
+    but only after their ownership is proven via the journal header. An
+    unparseable legacy journal is never treated as this root's transaction.
     """
-    journals_dir = journals_dir_for(accepted_root)
-    if not journals_dir.is_dir():
-        return []
     loaded: list[PromotionJournal] = []
-    for path in sorted(journals_dir.glob("*.jsonl")):
-        journal = PromotionJournal.load(path)
-        if accepted_root is None or journal.plan_for_root(accepted_root):
-            loaded.append(journal)
+    for scope_dir in (journals_dir_for(accepted_root), legacy_journals_dir(accepted_root)):
+        if not scope_dir.is_dir():
+            continue
+        for path in sorted(scope_dir.glob("*.jsonl")):
+            if scope_dir == legacy_journals_dir(accepted_root):
+                try:
+                    journal = PromotionJournal.load(path)
+                except RecoveryRequiredError:
+                    # Ownership of an unparseable legacy journal is unknown;
+                    # it must not fail this root's recovery. The scoped dir
+                    # remains fail-closed for this root's own transactions.
+                    continue
+            else:
+                journal = PromotionJournal.load(path)
+            if journal.plan_for_root(accepted_root):
+                loaded.append(journal)
     return loaded
 
 

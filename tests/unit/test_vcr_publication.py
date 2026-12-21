@@ -27,7 +27,7 @@ from scripts.check_cassette_policy import main as cassette_policy_main
 from scripts.refresh_vcr_metadata import refresh_models_with_publication
 from scripts.vcr_precommit import validate_model
 from tests.llm.attempt_ledger import AttemptLedger
-from tests.llm.client import LLMResponse
+from tests.llm.client import LLMResponse, TransportAttempt
 from tests.llm.models import model_slug
 from tests.llm.request_spec import LLMRequestSpec
 from tests.llm.vcr.cassette import Cassette, CassetteManifest, CassetteMeta
@@ -42,6 +42,7 @@ from tests.llm.vcr.provenance import (
 )
 from tests.llm.vcr.publication import (
     CandidateChangedError,
+    GenerationError,
     GenerationInvalidError,
     PlannedMove,
     PromotionJournal,
@@ -49,9 +50,15 @@ from tests.llm.vcr.publication import (
     StaleBaseError,
     compute_collection_digest,
     coordination_root_for,
+    default_coordination_root,
+    journals_dir_for,
+    list_journals,
+    migrate_legacy_record_scope,
     new_op_id,
     promote,
     read_generation,
+    record_lock,
+    record_scope_dir_for,
     recover,
     stage_candidate_view,
     verify_generation,
@@ -125,7 +132,7 @@ def _staging_journal(
 ) -> PromotionJournal:
     coordination = coordination_root_for(root)
     journal = PromotionJournal(
-        path=coordination / "journals" / f"{op_id}.jsonl",
+        path=journals_dir_for(root) / f"{op_id}.jsonl",
         op_id=op_id,
         candidate_root=candidate_root or (coordination / "staging" / f"{op_id}-candidate"),
         accepted_root=root,
@@ -832,7 +839,7 @@ def test_process_interruption_at_publication_boundaries_recovers_without_guessin
         assert (root / "model_a" / "s1.yaml").read_text(encoding="utf-8").endswith("v: 1\n")
     else:
         assert info.collection_digest == digest
-    assert (coordination_root_for(root) / "journals" / "op-crash.jsonl").exists()
+    assert (journals_dir_for(root) / "op-crash.jsonl").exists()
 
 
 def test_recovery_resolves_markerless_first_publication_from_the_journal(
@@ -1220,58 +1227,196 @@ def _record_scope(accepted_root: Path) -> Path:
     return record_scope_dir_for(accepted_root)
 
 
+CHILD_CONCURRENT_RECORD = textwrap.dedent(
+    """
+    import json, os, sys, time
+    sys.path.insert(0, sys.argv[1])
+    from pathlib import Path
+    from tests.llm.client import LLMResponse, TransportAttempt
+    from tests.llm.request_spec import LLMRequestSpec
+    from tests.llm.vcr.config import VCRConfig
+    from tests.llm.vcr.recorder import VCRRecorder
+    from tests.llm.attempt_ledger import AttemptLedger
+
+    index, scenario_id, request_tag = int(sys.argv[2]), sys.argv[3], sys.argv[4]
+    root, rejected, outcome_path = sys.argv[5], sys.argv[6], sys.argv[7]
+    at_transport, go_transport, go_commit = sys.argv[8], sys.argv[9], sys.argv[10]
+    ledger_root = sys.argv[11]
+    os.environ.update({
+        "VCR_MODE": "record", "LLM_PROVIDER": "openrouter",
+        "LLM_MODEL": "google/gemini-3-flash-preview",
+        "VCR_CASSETTES_ROOT": root, "VCR_REJECTED_ROOT": rejected,
+    })
+
+    def validated(content):
+        parsed = json.loads(content)
+        parsed["calculation_meta"] = {
+            "engine_source_hash": "a" * 64, "calculated_at": "2026-01-01T00:00:00Z",
+        }
+        return parsed
+
+    scenario = {"meta": {"id": scenario_id, "name": scenario_id}, "input": {}}
+    scenario_path = Path(root).parent / f"{scenario_id}.yaml"
+    scenario_path.write_text("meta: {id: %s, name: %s}\\n" % (scenario_id, scenario_id))
+    spec = LLMRequestSpec(
+        provider="openrouter", model="google/gemini-3-flash-preview",
+        system_prompt="system", user_prompt=scenario_id, temperature=None,
+        max_tokens=100, response_format={"type": "json_object"},
+        reasoning={"effort": "minimal"},
+    )
+    ledger = AttemptLedger.new_scope(
+        f"concurrent-{request_tag}", per_model_limit=10, total_limit=10, root=ledger_root,
+    )
+    response = LLMResponse(
+        content='{"ok":"%s"}' % request_tag, request_id=request_tag,
+        requested_model="google/gemini-3-flash-preview",
+        returned_model="google/gemini-3-flash-preview", finish_reason="stop",
+        native_finish_reason="STOP", system_fingerprint=None, prompt_tokens=1,
+        completion_tokens=1, total_tokens=2, cost=0.01,
+    )
+    recorder = VCRRecorder(VCRConfig())
+    outcome = {"tag": request_tag, "status": None, "request_id": request_tag}
+
+    def api_call(request):
+        # F14-R00: occupy the real transport boundary BEFORE any commit can
+        # happen. Both processes are provably inside the callback (distinct
+        # response payloads in flight) before the parent releases them.
+        Path(at_transport).write_text("at-transport")
+        while not Path(go_transport).exists():
+            time.sleep(0.02)
+        while not Path(go_commit).exists():
+            time.sleep(0.02)
+        return TransportAttempt(response=response, payload=request.api_payload())
+
+    try:
+        response_out, _ = recorder.get_or_record(
+            scenario=scenario, scenario_path=scenario_path, request=spec,
+            api_call=api_call, validate_response=validated,
+        )
+        attempt_id = ledger.admit(
+            "google/gemini-3-flash-preview",
+            request_hash=spec.request_hash(), scenario_id=scenario_id,
+        )
+        ledger.settle_cost(attempt_id, "KNOWN_NONZERO", 0.01)
+        outcome["status"] = "committed"
+        outcome["ledger_attempts"] = ledger.totals()["attempts"]
+    except Exception as exc:
+        # The concurrent response WAS billed: the ledger accounts the attempt
+        # independently of the staging outcome (same path as the CLI flow).
+        attempt_id = ledger.admit(
+            "google/gemini-3-flash-preview",
+            request_hash=spec.request_hash(), scenario_id=scenario_id,
+        )
+        ledger.settle_cost(attempt_id, "KNOWN_NONZERO", 0.01)
+        outcome["status"] = "rejected"
+        outcome["error_type"] = type(exc).__name__
+        outcome["error"] = str(exc)[:200]
+        outcome["ledger_attempts"] = ledger.totals()["attempts"]
+    Path(outcome_path).write_text(json.dumps(outcome))
+    """
+)
+
+
 def test_f14_01_same_scenario_concurrent_recording_preserves_first_and_billed_second(
     tmp_path: Path,
 ) -> None:
-    """F14-01: two same-scenario recorders must not silently overwrite.
+    """F14-R00 proof-of-exercise: a real same-scenario commit conflict.
 
-    Two children park at the go barrier, then release into the lock
-    contention with two distinct billed request ids. Exactly one recording
-    must survive on disk; the staged recording and manifest entry must be
-    mutually consistent (no mixture overwrite).
+    Two independent processes both occupy the transport callback with two
+    DISTINCT billed responses before either can commit. The parent then
+    releases the commits in a deterministic order: child 0 commits, its
+    durable bytes are verified, only then child 1 attempts its commit and
+    must be refused with ConcurrentRecordingError, its response preserved in
+    the real rejected register, and BOTH attempts settled through the real
+    attempt ledger. The accepted root stays untouched.
     """
     root = tmp_path / "cassettes"
     rejected = tmp_path / "rejected"
-    ready_paths = [tmp_path / f"ready-{i}" for i in range(2)]
-    go_path = tmp_path / "go"
-    children = []
-    for index, tag in enumerate(("tag_first_0", "tag_first_1")):
-        child = _run_child(
-            CHILD_RECORD,
-            "same_scen",
-            tag,
-            str(ready_paths[index]),
-            str(go_path),
-            str(root),
-            str(rejected),
-            wait=False,
+    ledger_root = tmp_path / "ledger"
+    paths = {
+        name: tmp_path / name
+        for name in (
+            "at-transport-0",
+            "at-transport-1",
+            "go-transport",
+            "go-commit-0",
+            "go-commit-1",
+            "outcome-0",
+            "outcome-1",
         )
-        children.append(child)
+    }
+    tags = ("tag_first_0", "tag_first_1")
+    children = []
+    for index in range(2):
+        children.append(
+            _run_child(
+                CHILD_CONCURRENT_RECORD,
+                str(index),
+                "same_scen",
+                tags[index],
+                str(root),
+                str(rejected),
+                str(paths[f"outcome-{index}"]),
+                str(paths[f"at-transport-{index}"]),
+                str(paths["go-transport"]),
+                str(paths[f"go-commit-{index}"]),
+                str(ledger_root),
+                wait=False,
+            )
+        )
     deadline = time.monotonic() + 30
-    while time.monotonic() < deadline and not all(path.exists() for path in ready_paths):
+    while time.monotonic() < deadline and not all(
+        paths[f"at-transport-{index}"].exists() for index in range(2)
+    ):
         time.sleep(0.02)
-    assert all(path.exists() for path in ready_paths), "children never became ready"
-    go_path.write_text("go")
-
-    outcomes = []
-    for child in children:
-        stdout, stderr = child.communicate(timeout=180)
-        outcomes.append(subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr))
+    assert all(paths[f"at-transport-{index}"].exists() for index in range(2)), (
+        "both children must occupy the transport callback before any commit"
+    )
+    # Nothing has committed while both responses are in flight.
     staged_dir = _record_scope(root) / model_slug(MODEL)
+    assert not (staged_dir / "same_scen.yaml").exists()
+    # Deterministic commit order: child 0 first, durable bytes verified,
+    # then child 1 hits the commit-time fence.
+    paths["go-transport"].write_text("go")
+    paths["go-commit-0"].write_text("go")
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not paths["outcome-0"].exists():
+        time.sleep(0.02)
+    assert paths["outcome-0"].exists(), "winner child never committed"
+    first_winner_bytes = (staged_dir / "same_scen.yaml").read_bytes()
+    paths["go-commit-1"].write_text("go")
+    for child in children:
+        child.communicate(timeout=180)
+    outcomes = {
+        index: json.loads(paths[f"outcome-{index}"].read_text(encoding="utf-8"))
+        for index in range(2)
+    }
+    assert outcomes[0]["status"] == "committed", outcomes[0]
+    assert outcomes[1]["status"] == "rejected", outcomes[1]
+    assert outcomes[1]["error_type"] == "ConcurrentRecordingError", outcomes[1]
+    # 5. exactly one winning commit; 6. its immutable bytes never overwritten.
+    assert (staged_dir / "same_scen.yaml").read_bytes() == first_winner_bytes
     manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
-    assert manifest.entries["same_scen"], "the winning recording must be staged"
-    # INVARIANT: the accepted staged recording is never overwritten. Whether
-    # the second child gets ConcurrentRecordingError (commit-time fence) or
-    # replays the existing cassette (scheduling-dependent path), the on-disk
-    # recording must contain exactly one of the two billed request tags.
     stored = Cassette.load(staged_dir / "same_scen.yaml")
-    # INVARIANT: no overwrite — the staged recording and manifest entry are
-    # mutually consistent and describe the SAME scenario (not a mixture).
-    assert stored.meta.scenario_id == "same_scen"
-    assert manifest.entries["same_scen"].file == "same_scen.yaml"
     assert manifest.entries["same_scen"].response_content_sha256 == (
         stored.recording.response_content_sha256
     )
+    assert stored.meta.request_id == tags[0]
+    assert stored.response == '{"ok":"tag_first_0"}'
+    # 8. the conflicting billed response is preserved in the real register.
+    rejected_files = list((rejected / model_slug(MODEL)).glob("*.json"))
+    assert len(rejected_files) == 1, rejected_files
+    rejected_payload = json.loads(rejected_files[0].read_text(encoding="utf-8"))
+    assert rejected_payload["metadata"]["request_id"] == tags[1]
+    assert rejected_payload["response"] == '{"ok":"tag_first_1"}'
+    assert "already staged" in rejected_payload["reason"]
+    # 9. both attempts settled through the real attempt ledger path.
+    totals_0 = outcomes[0]["ledger_attempts"]
+    totals_1 = outcomes[1]["ledger_attempts"]
+    assert totals_0 >= 1 and totals_1 >= 1, outcomes
+    # 10. the accepted root was never touched by individual recordings.
+    assert not (root / "_generation.yaml").exists()
+    assert not (root / model_slug(MODEL)).exists()
 
 
 def test_f14_02_shared_staging_root_disjoint_scopes(tmp_path: Path, monkeypatch) -> None:
@@ -1303,7 +1448,7 @@ def test_f14_03_empty_completed_plan_recovery_unblocks_publication(tmp_path: Pat
 
     op = "op-empty-recovery"
     journal = PromotionJournal(
-        path=coord / "journals" / f"{op}.jsonl",
+        path=journals_dir_for(root) / f"{op}.jsonl",
         op_id=op,
         candidate_root=view,
         accepted_root=root,
@@ -1344,7 +1489,7 @@ def test_f14_06_torn_tail_after_plan_complete_is_ignorable(tmp_path: Path) -> No
 
     op = "op-torn"
     journal = PromotionJournal(
-        path=coordination_root_for(root) / "journals" / f"{op}.jsonl",
+        path=journals_dir_for(root) / f"{op}.jsonl",
         op_id=op,
         candidate_root=view,
         accepted_root=root,
@@ -1523,3 +1668,354 @@ def test_f14_04_replace_intent_bypasses_stale_accepted(tmp_path: Path, monkeypat
     # The recorder would proceed to a fresh recording (not fall back to the
     # accepted cassette); verified via the intent-driven path in _record.
     assert recorder._replace_intent_path() == intent_path
+
+
+# ------------------------------------------------------ F14-R01/R05: replacement end-to-end
+def _seed_accepted_and_staged(tmp_path: Path, monkeypatch, scenario_id: str = "scen_r1"):
+    """Accepted generation with one cassette + seeded staged copy; intent writable."""
+    import shutil as _shutil
+
+    root = tmp_path / "cassettes"
+    rejected = tmp_path / "rejected"
+    monkeypatch.setenv("VCR_MODE", "record")
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_MODEL", MODEL)
+    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(root))
+    monkeypatch.setenv("VCR_REJECTED_ROOT", str(rejected))
+    scenario_path = tmp_path / f"{scenario_id}.yaml"
+    scenario_path.write_text(
+        f"meta: {{id: {scenario_id}, name: {scenario_id}}}\n", encoding="utf-8"
+    )
+
+    def validated(content: str) -> dict:
+        parsed = json.loads(content)
+        parsed["calculation_meta"] = {
+            "engine_source_hash": "a" * 64,
+            "calculated_at": "2026-01-01T00:00:00Z",
+        }
+        return parsed
+
+    def response_for(tag: str) -> LLMResponse:
+        return LLMResponse(
+            content=json.dumps({"ok": tag}),
+            request_id=tag,
+            requested_model=MODEL,
+            returned_model=MODEL,
+            finish_reason="stop",
+            native_finish_reason="STOP",
+            system_fingerprint=None,
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+            cost=0.01,
+        )
+
+    spec = LLMRequestSpec(
+        provider="openrouter",
+        model=MODEL,
+        system_prompt="system",
+        user_prompt=scenario_id,
+        temperature=None,
+        max_tokens=100,
+        response_format={"type": "json_object"},
+        reasoning={"effort": "minimal"},
+    )
+
+    def record_with_tag(tag: str):
+        recorder = VCRRecorder(VCRConfig())
+        tag_used = tag
+
+        def api_call(request):
+            return TransportAttempt(response=response_for(tag_used), payload=request.api_payload())
+
+        return recorder.get_or_record(
+            scenario={"meta": {"id": scenario_id, "name": scenario_id}, "input": {}},
+            scenario_path=scenario_path,
+            request=spec,
+            api_call=api_call,
+            validate_response=validated,
+        )
+
+    _shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    record_with_tag("accepted-original")  # lands in staging (record always stages)
+    staged_dir_first = _record_scope(root) / model_slug(MODEL)
+    # Promote the staged recording as the accepted first generation.
+    seed_view = stage_candidate_view(
+        root, coordination_root_for(root), "op-seed-r1", {model_slug(MODEL): staged_dir_first}
+    )
+    promote(
+        seed_view,
+        root,
+        coordination_root_for(root),
+        publication_kind="FIRST",
+        complete=False,
+        engine_source_hash="a" * 64,
+        models=(model_slug(MODEL),),
+        required_scenarios=0,
+        validated_digest=compute_collection_digest(seed_view),
+        base_generation_id=None,
+        op_id="op-seed-r1",
+    )
+    from tests.llm.vcr.publication import discard_candidate_view
+
+    discard_candidate_view(seed_view)
+
+    shutil.rmtree(record_scope_dir_for(root) / model_slug(MODEL))
+    staged_dir = _record_scope(root) / model_slug(MODEL)
+    shutil.copytree(root / model_slug(MODEL), staged_dir)
+    from scripts.record_model import _current_base_id, _staged_base_path, _write_staged_base
+
+    _write_staged_base(root, model_slug(MODEL), _current_base_id(root))
+    assert _staged_base_path(root, model_slug(MODEL)).exists()
+    return root, scenario_path, record_with_tag, validated
+
+
+def test_f14_r01_replacement_intent_replaces_staged_end_to_end(tmp_path, monkeypatch) -> None:
+    """F14-R01: accepted + seeded staged + live intent -> real replace contract."""
+    from scripts.record_model import _replace_intent_path, write_replace_intent
+
+    root, scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    staged_dir = _record_scope(root) / model_slug(MODEL)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    recorder_calls: list[str] = []
+
+    # Real recorder path: the response counter proves one fresh attempt.
+    original_record = VCRRecorder._record
+
+    def counting_record(self, **kwargs):
+        recorder_calls.append("attempt")
+        return original_record(self, **kwargs)
+
+    monkeypatch.setattr(VCRRecorder, "_record", counting_record)
+    response, _ = record_with_tag("replacement-new")
+    assert len(recorder_calls) == 1, "replacement must record fresh, not replay"
+    stored = Cassette.load(staged_dir / "scen_r1.yaml")
+    assert stored.response == json.dumps({"ok": "replacement-new"})
+    manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
+    assert manifest.entries["scen_r1"].response_content_sha256 == (
+        stored.recording.response_content_sha256
+    )
+    # Completion binding is durable until the replacement is resumed.
+    intent_payload = json.loads(
+        _replace_intent_path(root, model_slug(MODEL)).read_text(encoding="utf-8")
+    )
+    assert intent_payload["completed"]["scen_r1"] == stored.recording.response_content_sha256
+    # The accepted root keeps its original bytes until promotion.
+    accepted = Cassette.load(root / model_slug(MODEL) / "scen_r1.yaml")
+    assert accepted.response == json.dumps({"ok": "accepted-original"})
+    # Negative control: WITHOUT a live intent the same call must refuse.
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    intent_payload["scenarios"] = []
+    intent_payload.pop("completed", None)
+    _replace_intent_path(root, model_slug(MODEL)).write_text(
+        json.dumps(intent_payload), encoding="utf-8"
+    )
+    replayed, _ = record_with_tag("should-not-happen")
+    assert replayed.request_id == "replacement-new", (
+        "without a live intent the existing staged cassette must be replayed, never re-recorded"
+    )
+
+
+def test_f14_r05_resume_plays_completed_replacement_without_re_request(
+    tmp_path, monkeypatch
+) -> None:
+    """F14-R05: crash after commit, before intent consume -> resume replays."""
+    from scripts.record_model import _replace_intent_path, write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    response, _ = record_with_tag("crash-after-commit")
+    # Simulate the crash: restore the completion binding without consuming.
+    staged_dir = _record_scope(root) / model_slug(MODEL)
+    stored = Cassette.load(staged_dir / "scen_r1.yaml")
+    intent_path = _replace_intent_path(root, model_slug(MODEL))
+    payload = {
+        "scenarios": ["scen_r1"],
+        "completed": {"scen_r1": stored.recording.response_content_sha256},
+    }
+    intent_path.write_text(json.dumps(payload), encoding="utf-8")
+    calls: list[str] = []
+    original_record = VCRRecorder._record
+
+    def counting_record(self, **kwargs):
+        calls.append("attempt")
+        return original_record(self, **kwargs)
+
+    monkeypatch.setattr(VCRRecorder, "_record", counting_record)
+    resumed, _ = record_with_tag("second-run")
+    assert resumed.request_id == "crash-after-commit", (
+        "a completed replacement must be resumed from its durable bytes, never re-requested"
+    )
+    assert resumed.content == response.content
+    final_payload = json.loads(intent_path.read_text(encoding="utf-8"))
+    assert final_payload["scenarios"] == [] and final_payload["completed"] == {}
+
+
+# ------------------------------------------------------ F14-R02: snapshot-bound cleanup
+def test_f14_r02_publish_release_keeps_staged_work_outside_snapshot(tmp_path, monkeypatch) -> None:
+    """F14-R02: publish cleanup removes only snapshot bytes; newer work survives."""
+    from scripts.record_model import (
+        _publish_staged,
+        release_published_staging,
+    )
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    # Add a second staged scenario committed AFTER the publish snapshot.
+    scenario_b = tmp_path / "scen_b.yaml"
+    scenario_b.write_text("meta: {id: scen_b, name: scen_b}\n", encoding="utf-8")
+    recorder = VCRRecorder(VCRConfig())
+
+    def api_call_b(request):
+        return TransportAttempt(
+            response=LLMResponse(
+                content='{"ok":"newer-b"}',
+                request_id="newer-b",
+                requested_model=MODEL,
+                returned_model=MODEL,
+                finish_reason="stop",
+                native_finish_reason="STOP",
+                system_fingerprint=None,
+                prompt_tokens=1,
+                completion_tokens=1,
+                total_tokens=2,
+                cost=0.01,
+            ),
+            payload=request.api_payload(),
+        )
+
+    recorder.get_or_record(
+        scenario={"meta": {"id": "scen_b", "name": "scen_b"}, "input": {}},
+        scenario_path=scenario_b,
+        request=LLMRequestSpec(
+            provider="openrouter",
+            model=MODEL,
+            system_prompt="system",
+            user_prompt="scen_b",
+            temperature=None,
+            max_tokens=100,
+            response_format={"type": "json_object"},
+            reasoning={"effort": "minimal"},
+        ),
+        api_call=api_call_b,
+        validate_response=lambda content: {
+            **json.loads(content),
+            "calculation_meta": {
+                "engine_source_hash": "a" * 64,
+                "calculated_at": "2026-01-01T00:00:00Z",
+            },
+        },
+    )
+    staged_dir = _record_scope(root) / slug
+    published_manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
+    # The publish snapshot predates the scen_b commit: it binds scen_r1 only.
+    published_entries = {"scen_r1": published_manifest.entries["scen_r1"].response_content_sha256}
+    epoch_before = (
+        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
+        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
+        else ""
+    )
+    with record_lock(root, slug):
+        release_published_staging(root, MODEL, slug, published_entries, "g" * 64)
+    assert not (staged_dir / "scen_r1.yaml").exists(), "published bytes must be released"
+    assert (staged_dir / "scen_b.yaml").exists(), "newer staged work must survive cleanup"
+    kept = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
+    assert "scen_b" in kept.entries and "scen_r1" not in kept.entries
+    epoch_after = (
+        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
+        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
+        else ""
+    )
+    assert epoch_before == epoch_after, "publish cleanup must not retire in-flight work"
+    # And the full publish path still refuses stale base afterwards (typed).
+    with pytest.raises(StaleBaseError):
+        _publish_staged(tmp_path, root, MODEL, slug, set())
+
+
+# ------------------------------------------------------ F14-R03: legacy staging upgrade
+def test_f14_r03_legacy_v080_staging_is_migrated_not_hidden(tmp_path, monkeypatch) -> None:
+    """F14-R03: v0.8.0 staged work becomes visible; no duplicate paid request."""
+    from scripts.record_model import prepare_staged_model
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(
+        tmp_path, monkeypatch, "scen_legacy"
+    )
+    coordination = default_coordination_root(root)
+    legacy_dir = coordination / "staging" / "record" / model_slug(MODEL)
+    # Simulate the upgrade boundary: no scoped state yet, v0.8.0 layout only.
+    shutil.rmtree(record_scope_dir_for(root) / model_slug(MODEL))
+    legacy_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(root / model_slug(MODEL), legacy_dir, dirs_exist_ok=True)
+    scope_dir = prepare_staged_model(coordination, root, model_slug(MODEL), MODEL)
+    migrated = CassetteManifest.load(scope_dir / "_manifest.yaml", MODEL)
+    assert "scen_legacy" in migrated.entries, "legacy work must be visible"
+    assert Cassette.load(scope_dir / "scen_legacy.yaml").response == (
+        json.dumps({"ok": "accepted-original"})
+    )
+    assert not legacy_dir.exists(), "legacy layout must be moved, not duplicated"
+    # Negative control: relocated staging refuses unknown ownership.
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / "_manifest.yaml").write_text("model: x\n", encoding="utf-8")
+    monkeypatch.setenv("VCR_STAGING_ROOT", str(tmp_path / "relocated"))
+    with pytest.raises(GenerationError, match="owning accepted root is unknown"):
+        migrate_legacy_record_scope(root, model_slug(MODEL))
+
+
+# ------------------------------------------------------ F14-R04: root authority isolation
+def test_f14_r04_sibling_roots_have_disjoint_journal_authority(tmp_path) -> None:
+    """F14-R04: corrupt journal A never blocks clean root B (same parent)."""
+    root_a = tmp_path / "run" / "a"
+    root_b = tmp_path / "run" / "b"
+    root_a.mkdir(parents=True)
+    (root_b / "model_a").mkdir(parents=True)
+    (root_b / "model_a" / "s1.yaml").write_text("model: model_a\nv: 1\n", encoding="utf-8")
+    (root_b / "model_a" / "_manifest.yaml").write_text("model: model_a\n", encoding="utf-8")
+    # A corrupt legacy journal (unscoped dir) must never block either root.
+    legacy_common = default_coordination_root(root_a) / "journals"
+    legacy_common.mkdir(parents=True, exist_ok=True)
+    (legacy_common / "broken.jsonl").write_text("{corrupt", encoding="utf-8")
+    assert list_journals(root_b) == [], "root B must not see foreign journals"
+    assert list_journals(root_a) == [], "unparseable journal is not root A's transaction"
+    generation_id = _adopt(root_b, op_id="op-b")
+    assert verify_generation(root_b).generation_id == generation_id
+    # Legacy unscoped journals are only claimed when their header proves it.
+    assert [j.op_id for j in list_journals(root_b)] == ["op-b"]
+
+
+def test_f14_r04_staged_base_binding_states_are_typed(tmp_path, monkeypatch) -> None:
+    """F14-R04: absent/malformed/first/bound sidecar states are distinct."""
+    from scripts.record_model import (
+        _staged_base_path,
+        _write_staged_base,
+        read_staged_base_binding,
+    )
+
+    root = tmp_path / "cassettes"
+    root.mkdir()
+    slug = model_slug(MODEL)
+    binding = read_staged_base_binding(root, slug)
+    assert binding.state == "absent" and binding.base_generation_id is None
+    _write_staged_base(root, slug, None)
+    binding = read_staged_base_binding(root, slug)
+    assert binding.state == "first"
+    _write_staged_base(root, slug, "b" * 64)
+    binding = read_staged_base_binding(root, slug)
+    assert binding.state == "bound" and binding.base_generation_id == "b" * 64
+    _staged_base_path(root, slug).write_text("{not json", encoding="utf-8")
+    assert read_staged_base_binding(root, slug).state == "malformed"
+    _staged_base_path(root, slug).write_text('{"wrong": 1}', encoding="utf-8")
+    assert read_staged_base_binding(root, slug).state == "malformed"
+    # Publish refuses each non-authoritative state with a typed outcome.
+    monkeypatch.setenv("VCR_MODE", "record")
+    from scripts.record_model import _publish_staged, _staged_model_dir
+
+    staged_dir = _staged_model_dir(root, slug)
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    for state in ("absent", "malformed"):
+        if state == "absent":
+            _staged_base_path(root, slug).unlink(missing_ok=True)
+        else:
+            _staged_base_path(root, slug).write_text("{not json", encoding="utf-8")
+        with pytest.raises(StaleBaseError):
+            _publish_staged(tmp_path, root, MODEL, slug, set())
