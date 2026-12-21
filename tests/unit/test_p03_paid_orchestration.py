@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -52,7 +53,9 @@ def _build_repo(tmp_path: Path, counts: dict[str, int]) -> Path:
             (repo / "tests/llm" / entry.name).symlink_to(entry)
     (repo / "tests/llm/vcr").mkdir()
     for entry in (ROOT / "tests/llm/vcr").iterdir():
-        if entry.name != "cassettes":
+        # cassettes are rebuilt per test; the publication coordination area
+        # (staging, journals, locks) must be per-fixture, never the real one.
+        if entry.name not in {"cassettes", ".vcr-publication"}:
             (repo / "tests/llm/vcr" / entry.name).symlink_to(entry)
     cassettes = repo / "tests/llm/vcr/cassettes"
     cassettes.mkdir()
@@ -70,7 +73,45 @@ def _build_repo(tmp_path: Path, counts: dict[str, int]) -> Path:
         (repo / name).symlink_to(ROOT / name)
     for name in ("pyproject.toml", "ipbox_algorytm.md"):
         (repo / name).symlink_to(ROOT / name)
+    _adopt_fixture_generation(repo)
     return repo
+
+
+def _adopt_fixture_generation(repo: Path) -> None:
+    """Publish the fixture collection as one accepted generation (#14).
+
+    Readers and policy verify the generation marker; a fixture collection built
+    from symlinked real cassettes must therefore be adopted exactly like a
+    real accepted collection.
+    """
+    sys.path.insert(0, str(ROOT))
+    from tests.llm.vcr.publication import (
+        compute_collection_digest,
+        discard_candidate_view,
+        promote,
+        stage_candidate_view,
+    )
+
+    root = repo / "tests/llm/vcr/cassettes"
+    coordination = root.parent / ".vcr-publication"
+    view = stage_candidate_view(root, coordination, "fixture-adopt", {})
+    digest = compute_collection_digest(view)
+    try:
+        promote(
+            view,
+            root,
+            coordination,
+            publication_kind="ADOPT",
+            complete=True,
+            engine_source_hash="0" * 64,
+            models=tuple(sorted(path.name for path in root.iterdir() if path.is_dir())),
+            required_scenarios=46,
+            validated_digest=digest,
+            base_generation_id=None,
+            op_id="fixture-adopt",
+        )
+    finally:
+        discard_candidate_view(view)
 
 
 def _env(tmp_path: Path, repo: Path, *, cost: str | None) -> dict[str, str]:
@@ -95,6 +136,17 @@ def _env(tmp_path: Path, repo: Path, *, cost: str | None) -> dict[str, str]:
     if cost is not None:
         env["FAKE_LLM_COST"] = cost
     return env
+
+
+def _clear_staged(repo: Path, slug: str) -> None:
+    """Force a missing-cassette state under the staged-candidate contract (#14).
+
+    Individual recordings land in the coordination staging area; removing only
+    the accepted copies no longer makes a scenario missing for recording.
+    """
+    staged = repo / "tests/llm/vcr/.vcr-publication/staging/record" / slug
+    if staged.is_dir():
+        shutil.rmtree(staged)
 
 
 def _run(repo: Path, env: dict[str, str], total: str) -> subprocess.CompletedProcess[str]:
@@ -165,6 +217,7 @@ def test_exact_boundary_allows_one_then_resume_blocks(tmp_path: Path) -> None:
     model_dir = repo / "tests/llm/vcr/cassettes" / slugs[0]
     for cassette in model_dir.glob("*.yaml"):
         cassette.unlink()
+    _clear_staged(repo, slugs[0])
     env.pop("LLM_BUDGET_NEW", None)
 
     second = _run(repo, env, total="0.25")
@@ -233,6 +286,7 @@ def test_unknown_cost_persists_unresolved_and_blocks_retry(tmp_path: Path) -> No
     model_dir = repo / "tests/llm/vcr/cassettes" / slugs[0]
     for cassette in model_dir.glob("*.yaml"):
         cassette.unlink()
+    _clear_staged(repo, slugs[0])
     second = _run(repo, env, total="1")
     assert second.returncode == 1
     assert len((tmp_path / "posts.log").read_text().splitlines()) == 1

@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -34,7 +35,8 @@ sys.path.insert(0, str(ROOT))
 
 from python_helper.report_metadata import engine_source_hash  # noqa: E402
 from scripts.vcr_paths import resolve_cassette_root  # noqa: E402
-from tests.llm.models import BENCHMARK_MODELS  # noqa: E402
+from scripts.vcr_precommit import validate_model  # noqa: E402
+from tests.llm.models import BENCHMARK_MODELS, model_slug  # noqa: E402
 from tests.llm.oracle import validate_scenario  # noqa: E402
 from tests.llm.runner import LLMTestRunner  # noqa: E402
 from tests.llm.vcr.cassette import (  # noqa: E402
@@ -56,6 +58,17 @@ from tests.llm.vcr.provenance import (  # noqa: E402
     classify_compatibility,
     response_identity,
     transport_identity,
+)
+from tests.llm.vcr.publication import (  # noqa: E402
+    GenerationInvalidError,
+    collection_completeness,
+    compute_collection_digest,
+    coordination_root_for,
+    discard_candidate_view,
+    new_op_id,
+    promote,
+    read_generation,
+    stage_candidate_view,
 )
 
 SCENARIO_ROOT = ROOT / "tests/llm/scenarios"
@@ -489,6 +502,14 @@ def main() -> int:
 
     plans: list[ModelPlan] = []
     inventory: list[dict[str, Any]] = []
+    # The base is captured BEFORE any accepted input is read: a concurrent
+    # publication during preparation makes this migration a stale candidate
+    # (promote refuses), never an overlay reverting a newer generation.
+    try:
+        _migration_base = read_generation(cassette_root)
+    except GenerationInvalidError:
+        _migration_base = None
+    migration_base_id = _migration_base.generation_id if _migration_base is not None else None
     try:
         # Phase 1: prepare and validate EVERY selected record before any write.
         for model in models:
@@ -499,16 +520,24 @@ def main() -> int:
         print(f"migration refused (no partial write): {exc}", file=sys.stderr)
         return 1
 
-    # Phase 2: publish only after the whole selection validated.
+    # Phase 2: publish only after the whole selection validated. Writes go
+    # through staged candidates and one recoverable promotion (#14) — never
+    # directly into the accepted collection.
     migrated = sum(len(plan.pending) for plan in plans)
     skipped = sum(plan.skipped for plan in plans)
     if args.write:
-        for plan in plans:
-            if not plan.pending:
-                continue
-            for path, cassette in plan.pending:
-                cassette.save(path)
-            plan.manifest.save(plan.manifest_path)
+        migration_errors = _publish_migration(
+            cassette_root, plans, all_models=args.all_models, migration_base_id=migration_base_id
+        )
+        if migration_errors:
+            print(
+                "staged migration candidate rejected by canonical validation; accepted "
+                "collection unchanged. Staged work kept for inspection:",
+                file=sys.stderr,
+            )
+            for error in migration_errors[:10]:
+                print(f"- {error}", file=sys.stderr)
+            return 1
 
     payload = {
         "schema_version": INVENTORY_SCHEMA_VERSION,
@@ -546,6 +575,76 @@ def main() -> int:
         "write={write}".format(write=payload["write"], **summary)
     )
     return 0
+
+
+def _publish_migration(
+    cassette_root: Path,
+    plans: list[ModelPlan],
+    *,
+    all_models: bool,
+    migration_base_id: str | None,
+) -> list[str]:
+    """Stage migrated records and promote them as one recoverable generation."""
+    coordination = coordination_root_for(cassette_root)
+    op = new_op_id()
+    staged_root = coordination / "staging" / "migrate" / op
+    overlays: dict[str, Path] = {}
+    for plan in plans:
+        if not plan.pending:
+            continue
+        staged_model = staged_root / model_slug(plan.model)
+        staged_model.mkdir(parents=True, exist_ok=True)
+        accepted_dir = cassette_root / model_slug(plan.model)
+        if accepted_dir.is_dir():
+            shutil.copytree(accepted_dir, staged_model, dirs_exist_ok=True)
+        for path, cassette in plan.pending:
+            cassette.save(staged_model / path.name)
+        plan.manifest.save(staged_model / "_manifest.yaml")
+        overlays[model_slug(plan.model)] = staged_model
+    if not overlays:
+        return []  # idempotent rerun: nothing to publish, no needless generation
+    view = stage_candidate_view(cassette_root, coordination, op, overlays)
+    try:
+        errors = [
+            error for plan in plans for error in validate_model(plan.model, cassette_root=str(view))
+        ]
+        if errors:
+            return errors
+        scenario_ids = {
+            str(yaml.safe_load(path.read_text(encoding="utf-8"))["meta"]["id"])
+            for path in sorted(SCENARIO_ROOT.glob("*.yaml"))
+        }
+        digest = compute_collection_digest(view)
+        # Bound to the base captured before staging (never a reread): a
+        # concurrent promotion makes this migration a stale candidate.
+        base_id = migration_base_id
+        models_present = tuple(sorted(path.name for path in view.iterdir() if path.is_dir()))
+        required_slugs = tuple(model_slug(model) for model in BENCHMARK_MODELS)
+        receipt = promote(
+            view,
+            cassette_root,
+            coordination,
+            publication_kind=(
+                "FIRST" if base_id is None else ("WHOLE_MATRIX" if all_models else "SINGLE_MODEL")
+            ),
+            complete=collection_completeness(view, required_slugs, scenario_ids),
+            engine_source_hash=engine_source_hash(ROOT),
+            models=models_present,
+            required_scenarios=len(scenario_ids),
+            validated_digest=digest,
+            base_generation_id=base_id,
+            op_id=op,
+        )
+        print(
+            f"published generation {receipt.generation_id[:12]} "
+            f"(kind={receipt.publication_kind}, receipt={receipt.receipt_path})"
+        )
+    finally:
+        discard_candidate_view(view)
+        for staged_model in overlays.values():
+            shutil.rmtree(staged_model, ignore_errors=True)
+        shutil.rmtree(staged_root, ignore_errors=True)
+    return []
 
 
 if __name__ == "__main__":

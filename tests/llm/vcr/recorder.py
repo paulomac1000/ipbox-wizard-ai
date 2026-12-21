@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 from collections.abc import Callable
@@ -35,6 +36,7 @@ from .provenance import (
     response_identity,
     transport_identity,
 )
+from .publication import record_lock
 
 
 class CassetteError(RuntimeError):
@@ -81,6 +83,12 @@ class VCRRecorder:
             self.manifest = CassetteManifest.load(config.manifest_path, config.model)
         except (TypeError, ValueError) as exc:
             raise CassetteStaleError(f"Invalid cassette manifest: {exc}") from exc
+        # The staged candidate manifest (#14): record mode writes here, never
+        # to the accepted root. Missing staged manifest means no staged work.
+        try:
+            self.staged_manifest = CassetteManifest.load(config.staged_manifest_path, config.model)
+        except (TypeError, ValueError) as exc:
+            raise CassetteStaleError(f"Invalid staged cassette manifest: {exc}") from exc
 
     def get_or_record(
         self,
@@ -122,7 +130,10 @@ class VCRRecorder:
         scenario_path: Path,
         request: LLMRequestSpec,
         validate_response: Callable[[str], dict[str, Any]],
+        *,
+        manifest: CassetteManifest | None = None,
     ) -> tuple[LLMResponse, dict[str, Any]]:
+        manifest = manifest if manifest is not None else self.manifest
         if not path.exists():
             raise CassetteMissingError(
                 f"Missing cassette for {scenario_id} and model {self.config.model}"
@@ -151,7 +162,7 @@ class VCRRecorder:
         if cassette.validation.fingerprint != fingerprint:
             raise CassetteStaleError("Cassette validation fingerprint is stale")
 
-        entry = self.manifest.entries.get(scenario_id)
+        entry = manifest.entries.get(scenario_id)
         if entry is None:
             raise CassetteStaleError("Cassette is missing from the model manifest")
         parsed = validate_response(cassette.response)
@@ -207,6 +218,28 @@ class VCRRecorder:
         validate_response: Callable[[str], dict[str, Any]],
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
+        staged_path = self.config.staged_cassette_path(scenario_id)
+        if staged_path.exists():
+            try:
+                return self._playback(
+                    staged_path,
+                    scenario_id,
+                    scenario_path,
+                    request,
+                    validate_response,
+                    manifest=self.staged_manifest,
+                )
+            except CassetteError as exc:
+                raise CassetteStaleError(
+                    "Refusing to overwrite an existing staged cassette. Validate the "
+                    "change, discard it explicitly with record_model.py "
+                    "--discard-staged-scenario, and record again."
+                ) from exc
+        if scenario_id in self.staged_manifest.entries:
+            raise CassetteStaleError(
+                "Staged manifest entry exists without its staged cassette. Discard the "
+                "staged scenario explicitly before recording."
+            )
         if path.exists():
             try:
                 return self._playback(path, scenario_id, scenario_path, request, validate_response)
@@ -346,10 +379,39 @@ class VCRRecorder:
             raise RecordingRejectedError(
                 f"Response metadata failed fail-closed validation; cassette not saved: {exc}"
             ) from exc
-        cassette.save(path)
-        self.manifest.update(cassette, path.name)
-        self.manifest.save(self.config.manifest_path)
+        # Candidate cassettes are staged (#14): the accepted root is mutated
+        # only by a validated promotion, never by an individual recording.
+        # The staged file lands only inside _commit_staged (temp + manifest
+        # entry + atomic rename, under the per-model lock) so the final
+        # filename is never exposed before its manifest entry exists.
+        self._commit_staged(cassette, staged_path)
         return response, parsed
+
+    def _commit_staged(self, cassette: Cassette, staged_path: Path) -> None:
+        """Persist one staged cassette as a recoverable (manifest, file) pair.
+
+        The whole staged write happens under the per-model cooperating-writer
+        lock: concurrent recorders serialize, the manifest is updated with a
+        fresh reload (no admitted write is lost), and the cassette file lands
+        via one atomic rename after the manifest records its entry. The only
+        interruptible gap leaves a manifest entry without its cassette file —
+        a typed, explicitly discardable state.
+        """
+        with record_lock(self.config.cassettes_root, self.config.model_slug):
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
+            fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
+            fresh.update(cassette, staged_path.name)
+            temporary = staged_path.parent / (
+                f".{staged_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            try:
+                temporary.write_text(cassette.to_yaml(), encoding="utf-8")
+                fresh.save(self.config.staged_manifest_path)
+                os.replace(temporary, staged_path)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
+        self.staged_manifest = fresh
 
     @staticmethod
     def _require_complete(response: LLMResponse) -> None:

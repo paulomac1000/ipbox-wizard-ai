@@ -77,7 +77,7 @@ python -m scripts.evidence inventory --json
 | `run.external_cassette_tree` | czy playback użył drzewa kaset poza checkoutem |
 | `run.execution_mode` | `local_unit`, `offline_replay`, `mixed_offline`, `UNKNOWN` |
 | `matrix` | oczekiwane i zaobserwowane wykonania playbacku |
-| `matrix.cassette_root`, `matrix.cassette_set_digest` | drzewo kaset i digest jego bajtów |
+| `matrix.cassette_root`, `matrix.cassette_set_digest` | drzewo kaset i digest jego bajtów; digest jest weryfikowany przeciwko markerowi `_generation.yaml` (jedna zidentyfikowana generacja, #14) |
 | `execution_inventory` | oczekiwane i zaobserwowane ID unit/free oraz dozwolone skipy LLM |
 | `capabilities[]` | wymiary per capability, deklarowane i zaobserwowane rodzaje dowodu |
 | `suites[]` | aktywacja, kompletność i milestone'y |
@@ -199,8 +199,10 @@ zarówno dla runu, jak i dla bieżącego checkoutu oraz dla **każdego** produce
 
 - `deterministic.unit` — `ACTIVE`, wymagana;
 - `llm.replay.decision_protocol` — `ACTIVE`, wymagana, macierz 8 × 46;
-- `security.adversarial` (#11), `llm.recording.publication` (#14),
-  `document.extraction` (#16), `agent.workflow` (#17) — `NOT_ACTIVE`;
+- `security.adversarial` (#11), `document.extraction` (#16), `agent.workflow` (#17) — `NOT_ACTIVE`;
+  publikacja generacji kaset (#14) jest dostarczona jako capability
+  `llm.recording.publication` wewnątrz `deterministic.unit`, a szersza, osobna
+  suite publikacji pozostaje `NOT_ACTIVE` (precedens jak dla #15);
 - `tax.mutation` (#15), `llm.reliability` (#18) — `PENDING_APPROVAL`.
   Ograniczona kampania mutacji z #15 jest zaimplementowana wewnątrz
   `deterministic.unit` jako capability `tax.reference.mutation_testing`;
@@ -253,7 +255,7 @@ Raport nigdy nie twierdzi, że:
 | #11 | Security boundary i adversarial intake |
 | #12 | **Dostarczone**: niezmienne provenance nagrania (`llm.recording.provenance.durable`) z rozdzieloną rewalidacją offline wewnątrz `deterministic.unit` |
 | #13 | **Dostarczone**: HTTP admission i trwały attempt ledger (`llm.recording.attempt_accounting.durable`) wewnątrz `deterministic.unit` |
-| #14 | Publication generations i promotion receipts |
+| #14 | **Dostarczone**: transakcyjna publikacja generacji i promotion receipts (`llm.recording.publication`) wewnątrz `deterministic.unit`; osobna suite pozostaje NOT_ACTIVE |
 | #15 | **Dostarczone**: niezależny corpus referencyjny (`tax.reference.independent_oracle`) i bounded kampania mutacji (`tax.reference.mutation_testing`) wewnątrz `deterministic.unit` |
 | #16 | Document extraction corpus i grader |
 | #17 | Agent traces i workflow grader |
