@@ -593,11 +593,70 @@ class VCRRecorder:
             # unless the operator's replacement intent is still live (R01).
             fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
             existing_staged = staged_path.exists() or scenario_id in fresh.entries
-            if existing_staged and not intent_still_active:
-                raise ConcurrentRecordingError(
-                    f"scenario {scenario_id!r} was already staged by a concurrent "
-                    "recorder; refusing to replace an existing recording"
-                )
+            if existing_staged:
+                if not intent_still_active:
+                    raise ConcurrentRecordingError(
+                        f"scenario {scenario_id!r} was already staged by a concurrent "
+                        "recorder; refusing to replace an existing recording"
+                    )
+                # Even an authorized replacement must preserve the bytes it
+                # supersedes: a racing intent holder's committed response
+                # lands in the rejected register before the overwrite.
+                if staged_path.exists():
+                    try:
+                        superseded = Cassette.load(staged_path)
+                        superseded_content = superseded.response
+                        superseded_request_id = superseded.meta.request_id
+                        superseded_spec_hash = superseded.recording.spec_hash
+                        superseded_meta = superseded.meta
+                    except (CassetteError, OSError):
+                        # Unparseable staged bytes are still preserved: the
+                        # raw file text becomes the diagnostic content.
+                        superseded_content = staged_path.read_text(encoding="utf-8")
+                        superseded_request_id = None
+                        superseded_spec_hash = "unparseable-staged-bytes"
+                        superseded_meta = None
+                    superseded_scenario = {
+                        "meta": {"id": scenario_id, "name": scenario_id},
+                        "input": {},
+                    }
+                    if superseded_meta is None:
+                        superseded_meta = CassetteMeta(
+                            scenario_id=scenario_id,
+                            scenario_name=scenario_id,
+                            provider=self.config.provider,
+                            requested_model=self.config.model,
+                            returned_model=None,
+                            recorded_at=datetime.now(UTC).isoformat(),
+                            request_id=None,
+                            finish_reason="error",
+                            native_finish_reason=None,
+                            system_fingerprint=None,
+                            prompt_tokens=None,
+                            completion_tokens=None,
+                            total_tokens=None,
+                            cost=None,
+                            recording_duration_seconds=None,
+                        )
+                    self._save_rejected(
+                        superseded_scenario,
+                        superseded_spec_hash,
+                        LLMResponse(
+                            content=superseded_content,
+                            request_id=superseded_request_id,
+                            requested_model=superseded_meta.requested_model,
+                            returned_model=superseded_meta.returned_model,
+                            finish_reason=superseded_meta.finish_reason,
+                            native_finish_reason=superseded_meta.native_finish_reason,
+                            system_fingerprint=superseded_meta.system_fingerprint,
+                            prompt_tokens=superseded_meta.prompt_tokens,
+                            completion_tokens=superseded_meta.completion_tokens,
+                            total_tokens=superseded_meta.total_tokens,
+                            cost=superseded_meta.cost,
+                        ),
+                        "replacement intent commit superseded a concurrently "
+                        "committed staged recording; prior bytes preserved",
+                    )
             staged_path.parent.mkdir(parents=True, exist_ok=True)
             fresh.update(cassette, staged_path.name)
             temporary = staged_path.parent / (

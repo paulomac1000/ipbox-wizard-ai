@@ -505,7 +505,11 @@ def migrate_legacy_record_scope(accepted_root: Path, model_slug: str) -> Path:
                 f"legacy staged item {item.name} collides with scoped state; "
                 "resolve it manually before recording"
             )
-        os.replace(item, target)
+        try:
+            os.replace(item, target)
+        except FileNotFoundError:
+            # A concurrent migrator moved this item first; nothing to do.
+            continue
         print(f"migrated legacy staged item {item.name} into {scope_dir.name}/")
     return scope_dir
 
@@ -741,9 +745,20 @@ def list_journals(accepted_root: Path) -> list[PromotionJournal]:
                 try:
                     journal = PromotionJournal.load(path)
                 except RecoveryRequiredError:
-                    # Ownership of an unparseable legacy journal is unknown;
-                    # it must not fail this root's recovery. The scoped dir
-                    # remains fail-closed for this root's own transactions.
+                    # Ownership proof attempt before discarding: a readable
+                    # header bound to THIS root is a real transaction and
+                    # must keep failing closed. Truly unattributable files
+                    # (no readable header) are skipped, never claimed.
+                    try:
+                        first_line = path.read_text(encoding="utf-8").splitlines()[0]
+                        header = json.loads(first_line)
+                        claimed = Path(header.get("accepted_root", "")).resolve(
+                            strict=False
+                        ) == accepted_root.resolve(strict=False)
+                    except (OSError, IndexError, json.JSONDecodeError, ValueError):
+                        claimed = False
+                    if claimed:
+                        raise
                     continue
             else:
                 journal = PromotionJournal.load(path)

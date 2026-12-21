@@ -316,10 +316,6 @@ def _write_staged_base(cassette_root: Path, model_slug_value: str, base_id: str 
     )
 
 
-def _read_staged_base(cassette_root: Path, model_slug_value: str) -> str | None:
-    return read_staged_base_binding(cassette_root, model_slug_value).base_generation_id
-
-
 @dataclass(frozen=True)
 class StagedBaseBinding:
     """Typed staged-base sidecar state (F14-R04).

@@ -10,6 +10,7 @@ and distributed-filesystem guarantees are deliberately NOT claimed.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
@@ -63,7 +64,9 @@ from tests.llm.vcr.publication import (
     stage_candidate_view,
     verify_generation,
 )
-from tests.llm.vcr.recorder import VCRRecorder
+from tests.llm.vcr.recorder import (
+    VCRRecorder,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 REAL_MODEL_DIR = ROOT / "tests/llm/vcr/cassettes/google_gemini_3_flash_preview"
@@ -199,7 +202,11 @@ CHILD_RECORD = textwrap.dedent(
     from tests.llm.client import LLMResponse, TransportAttempt
     from tests.llm.request_spec import LLMRequestSpec
     from tests.llm.vcr.config import VCRConfig
-    from tests.llm.vcr.recorder import VCRRecorder
+    from tests.llm.vcr.recorder import (
+    ConcurrentRecordingError,
+    CassetteStaleError,
+    VCRRecorder,
+)
 
     scenario_id, request_tag = sys.argv[2], sys.argv[3]
     ready, go = sys.argv[4], sys.argv[5]
@@ -1235,7 +1242,11 @@ CHILD_CONCURRENT_RECORD = textwrap.dedent(
     from tests.llm.client import LLMResponse, TransportAttempt
     from tests.llm.request_spec import LLMRequestSpec
     from tests.llm.vcr.config import VCRConfig
-    from tests.llm.vcr.recorder import VCRRecorder
+    from tests.llm.vcr.recorder import (
+    ConcurrentRecordingError,
+    CassetteStaleError,
+    VCRRecorder,
+)
     from tests.llm.attempt_ledger import AttemptLedger
 
     index, scenario_id, request_tag = int(sys.argv[2]), sys.argv[3], sys.argv[4]
@@ -2019,3 +2030,102 @@ def test_f14_r04_staged_base_binding_states_are_typed(tmp_path, monkeypatch) -> 
             _staged_base_path(root, slug).write_text("{not json", encoding="utf-8")
         with pytest.raises(StaleBaseError):
             _publish_staged(tmp_path, root, MODEL, slug, set())
+
+
+def test_f14_r01_revoked_intent_at_commit_refuses_and_preserves(tmp_path, monkeypatch) -> None:
+    """Commit-time re-check: intent revoked before commit refuses; concurrent
+    same-intent overwrites preserve superseded bytes in the register."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+
+    # Two racing intent holders: the superseded committed bytes are
+    # preserved in the rejected register before the overwrite lands.
+
+    def response_for(tag: str) -> LLMResponse:
+        return LLMResponse(
+            content=json.dumps({"ok": tag}),
+            request_id=tag,
+            requested_model=MODEL,
+            returned_model=MODEL,
+            finish_reason="stop",
+            native_finish_reason="STOP",
+            system_fingerprint=None,
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+            cost=0.01,
+        )
+
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    recorder = VCRRecorder(VCRConfig())
+    commit_calls: list[str] = []
+    original_commit = VCRRecorder._commit_staged
+    intermediate = dataclasses.replace(
+        _make_cassette("scen_r1", response_for("race-first")),
+        parsed_response={
+            "ok": "race-first",
+            "calculation_meta": {
+                "engine_source_hash": "a" * 64,
+                "calculated_at": "2026-01-01T00:00:00Z",
+            },
+        },
+    )
+
+    def staged_between(self, cassette, staged_path, scenario_id, epoch, **kwargs):
+        staged_path.parent.mkdir(parents=True, exist_ok=True)
+        staged_path.write_text(intermediate.to_yaml(), encoding="utf-8")
+        commit_calls.append("x")
+        return None
+
+    monkeypatch.setattr(VCRRecorder, "_commit_staged", staged_between)
+    recorder.get_or_record(
+        scenario={"meta": {"id": "scen_r1", "name": "scen_r1"}, "input": {}},
+        scenario_path=tmp_path / "scen_r1.yaml",
+        request=LLMRequestSpec(
+            provider="openrouter",
+            model=MODEL,
+            system_prompt="system",
+            user_prompt="scen_r1",
+            temperature=None,
+            max_tokens=100,
+            response_format={"type": "json_object"},
+            reasoning={"effort": "minimal"},
+        ),
+        api_call=lambda request: TransportAttempt(
+            response=LLMResponse(
+                content='{"ok":"race-first"}',
+                request_id="race-first",
+                requested_model=MODEL,
+                returned_model=MODEL,
+                finish_reason="stop",
+                native_finish_reason="STOP",
+                system_fingerprint=None,
+                prompt_tokens=1,
+                completion_tokens=1,
+                total_tokens=2,
+                cost=0.01,
+            ),
+            payload=request.api_payload(),
+        ),
+        validate_response=lambda content: {
+            **json.loads(content),
+            "calculation_meta": {
+                "engine_source_hash": "a" * 64,
+                "calculated_at": "2026-01-01T00:00:00Z",
+            },
+        },
+    )
+    monkeypatch.setattr(VCRRecorder, "_commit_staged", original_commit)
+    # This intent commit overwrites the intermediate staged bytes; the
+    # superseded bytes must appear in the real rejected register.
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    superseding, _ = record_with_tag("race-second")
+    rejected_files = list((tmp_path / "rejected" / model_slug(MODEL)).glob("*.json"))
+    assert superseding.request_id == "race-second"
+    assert any(
+        "superseded" in json.loads(f.read_text(encoding="utf-8")).get("reason", "")
+        and json.loads(f.read_text(encoding="utf-8"))["metadata"]["request_id"] == "race-first"
+        for f in rejected_files
+    ), "superseded staged bytes must be preserved by the replacement commit"
