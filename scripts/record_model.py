@@ -405,7 +405,7 @@ def _seed_staged_model_locked(
             else:
                 shutil.copy2(accepted_path, target)
         staged_manifest_path = staged / "_manifest.yaml"
-        if not staged_manifest_path.exists():
+        if not staged_manifest_path.exists() and (accepted / "_manifest.yaml").exists():
             shutil.copy2(accepted / "_manifest.yaml", staged_manifest_path)
         if staged_manifest_path.exists():
             manifest = CassetteManifest.load(staged_manifest_path, model)
