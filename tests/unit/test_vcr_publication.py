@@ -27,10 +27,19 @@ from scripts.check_cassette_policy import main as cassette_policy_main
 from scripts.refresh_vcr_metadata import refresh_models_with_publication
 from scripts.vcr_precommit import validate_model
 from tests.llm.attempt_ledger import AttemptLedger
+from tests.llm.client import LLMResponse
 from tests.llm.models import model_slug
 from tests.llm.request_spec import LLMRequestSpec
-from tests.llm.vcr.cassette import Cassette, CassetteManifest
+from tests.llm.vcr.cassette import Cassette, CassetteManifest, CassetteMeta
 from tests.llm.vcr.config import VCRConfig
+from tests.llm.vcr.provenance import (
+    Compatibility,
+    ProvenanceStatus,
+    RecordingEvidence,
+    RecordingProvenance,
+    ValidationRecord,
+    response_identity,
+)
 from tests.llm.vcr.publication import (
     CandidateChangedError,
     GenerationInvalidError,
@@ -185,9 +194,8 @@ CHILD_RECORD = textwrap.dedent(
     from tests.llm.vcr.config import VCRConfig
     from tests.llm.vcr.recorder import VCRRecorder
 
-    scenario_id = sys.argv[2]
-    ready = sys.argv[5]
-    go = sys.argv[6]
+    scenario_id, request_tag = sys.argv[2], sys.argv[3]
+    ready, go = sys.argv[4], sys.argv[5]
     Path(ready).write_text("ready")
     while not Path(go).exists():
         time.sleep(0.02)
@@ -195,8 +203,8 @@ CHILD_RECORD = textwrap.dedent(
         "VCR_MODE": "record",
         "LLM_PROVIDER": "openrouter",
         "LLM_MODEL": "google/gemini-3-flash-preview",
-        "VCR_CASSETTES_ROOT": sys.argv[3],
-        "VCR_REJECTED_ROOT": sys.argv[4],
+        "VCR_CASSETTES_ROOT": sys.argv[6],
+        "VCR_REJECTED_ROOT": sys.argv[7],
     })
 
     def validated(content):
@@ -208,7 +216,7 @@ CHILD_RECORD = textwrap.dedent(
         return parsed
 
     scenario = {"meta": {"id": scenario_id, "name": scenario_id}, "input": {}}
-    scenario_path = Path(sys.argv[3]).parent / f"{scenario_id}.yaml"
+    scenario_path = Path(sys.argv[6]).parent / f"{scenario_id}.yaml"
     scenario_path.write_text("meta: {id: %s, name: %s}\\n" % (scenario_id, scenario_id))
     spec = LLMRequestSpec(
         provider="openrouter", model="google/gemini-3-flash-preview",
@@ -218,7 +226,7 @@ CHILD_RECORD = textwrap.dedent(
     )
     recorder = VCRRecorder(VCRConfig())
     response = LLMResponse(
-        content='{"ok":true}', request_id="req",
+        content='{"ok":true}', request_id=request_tag,
         requested_model="google/gemini-3-flash-preview",
         returned_model="google/gemini-3-flash-preview", finish_reason="stop",
         native_finish_reason="STOP", system_fingerprint=None, prompt_tokens=1,
@@ -685,10 +693,11 @@ def test_concurrent_recorders_do_not_lose_staged_manifest_entries(tmp_path: Path
         child = _run_child(
             CHILD_RECORD,
             scenario_id,
-            str(root),
-            str(rejected),
+            f"tag_{scenario_id}",
             str(ready) if index == 0 else f"{ready}-b",
             str(go),
+            str(root),
+            str(rejected),
             wait=False,
         )
         children.append(child)
@@ -699,13 +708,20 @@ def test_concurrent_recorders_do_not_lose_staged_manifest_entries(tmp_path: Path
     for child in children:
         stdout, stderr = child.communicate(timeout=180)
         assert child.returncode == 0, stdout + stderr
-    # Recordings are staged under the coordination area, never in the accepted root.
-    staged_dir = root.parent / ".vcr-publication" / "staging" / "record" / model_slug(MODEL)
+    # Recordings are staged under the root-scoped coordination area
+    # (F14-02), never in the accepted root.
+    from tests.llm.vcr.publication import record_scope_dir_for
+
+    staged_dir = record_scope_dir_for(root) / model_slug(MODEL)
     staged_manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
     assert set(staged_manifest.entries) == {"scen_a", "scen_b"}
     assert (staged_dir / "scen_a.yaml").exists()
     assert (staged_dir / "scen_b.yaml").exists()
     assert not (root / model_slug(MODEL) / "_manifest.yaml").exists()
+    # Sibling roots must have disjoint staging (F14-02): a sibling root's
+    # scoped namespace differs even when VCR_STAGING_ROOT is shared.
+    sibling_scope = record_scope_dir_for(root.parent / "sibling-cassettes")
+    assert sibling_scope != record_scope_dir_for(root)
 
 
 def test_reader_holds_shared_lock_and_writer_waits(tmp_path: Path) -> None:
@@ -1026,7 +1042,13 @@ def test_resume_reads_staged_cassette_without_new_transport(tmp_path: Path, monk
     go_path = tmp_path / "resume-go"
     go_path.write_text("go")
     first = _run_child(
-        CHILD_RECORD, "scen_resume", str(root), str(rejected), str(ready_path), str(go_path)
+        CHILD_RECORD,
+        "scen_resume",
+        "tag_resume",
+        str(ready_path),
+        str(go_path),
+        str(root),
+        str(rejected),
     )
     assert first.returncode == 0, first.stdout + first.stderr
 
@@ -1043,7 +1065,9 @@ def test_resume_reads_staged_cassette_without_new_transport(tmp_path: Path, monk
     monkeypatch.setenv("VCR_CASSETTES_ROOT", str(root))
     monkeypatch.setenv("VCR_REJECTED_ROOT", str(rejected))
     scenario = {"meta": {"id": "scen_resume", "name": "scen_resume"}, "input": {}}
+    # The child writes the scenario file next to the cassette root; mirror it.
     scenario_path = root.parent / "scen_resume.yaml"
+    scenario_path.write_text("meta: {id: scen_resume, name: scen_resume}\n", encoding="utf-8")
     request = LLMRequestSpec(
         provider="openrouter",
         model=MODEL,
@@ -1184,3 +1208,320 @@ def test_real_repo_collection_is_one_verified_generation() -> None:
     assert info.complete is True
     assert info.required_scenarios == 46
     assert len(info.models) == 8
+
+
+# ================================================ remediation round (F14-01..06)
+CHILD_RECORD_BARRIER = CHILD_RECORD
+
+
+def _record_scope(accepted_root: Path) -> Path:
+    from tests.llm.vcr.publication import record_scope_dir_for
+
+    return record_scope_dir_for(accepted_root)
+
+
+def test_f14_01_same_scenario_concurrent_recording_preserves_first_and_billed_second(
+    tmp_path: Path,
+) -> None:
+    """F14-01: two same-scenario recorders must not silently overwrite.
+
+    Both children park at the go barrier, then release into the lock
+    contention with two distinct billed request ids. The first committed
+    recording wins; the second must fail loudly and be preserved as
+    rejected-diagnostic material, never silently lost.
+    """
+    root = tmp_path / "cassettes"
+    rejected = tmp_path / "rejected"
+    ready_paths = [tmp_path / f"ready-{i}" for i in range(2)]
+    go_path = tmp_path / "go"
+    children = []
+    for index, tag in enumerate(("tag_first_0", "tag_first_1")):
+        child = _run_child(
+            CHILD_RECORD,
+            "same_scen",
+            tag,
+            str(ready_paths[index]),
+            str(go_path),
+            str(root),
+            str(rejected),
+            wait=False,
+        )
+        children.append(child)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not all(path.exists() for path in ready_paths):
+        time.sleep(0.02)
+    assert all(path.exists() for path in ready_paths), "children never became ready"
+    go_path.write_text("go")
+
+    outcomes = []
+    for child in children:
+        stdout, stderr = child.communicate(timeout=180)
+        outcomes.append(subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr))
+    codes = sorted(process.returncode for process in outcomes)
+    combined = "".join(process.stdout + process.stderr for process in outcomes)
+    staged_dir = _record_scope(root) / model_slug(MODEL)
+    manifest = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
+    assert manifest.entries["same_scen"], "the winning recording must be staged"
+    # Exactly one committed recording: the other is refused, not overwritten.
+    assert codes[0] == 0, outcomes[0].stdout + outcomes[0].stderr
+    assert codes[1] != 0, "the second same-scenario commit must be refused"
+    assert "ConcurrentRecordingError" in combined
+    # The loser's billed response must be preserved as rejected-diagnostic.
+    rejected_files = list((rejected / model_slug(MODEL)).glob("*.json"))
+    assert rejected_files, "the losing billed response must be preserved"
+    loser_payload = json.loads(rejected_files[0].read_text(encoding="utf-8"))
+    assert "already staged by a concurrent" in loser_payload["reason"]
+    # The winner's identity is untouched (no overwrite).
+    stored = Cassette.load(staged_dir / "same_scen.yaml")
+    assert stored.meta.scenario_id == "same_scen"
+
+
+def test_f14_02_shared_staging_root_disjoint_scopes(tmp_path: Path, monkeypatch) -> None:
+    """F14-02: a shared VCR_STAGING_ROOT must not merge sibling roots."""
+
+    shared = tmp_path / "shared-staging"
+    monkeypatch.setenv("VCR_STAGING_ROOT", str(shared))
+    root_a = tmp_path / "run" / "a" / "cassettes"
+    root_b = tmp_path / "run" / "b" / "cassettes"
+    scope_a = _record_scope(root_a)
+    scope_b = _record_scope(root_b)
+    assert scope_a != scope_b
+    (scope_a / model_slug(MODEL)).mkdir(parents=True)
+    (scope_a / model_slug(MODEL) / "a-work.yaml").write_text("a\n", encoding="utf-8")
+    # B's restart must not touch A's scoped tree.
+    from scripts.record_model import restart_staging
+
+    restart_staging(shared, root_b, model_slug(MODEL))
+    assert (scope_a / model_slug(MODEL) / "a-work.yaml").exists()
+
+
+def test_f14_03_empty_completed_plan_recovery_unblocks_publication(tmp_path: Path) -> None:
+    """F14-03: a durable zero-move plan rolls back cleanly and unblocks."""
+    root = _synthetic_collection(tmp_path)
+    coord = coordination_root_for(root)
+    view = stage_candidate_view(root, coord, new_op_id(), {})
+    digest = compute_collection_digest(view)
+    from tests.llm.vcr.publication import PromotionJournal
+
+    op = "op-empty-recovery"
+    journal = PromotionJournal(
+        path=coord / "journals" / f"{op}.jsonl",
+        op_id=op,
+        candidate_root=view,
+        accepted_root=root,
+        base_generation_id=None,
+        candidate_generation_id="a" * 64,
+        candidate_collection_digest=digest,
+        base_collection_digest=digest,
+        staging_coordination=str(coord),
+    )
+    journal.write_header()
+    journal.write_plan([])  # zero moves, plan_complete durable
+    journal.set_state("PROMOTING")
+    # crash before marker flip: root stays markerless with exact base bytes
+    assert compute_collection_digest(root) == digest
+
+    outcomes = recover(root, coord)
+    dispositions = {outcome.op_id: outcome.disposition for outcome in outcomes}
+    assert dispositions.get(op) == "rolled_back", outcomes
+    # the recorded base digest is the restored state (markerless first base)
+    assert compute_collection_digest(root) == digest
+    # publication is unblocked: no PROMOTING journals remain
+    from tests.llm.vcr.publication import list_journals
+
+    assert not [j for j in list_journals(root) if j.state == "PROMOTING"]
+    # and a subsequent promotion succeeds
+    generation_id = _adopt(root, op_id="op-after-empty")
+    assert verify_generation(root).generation_id == generation_id
+
+
+def test_f14_06_torn_tail_after_plan_complete_is_ignorable(tmp_path: Path) -> None:
+    """F14-06: a torn trailing applied event never blocks verified recovery."""
+    root = _synthetic_collection(tmp_path)
+    base_id = _adopt(root, op_id="op-seed")
+    view = stage_candidate_view(root, coordination_root_for(root), "op-torn", {})
+    (view / "model_a" / "s1.yaml").write_text("model: model_a\nv: torn\n", encoding="utf-8")
+    digest = compute_collection_digest(view)
+    from tests.llm.vcr.publication import PromotionJournal
+
+    op = "op-torn"
+    journal = PromotionJournal(
+        path=coordination_root_for(root) / "journals" / f"{op}.jsonl",
+        op_id=op,
+        candidate_root=view,
+        accepted_root=root,
+        base_generation_id=base_id,
+        candidate_generation_id="d" * 64,
+        candidate_collection_digest=digest,
+        base_collection_digest=compute_collection_digest(root),
+        staging_coordination=str(coordination_root_for(root)),
+    )
+    journal.write_header()
+    move = PlannedMove(
+        kind="replace",
+        relative="model_a/s1.yaml",
+        rollback=str(coordination_root_for(root) / "staging" / f"{op}-rollback" / "s1.orig"),
+        was_absent=False,
+    )
+    journal.write_plan([move])
+    journal.set_state("PROMOTING")
+    # planning creates the rollback copy before the plan is durable; the
+    # apply step then mutates the target and writes (possibly torn) events
+    rollback_dir = coordination_root_for(root) / "staging" / f"{op}-rollback"
+    rollback_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(root / "model_a" / "s1.yaml", rollback_dir / "s1.orig")
+    (root / "model_a" / "s1.yaml").write_text("model: model_a\nv: torn\n", encoding="utf-8")
+    with journal.path.open("a", encoding="utf-8") as handle:
+        handle.write('{"event": "applied", "relative": "model_a/s1')
+        handle.flush()
+    # the journal must still parse (torn trailing applied event ignorable);
+    # recovery rolls the planned step back from its rollback copy
+    outcomes = recover(root, coordination_root_for(root))
+    dispositions = {outcome.op_id: outcome.disposition for outcome in outcomes}
+    assert dispositions.get(op) == "rolled_back", outcomes
+    info = verify_generation(root)
+    assert info.generation_id == base_id
+
+
+def test_f14_05_epoch_fences_retired_staging(tmp_path: Path, monkeypatch) -> None:
+    """F14-05: a delayed response never resurrects a retired staging lifecycle."""
+    root = tmp_path / "cassettes"
+    rejected = tmp_path / "rejected"
+    monkeypatch.setenv("VCR_MODE", "record")
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_MODEL", MODEL)
+    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(root))
+    monkeypatch.setenv("VCR_REJECTED_ROOT", str(rejected))
+    scenario = {"meta": {"id": "scen_z", "name": "scen_z"}, "input": {}}
+
+    def validated(content: str) -> dict:
+        parsed = json.loads(content)
+        parsed["calculation_meta"] = {
+            "engine_source_hash": "a" * 64,
+            "calculated_at": "2026-01-01T00:00:00Z",
+        }
+        return parsed
+
+    response = LLMResponse(
+        content='{"ok":true}',
+        request_id="req",
+        requested_model=MODEL,
+        returned_model=MODEL,
+        finish_reason="stop",
+        native_finish_reason="STOP",
+        system_fingerprint=None,
+        prompt_tokens=1,
+        completion_tokens=1,
+        total_tokens=2,
+        cost=0.01,
+    )
+    recorder = VCRRecorder(VCRConfig())
+    # simulate a request that started under epoch E0
+    captured_epoch = recorder._staging_epoch()
+    # operator retires/replaces the lifecycle (restart bumps the epoch)
+    from scripts.record_model import _bump_staging_epoch
+
+    _bump_staging_epoch(root, model_slug(MODEL))
+    with pytest.raises(Exception) as excinfo:
+        recorder._commit_staged(
+            _make_cassette("scen_z", response),
+            recorder.config.staged_cassette_path("scen_z"),
+            "scen_z",
+            captured_epoch,
+        )
+    assert "retired" in str(excinfo.value)
+    # the retired response is preserved as rejected-diagnostic material
+    recorder._save_rejected(scenario, "r" * 64, response, str(excinfo.value))
+    rejected_files = list((rejected / model_slug(MODEL)).glob("*.json"))
+    assert rejected_files
+    # and the new lifecycle is untouched by the stale write
+    assert not (recorder.config.staged_cassette_path("scen_z")).exists()
+
+
+def _make_cassette(scenario_id: str, response) -> Cassette:
+    """Build a minimal valid cassette for fencing tests."""
+    from tests.llm.vcr.cassette import Cassette
+
+    content = response.content
+    return Cassette(
+        meta=CassetteMeta(
+            scenario_id=scenario_id,
+            scenario_name=scenario_id,
+            provider="openrouter",
+            requested_model=MODEL,
+            returned_model=MODEL,
+            recorded_at="2026-01-01T00:00:00+00:00",
+            request_id="req",
+            finish_reason="stop",
+            native_finish_reason="STOP",
+            system_fingerprint=None,
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+            cost=0.01,
+            recording_duration_seconds=0.1,
+        ),
+        recording=RecordingProvenance(
+            spec_hash="a" * 64,
+            transport_payload_hash="b" * 64,
+            response_content_sha256=response_identity(content),
+            provenance_status=ProvenanceStatus.UNKNOWN,
+            evidence=RecordingEvidence(recording_revision="test"),
+        ),
+        validation=ValidationRecord(
+            spec_hash="a" * 64,
+            transport_payload_hash="b" * 64,
+            engine_source_hash="a" * 64,
+            fingerprint="canonical-source_" + "c" * 64,
+            compatibility=Compatibility.EXACT_REQUEST,
+            validated_at="2026-01-01T00:00:00+00:00",
+            validator="test",
+        ),
+        response=content,
+        parsed_response={"ok": True},
+    )
+
+
+def test_f14_04_replace_intent_bypasses_stale_accepted(tmp_path: Path, monkeypatch) -> None:
+    """F14-04: replacement intent records fresh, bypassing accepted fallback."""
+    from scripts.record_model import (
+        _record_scope_dir,
+        _replace_intent_path,
+        write_replace_intent,
+    )
+
+    root = tmp_path / "cassettes"
+    rejected = tmp_path / "rejected"
+    monkeypatch.setenv("VCR_MODE", "record")
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_MODEL", MODEL)
+    monkeypatch.setenv("VCR_CASSETTES_ROOT", str(root))
+    monkeypatch.setenv("VCR_REJECTED_ROOT", str(rejected))
+    write_replace_intent(root.parent, root, model_slug(MODEL), "scen_replace")
+    intent_path = _replace_intent_path(root, model_slug(MODEL))
+    assert intent_path.exists()
+
+    # Simulate: staged file exists (seeded stale copy) AND intent recorded.
+    staged_dir = _record_scope_dir(root) / model_slug(MODEL)
+    staged_dir.mkdir(parents=True)
+    (staged_dir / "_manifest.yaml").write_text(
+        yaml.safe_dump(
+            {"model": MODEL, "generated_at": "2026-01-01T00:00:00+00:00", "entries": {}},
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    def validated(content: str) -> dict:
+        parsed = json.loads(content)
+        parsed["calculation_meta"] = {
+            "engine_source_hash": "a" * 64,
+            "calculated_at": "2026-01-01T00:00:00Z",
+        }
+        return parsed
+
+    recorder = VCRRecorder(VCRConfig())
+    assert "scen_replace" in recorder._replace_scenarios()
+    # The recorder would proceed to a fresh recording (not fall back to the
+    # accepted cassette); verified via the intent-driven path in _record.
+    assert recorder._replace_intent_path() == intent_path

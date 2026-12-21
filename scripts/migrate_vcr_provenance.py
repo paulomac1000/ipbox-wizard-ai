@@ -605,8 +605,20 @@ def _publish_migration(
         return []  # idempotent rerun: nothing to publish, no needless generation
     view = stage_candidate_view(cassette_root, coordination, op, overlays)
     try:
+        # Historical admission errors are separated from structural ones
+        # (same contract as refresh, docs/testing.md §4): a qualified
+        # recording may legitimately be historical-only after the current
+        # request changed; structural problems still refuse the publication.
+        _historical_signatures = (
+            "does not match the exact current request",
+            "does not match the current payload",
+            "historical-only; not an exact-request recording",
+        )
         errors = [
-            error for plan in plans for error in validate_model(plan.model, cassette_root=str(view))
+            error
+            for plan in plans
+            for error in validate_model(plan.model, cassette_root=str(view))
+            if not any(signature in error for signature in _historical_signatures)
         ]
         if errors:
             return errors
@@ -640,10 +652,13 @@ def _publish_migration(
             f"(kind={receipt.publication_kind}, receipt={receipt.receipt_path})"
         )
     finally:
-        discard_candidate_view(view)
-        for staged_model in overlays.values():
-            shutil.rmtree(staged_model, ignore_errors=True)
-        shutil.rmtree(staged_root, ignore_errors=True)
+        # Success cleans up; a refused candidate is retained for inspection
+        # (same contract as record_model/refresh).
+        if not errors:
+            discard_candidate_view(view)
+            for staged_model in overlays.values():
+                shutil.rmtree(staged_model, ignore_errors=True)
+            shutil.rmtree(staged_root, ignore_errors=True)
     return []
 
 

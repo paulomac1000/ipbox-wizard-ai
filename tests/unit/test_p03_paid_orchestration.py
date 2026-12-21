@@ -138,13 +138,21 @@ def _env(tmp_path: Path, repo: Path, *, cost: str | None) -> dict[str, str]:
     return env
 
 
+def _staging_scope(repo: Path) -> str:
+    import hashlib
+
+    resolved = (repo / "tests/llm/vcr/cassettes").resolve(strict=False)
+    return hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+
+
 def _clear_staged(repo: Path, slug: str) -> None:
     """Force a missing-cassette state under the staged-candidate contract (#14).
 
-    Individual recordings land in the coordination staging area; removing only
-    the accepted copies no longer makes a scenario missing for recording.
+    Individual recordings land in the ROOT-SCOPED coordination staging area;
+    removing only the accepted copies no longer makes a scenario missing for
+    recording.
     """
-    staged = repo / "tests/llm/vcr/.vcr-publication/staging/record" / slug
+    staged = repo / "tests/llm/vcr/.vcr-publication/staging/record" / _staging_scope(repo) / slug
     if staged.is_dir():
         shutil.rmtree(staged)
 

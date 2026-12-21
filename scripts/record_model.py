@@ -52,6 +52,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     promote,
     read_generation,
     record_lock,
+    record_scope_dir_for,
     stage_candidate_view,
 )
 
@@ -212,8 +213,49 @@ def paid_cost_since(
     return _finite_nonnegative("whole session cost", accepted + staged + rejected)
 
 
-def _staged_model_dir(coordination: Path, model_slug_value: str) -> Path:
-    return coordination / "staging" / "record" / model_slug_value
+def _read_replace_scenarios(
+    coordination: Path, cassette_root: Path, model_slug_value: str
+) -> set[str]:
+    intent_path = _replace_intent_path(cassette_root, model_slug_value)
+    try:
+        payload = json.loads(intent_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    scenarios = payload.get("scenarios")
+    return {str(item) for item in scenarios} if isinstance(scenarios, list) else set()
+
+
+def _record_scope_dir(cassette_root: Path) -> Path:
+    """Recording namespace scoped to THIS accepted root (#14/F14-02).
+
+    Sibling roots sharing one ``VCR_STAGING_ROOT`` get disjoint staging,
+    sidecars and intents; journals/locks stay under their own root-scoped
+    authority.
+    """
+    return record_scope_dir_for(cassette_root)
+
+
+def _staging_epoch_path(cassette_root: Path, model_slug_value: str) -> Path:
+    return _record_scope_dir(cassette_root) / f"{model_slug_value}.epoch"
+
+
+def _bump_staging_epoch(cassette_root: Path, model_slug_value: str) -> str:
+    """Fence in-flight recordings out of a retired/replaced lifecycle.
+
+    The epoch file lives OUTSIDE the removable staged directory, so deleting
+    the staged tree can never reset the fence. The new value fences older
+    in-flight responses: they are routed to the rejected register instead of
+    resurrecting retired staging or overwriting the successor.
+    """
+    epoch_path = _staging_epoch_path(cassette_root, model_slug_value)
+    epoch = f"{time.time_ns():024d}-{os.getpid()}"
+    epoch_path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(epoch_path, epoch + "\n")
+    return epoch
+
+
+def _staged_model_dir(cassette_root: Path, model_slug_value: str) -> Path:
+    return _record_scope_dir(cassette_root) / model_slug_value
 
 
 def _current_base_id(cassette_root: Path) -> str | None:
@@ -225,20 +267,53 @@ def _current_base_id(cassette_root: Path) -> str | None:
     return base.generation_id if base is not None else None
 
 
-def _staged_base_path(coordination: Path, model_slug_value: str) -> Path:
-    return coordination / "staging" / "record" / f"{model_slug_value}.base.json"
+def _staged_base_path(cassette_root: Path, model_slug_value: str) -> Path:
+    return _record_scope_dir(cassette_root) / f"{model_slug_value}.base.json"
 
 
-def _write_staged_base(coordination: Path, model_slug_value: str, base_id: str | None) -> None:
+def _replace_intent_path(cassette_root: Path, model_slug_value: str) -> Path:
+    return _record_scope_dir(cassette_root) / f"{model_slug_value}.replace-intent.json"
+
+
+def write_replace_intent(
+    coordination: Path, cassette_root: Path, model_slug_value: str, scenario_id: str
+) -> int:
+    """Record explicit replacement intent for one scenario (#14/F14-04).
+
+    Discarding a seeded stale scenario must not make the scenario
+    un-re-recordable: the intent tells the recorder (CLI and direct path
+    alike) to bypass both the staged and the accepted cassette and record
+    fresh into staging. The accepted root stays untouched until promotion.
+    """
+    scenario_id = _validated_scenario_id(scenario_id)
+    intent_path = _replace_intent_path(cassette_root, model_slug_value)
+    with record_lock(cassette_root, model_slug_value):
+        try:
+            payload = json.loads(intent_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            payload = {"scenarios": []}
+        scenarios = payload.get("scenarios")
+        if not isinstance(scenarios, list):
+            scenarios = []
+        if scenario_id not in scenarios:
+            scenarios.append(scenario_id)
+        payload["scenarios"] = sorted(scenarios)
+        intent_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
+    print(f"replacement intent recorded for staged scenario {scenario_id}")
+    return 0
+
+
+def _write_staged_base(cassette_root: Path, model_slug_value: str, base_id: str | None) -> None:
     payload = {"base_generation_id": base_id, "recorded_at": datetime.now(UTC).isoformat()}
     atomic_write_text(
-        _staged_base_path(coordination, model_slug_value),
+        _staged_base_path(cassette_root, model_slug_value),
         json.dumps(payload, sort_keys=True) + "\n",
     )
 
 
-def _read_staged_base(coordination: Path, model_slug_value: str) -> str | None:
-    path = _staged_base_path(coordination, model_slug_value)
+def _read_staged_base(cassette_root: Path, model_slug_value: str) -> str | None:
+    path = _staged_base_path(cassette_root, model_slug_value)
     if not path.exists():
         return None
     try:
@@ -274,7 +349,7 @@ def _seed_staged_model_locked(
     model_slug_value: str,
     model: str,
 ) -> Path:
-    staged = _staged_model_dir(coordination, model_slug_value)
+    staged = _staged_model_dir(cassette_root, model_slug_value)
     has_work = False
     if staged.is_dir():
         has_work = (staged / "_manifest.yaml").exists() or any(
@@ -283,7 +358,8 @@ def _seed_staged_model_locked(
     if has_work:
         return staged  # resume staged work exactly as persisted
     staged.mkdir(parents=True, exist_ok=True)
-    _write_staged_base(coordination, model_slug_value, _current_base_id(cassette_root))
+    _bump_staging_epoch(cassette_root, model_slug_value)
+    _write_staged_base(cassette_root, model_slug_value, _current_base_id(cassette_root))
     accepted = cassette_root / model_slug_value
     if accepted.is_dir():
         shutil.copytree(accepted, staged, dirs_exist_ok=True)
@@ -324,7 +400,7 @@ def discard_staged_scenario(
     coordination: Path, cassette_root: Path, model_slug_value: str, scenario_id: str
 ) -> int:
     scenario_id = _validated_scenario_id(scenario_id)
-    staged = _staged_model_dir(coordination, model_slug_value)
+    staged = _staged_model_dir(cassette_root, model_slug_value)
     if not staged.is_dir():
         print(f"no staged candidate directory for {model_slug_value}", file=sys.stderr)
         return 1
@@ -357,7 +433,7 @@ def _model_from_manifest(manifest_path: Path) -> str:
 
 
 def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: str) -> int:
-    staged = _staged_model_dir(coordination, model_slug_value)
+    staged = _staged_model_dir(cassette_root, model_slug_value)
     # Exclusive model lock: restart never races a recording or a publication.
     with record_lock(cassette_root, model_slug_value):
         if staged.is_dir():
@@ -365,7 +441,8 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
             print(f"removed staged candidate directory {staged}")
         else:
             print(f"no staged candidate directory for {model_slug_value}")
-        _staged_base_path(coordination, model_slug_value).unlink(missing_ok=True)
+        _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
+        _bump_staging_epoch(cassette_root, model_slug_value)
     return 0
 
 
@@ -383,14 +460,21 @@ def _publish_staged(
     A staged snapshot derived from an older base is refused: publishing it
     would silently revert a newer accepted generation.
     """
-    staged_dir = _staged_model_dir(coordination, model_slug_value)
-    staged_base = _read_staged_base(coordination, model_slug_value)
+    staged_dir = _staged_model_dir(cassette_root, model_slug_value)
+    staged_base = _read_staged_base(cassette_root, model_slug_value)
     current_base = _current_base_id(cassette_root)
-    if staged_base is not None and staged_base != current_base:
+    if staged_base != current_base:
+        # The binding must exist and match: a missing, corrupt or stale
+        # sidecar means this staged work cannot be proven to descend from
+        # the accepted generation — publishing it could revert a newer one.
+        # (A None binding is legitimate only for a markerless base, where
+        # promote's explicit FIRST adoption rules apply.)
         raise StaleBaseError(
-            f"staged candidate was seeded from generation {staged_base[:12]} but the "
-            f"accepted generation is now {current_base[:12] if current_base else None}; "
-            "run --restart-staging to rebase the staged work"
+            "staged candidate base binding missing, stale or corrupt "
+            f"(recorded={staged_base[:12] if staged_base else None}, "
+            f"accepted={current_base[:12] if current_base else None}); "
+            "run --restart-staging to re-seed the staged work from the "
+            "current accepted generation"
         )
     op = new_op_id()
     view = stage_candidate_view(
@@ -435,7 +519,8 @@ def _publish_staged(
     # lock so a concurrent recorder cannot be racing the removal.
     with record_lock(cassette_root, model_slug_value):
         shutil.rmtree(staged_dir, ignore_errors=True)
-        _staged_base_path(coordination, model_slug_value).unlink(missing_ok=True)
+        _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
+        _bump_staging_epoch(cassette_root, model_slug_value)
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "
@@ -513,6 +598,14 @@ def main() -> int:
         "manifest entry from the candidate directory (never touches the accepted root).",
     )
     parser.add_argument(
+        "--replace-staged-scenario",
+        metavar="SCENARIO_ID",
+        help="Offline staging maintenance: record explicit replacement intent "
+        "for one scenario - the next recording of it bypasses the existing "
+        "staged and accepted cassettes and records fresh into staging "
+        "(never touches the accepted root).",
+    )
+    parser.add_argument(
         "--restart-staging",
         action="store_true",
         help="Offline staging maintenance: remove the staged candidate directory "
@@ -558,6 +651,12 @@ def main() -> int:
         if not args.model:
             parser.error("--model is required for --restart-staging")
         return restart_staging(coordination, cassette_root, model_slug_value)
+    if args.replace_staged_scenario:
+        if not args.model:
+            parser.error("--model is required for --replace-staged-scenario")
+        return write_replace_intent(
+            coordination, cassette_root, model_slug_value, args.replace_staged_scenario
+        )
 
     per_model_limit = _resolve_limit(
         parser,
@@ -653,7 +752,9 @@ def main() -> int:
         parser.error(str(exc))
 
     staged_dir = prepare_staged_model(coordination, cassette_root, model_slug, args.model)
-    staging_record_root = coordination / "staging" / "record"
+    # The skip-playback env must point at the SAME scoped staging root the
+    # recorder writes to (F14-02 scoping).
+    staging_record_root = _record_scope_dir(cassette_root)
 
     failures: list[str] = []
     skipped = 0
@@ -661,7 +762,8 @@ def main() -> int:
         cassette = model_dir / f"{path.stem}.yaml"
         env["IPBOX_SCENARIO"] = path.stem
         staged_cassette = staged_dir / f"{path.stem}.yaml"
-        if staged_cassette.exists():
+        replace_intents = _read_replace_scenarios(coordination, cassette_root, model_slug)
+        if staged_cassette.exists() and path.stem not in replace_intents:
             playback_env = env.copy()
             playback_env.pop("OPENROUTER_API_KEY", None)
             playback_env["VCR_MODE"] = "playback"
@@ -693,7 +795,7 @@ def main() -> int:
             )
             failures.append(path.stem)
             break
-        if cassette.exists():
+        if cassette.exists() and path.stem not in replace_intents:
             playback_env = env.copy()
             playback_env.pop("OPENROUTER_API_KEY", None)
             playback_env["VCR_MODE"] = "playback"

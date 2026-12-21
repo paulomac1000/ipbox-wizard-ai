@@ -25,7 +25,11 @@ from scripts.mutation.validate import (
 )
 from scripts.mutation.validate import validate_artifact as validate_mutation_artifact
 from tests.llm.models import BENCHMARK_MODELS
-from tests.llm.vcr.publication import GenerationInvalidError, read_generation
+from tests.llm.vcr.publication import (
+    GenerationInvalidError,
+    publication_lock,
+    read_generation,
+)
 
 from . import SCHEMA_VERSION, execution
 from .contracts import contract_names
@@ -269,15 +273,28 @@ def collect_expected_ids(root: Path, target: str) -> tuple[str, ...]:
 def _generation_identity_problems(
     cassette_root: str | None, accepted_generation_id: str
 ) -> list[str]:
-    """Return integrity problems for generation-identity binding (#14)."""
+    """Return integrity problems for generation-identity binding (#14).
+
+    The digest read and the marker read share the publication lock so the
+    two observations cannot straddle a concurrent promotion/rollback.
+    """
     if not cassette_root:
         return ["playback evidence names an accepted generation without a cassette tree"]
+    root_path = Path(cassette_root)
     try:
-        info = read_generation(Path(cassette_root))
+        with publication_lock(root_path, shared=True):
+            actual_digest = cassette_set_digest(root_path)
+            info = read_generation(root_path)
     except GenerationInvalidError as exc:
         return [f"accepted generation is not verifiable: {exc}"]
+    except OSError as exc:
+        return [f"accepted generation check failed: {exc}"]
+    if actual_digest is None:
+        return ["cassette tree is missing at the recorded location"]
     if info is None:
         return ["playback evidence names an accepted generation but the cassette tree holds none"]
+    if actual_digest != info.collection_digest:
+        return ["accepted generation digest does not match the recorded tree"]
     if info.generation_id != accepted_generation_id:
         return ["playback evidence was bound to a different accepted generation"]
     return []
