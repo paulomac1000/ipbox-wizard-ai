@@ -7,7 +7,7 @@ from os import environ
 from pathlib import Path
 
 from scripts.vcr_paths import resolve_cassette_root, resolve_rejected_root
-from tests.llm.vcr.publication import coordination_root_for
+from tests.llm.vcr.publication import record_scope_dir_for
 
 from ..models import DEFAULT_MODEL, get_model_profile, model_slug
 
@@ -50,8 +50,13 @@ class VCRConfig:
 
     @property
     def staging_record_root(self) -> Path:
-        """Collection root of staged candidates (one model directory each)."""
-        return coordination_root_for(self.cassettes_root) / "staging" / "record"
+        """Staged-candidate root scoped to THIS accepted root (#14).
+
+        Sibling roots sharing one ``VCR_STAGING_ROOT`` get disjoint recording
+        namespaces; locks and journals stay under their own root-scoped
+        authority.
+        """
+        return record_scope_dir_for(self.cassettes_root)
 
     @property
     def staging_model_directory(self) -> Path:

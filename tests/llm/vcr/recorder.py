@@ -36,7 +36,7 @@ from .provenance import (
     response_identity,
     transport_identity,
 )
-from .publication import record_lock
+from .publication import record_lock, record_scope_dir_for
 
 
 class CassetteError(RuntimeError):
@@ -53,6 +53,14 @@ class CassetteStaleError(CassetteError):
 
 class RecordingRejectedError(CassetteError):
     pass
+
+
+class ConcurrentRecordingError(CassetteError):
+    """Another cooperating recorder committed this scenario first."""
+
+
+class StaleStagingError(CassetteError):
+    """The staging lifecycle this recording started in was retired."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,11 +92,16 @@ class VCRRecorder:
         except (TypeError, ValueError) as exc:
             raise CassetteStaleError(f"Invalid cassette manifest: {exc}") from exc
         # The staged candidate manifest (#14): record mode writes here, never
-        # to the accepted root. Missing staged manifest means no staged work.
-        try:
-            self.staged_manifest = CassetteManifest.load(config.staged_manifest_path, config.model)
-        except (TypeError, ValueError) as exc:
-            raise CassetteStaleError(f"Invalid staged cassette manifest: {exc}") from exc
+        # to the accepted root. Load it only in record mode: playback must not
+        # fail because retained staging holds an incompatible manifest.
+        self.staged_manifest = CassetteManifest(model=config.model)
+        if config.is_record:
+            try:
+                self.staged_manifest = CassetteManifest.load(
+                    config.staged_manifest_path, config.model
+                )
+            except (TypeError, ValueError) as exc:
+                raise CassetteStaleError(f"Invalid staged cassette manifest: {exc}") from exc
 
     def get_or_record(
         self,
@@ -207,6 +220,68 @@ class VCRRecorder:
             raise CassetteStaleError(str(exc)) from exc
         return response, parsed
 
+    def _staging_epoch_path(self) -> Path:
+        return record_scope_dir_for(self.config.cassettes_root) / (
+            f"{self.config.model_slug}.epoch"
+        )
+
+    def _staging_epoch(self) -> str:
+        """Fencing token: the staging generation this recording started in."""
+        try:
+            return self._staging_epoch_path().read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def _staging_epoch_matches(self, captured: str) -> bool:
+        try:
+            return self._staging_epoch_path().read_text(encoding="utf-8").strip() == captured
+        except OSError:
+            # Missing epoch file is legitimate only when no staging lifecycle
+            # was ever initialized for this model; a retired one always
+            # leaves (or is replaced by) a different epoch value.
+            return captured == ""
+
+    def _replace_intent_path(self) -> Path:
+        return record_scope_dir_for(self.config.cassettes_root) / (
+            f"{self.config.model_slug}.replace-intent.json"
+        )
+
+    def _replace_scenarios(self) -> set[str]:
+        """Scenarios the operator explicitly marked for replacement (#14).
+
+        The durable intent file is shared by the record_model CLI and direct
+        recorder calls, so both apply the same replacement contract.
+        """
+        try:
+            payload = json.loads(self._replace_intent_path().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return set()
+        scenarios = payload.get("scenarios")
+        if not isinstance(scenarios, list):
+            return set()
+        return {str(item) for item in scenarios}
+
+    def _consume_replace_intent_locked(self, scenario_id: str) -> None:
+        """Consume the intent — caller holds the model lock. Atomic temp+rename."""
+        intent_path = self._replace_intent_path()
+        try:
+            payload = json.loads(intent_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        scenarios = payload.get("scenarios")
+        if isinstance(scenarios, list):
+            payload["scenarios"] = [s for s in scenarios if s != scenario_id]
+            intent_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = intent_path.parent / (
+                f".{intent_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            try:
+                temporary.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+                os.replace(temporary, intent_path)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
+
     def _record(
         self,
         *,
@@ -219,7 +294,13 @@ class VCRRecorder:
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
         staged_path = self.config.staged_cassette_path(scenario_id)
-        if staged_path.exists():
+        replace_intent = scenario_id in self._replace_scenarios()
+        captured_epoch = self._staging_epoch()
+        # Replacement intent bypasses BOTH the staged and the accepted
+        # cassette playback fallback: the operator explicitly wants a fresh
+        # recording. Without intent, existing cassettes are replayed.
+        _ = replace_intent  # consumed in _record and _commit_staged
+        if staged_path.exists() and not replace_intent:
             try:
                 return self._playback(
                     staged_path,
@@ -240,7 +321,7 @@ class VCRRecorder:
                 "Staged manifest entry exists without its staged cassette. Discard the "
                 "staged scenario explicitly before recording."
             )
-        if path.exists():
+        if path.exists() and not replace_intent:
             try:
                 return self._playback(path, scenario_id, scenario_path, request, validate_response)
             except CassetteError as exc:
@@ -384,10 +465,32 @@ class VCRRecorder:
         # The staged file lands only inside _commit_staged (temp + manifest
         # entry + atomic rename, under the per-model lock) so the final
         # filename is never exposed before its manifest entry exists.
-        self._commit_staged(cassette, staged_path)
+        try:
+            self._commit_staged(
+                cassette,
+                staged_path,
+                scenario_id,
+                captured_epoch,
+                consume_replace_intent=replace_intent,
+            )
+        except (ConcurrentRecordingError, StaleStagingError) as exc:
+            # The billed response is not lost: it lands in the rejected
+            # register as safe diagnostic material (the winning recording, if
+            # any, stays immutable). The attempt ledger already counted this
+            # attempt independently of the staging lifecycle.
+            self._save_rejected(scenario, request_hash, response, str(exc))
+            raise
         return response, parsed
 
-    def _commit_staged(self, cassette: Cassette, staged_path: Path) -> None:
+    def _commit_staged(
+        self,
+        cassette: Cassette,
+        staged_path: Path,
+        scenario_id: str,
+        captured_epoch: str,
+        *,
+        consume_replace_intent: bool = False,
+    ) -> None:
         """Persist one staged cassette as a recoverable (manifest, file) pair.
 
         The whole staged write happens under the per-model cooperating-writer
@@ -398,8 +501,25 @@ class VCRRecorder:
         a typed, explicitly discardable state.
         """
         with record_lock(self.config.cassettes_root, self.config.model_slug):
-            staged_path.parent.mkdir(parents=True, exist_ok=True)
+            # F14-05 fence: the staging lifecycle this recording started in
+            # must still be the current one (restart/discard/publish cleanup
+            # retire it). A retired operation never writes to its successor.
+            if not self._staging_epoch_matches(captured_epoch):
+                raise StaleStagingError(
+                    "staging lifecycle was retired while this recording was in "
+                    "flight; the billed response is preserved in the rejected "
+                    "register and never resurrects retired staging"
+                )
+            # F14-01 fence: both the staged file and the manifest entry are
+            # re-checked under the lock. The first committed recording wins;
+            # a concurrent same-scenario response is never overwritten.
             fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
+            if staged_path.exists() or scenario_id in fresh.entries:
+                raise ConcurrentRecordingError(
+                    f"scenario {scenario_id!r} was already staged by a concurrent "
+                    "recorder; refusing to replace an existing recording"
+                )
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
             fresh.update(cassette, staged_path.name)
             temporary = staged_path.parent / (
                 f".{staged_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
@@ -411,6 +531,10 @@ class VCRRecorder:
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
+            # Consume the replacement intent under the SAME lock: atomic with
+            # the cassette commit so the intent can never be lost or race.
+            if consume_replace_intent:
+                self._consume_replace_intent_locked(scenario_id)
         self.staged_manifest = fresh
 
     @staticmethod

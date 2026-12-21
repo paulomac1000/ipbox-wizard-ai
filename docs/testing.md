@@ -518,8 +518,16 @@ Naprawa dokumentowana w sekcji 6 obsługuje teraz staged przestrzeń:
 
 ```bash
 python scripts/record_model.py --model <model> --discard-staged-scenario <id>
+python scripts/record_model.py --model <model> --replace-staged-scenario <id>
 python scripts/record_model.py --model <model> --restart-staging
 ```
+
+`--replace-staged-scenario` zapisuje jawny intent zastąpienia (trwały plik
+w namespace staged kandydata): następne nagranie tego scenariusza pomija
+zarówno staged, jak i accepted kasetę i nagrywa świeżą odpowiedź do
+stagingu — bez destrukcyjnego usuwania accepted cassette. Intent jest
+wspólny dla CLI i bezpośredniej ścieżki recordera i czyszczony po
+zapisaniu nowego nagrania.
 
 Obie komendy są offline: nie wymagają klucza API, scope ani jakiegokolwiek
 transportu i dotyczą wyłącznie staged kandydata, nigdy accepted collection.
@@ -532,6 +540,17 @@ Raport sesji podaje `staged_candidate_cost` osobno od
 Zakres gwarancji: wyjątki aplikacji, błędy zapisu/rename, przerwanie procesu
 (nawet twarde `os._exit`/`kill`), stale/współbieżni współpracujący writerzy i
 czytelnicy na jednym lokalnym filesystem, wspierane lokalne systemy plików.
+Staged recording jest nazwany przestrzenią per accepted root (hash scope):
+sąsiednie rooty współdzielące `VCR_STAGING_ROOT` mają rozłączne staging,
+sidecars, replace intents i epoch fencing; dzienniki i locki pozostają pod
+root-scoped authority. Restart i publish cleanup bumpują epoch PRZED
+usunięciem staged drzewa, więc przerwanie procesu w tej przerwie nadal
+fence'uje in-flight nagrania. In-flight nagranie, którego lifecycle został
+wycofany, nigdy nie zapisuje do następcy ani nie odtwarza retired
+stagingu — billed response trafia do rejestru odrzuceń jako bezpieczny
+materiał diagnostyczny, a próba pozostaje rozliczona w ledgerze (#13).
+`--replace-staged-scenario` zapisuje trwały intent: następne nagranie
+pomija staged i accepted kasetę i nagrywa świeżą odpowiedź do stagingu.
 Rollback odtwarza wyłącznie kroki z trwałego planu; weryfikacja odtworzenia
 jest obowiązkowa, a jej negatywny wynik to `recovery_required` z zachowanymi
 kopiami. Brak gwarancji: power-loss durability, distributed filesystem,

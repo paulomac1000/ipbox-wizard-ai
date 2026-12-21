@@ -427,6 +427,19 @@ def locks_dir_for(accepted_root: Path) -> Path:
     return resolved.parent / ".vcr-publication" / "locks" / scope
 
 
+def record_scope_dir_for(accepted_root: Path) -> Path:
+    """Staging-recording namespace for exactly one accepted root.
+
+    Recording state (staged model dirs, base sidecars, replace intents, the
+    per-root epoch file) is scoped by the resolved accepted root, so sibling
+    roots — even sharing one ``VCR_STAGING_ROOT`` — can never consume,
+    overwrite or delete each other's recordings.
+    """
+    resolved = accepted_root.resolve(strict=False)
+    scope = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+    return coordination_root_for(resolved) / "staging" / "record" / scope
+
+
 def record_lock(accepted_root: Path, model_slug: str, *, shared: bool = False) -> PublicationLock:
     return PublicationLock(
         locks_dir_for(accepted_root) / f"record-{model_slug}.lock", shared=shared
@@ -485,6 +498,7 @@ class PromotionJournal:
     base_collection_digest: str | None = None
     staging_coordination: str | None = None
     plan_complete: bool = False
+    torn_tail: bool = False
     resolved_markerless_base: bool = False
 
     def write_header(self) -> None:
@@ -504,8 +518,28 @@ class PromotionJournal:
         }
         atomic_write_text(self.path, _canonical_json(header) + "\n")
 
+    def _repair_torn_tail(self) -> None:
+        """Truncate a torn trailing event so appends produce valid JSONL.
+
+        Must be called under the publication lock before appending terminal
+        events to a journal that was loaded with a torn tail.
+        """
+        if not self.torn_tail:
+            return
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        complete = []
+        for line in lines:
+            try:
+                json.loads(line)
+                complete.append(line)
+            except json.JSONDecodeError:
+                break
+        atomic_write_text(self.path, "\n".join(complete) + "\n")
+        self.torn_tail = False
+
     def set_state(self, state: str) -> None:
         self.state = state
+        self._repair_torn_tail()
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(
                 _canonical_json(
@@ -546,6 +580,7 @@ class PromotionJournal:
 
     def record_applied(self, relative: str) -> None:
         self.applied.add(relative)
+        self._repair_torn_tail()
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(_canonical_json({"event": "applied", "relative": relative}) + "\n")
             handle.flush()
@@ -558,9 +593,25 @@ class PromotionJournal:
             raise RecoveryRequiredError(f"empty promotion journal {path}")
         try:
             header = json.loads(lines[0])
-            events = [json.loads(line) for line in lines[1:]]
         except json.JSONDecodeError as exc:
-            raise RecoveryRequiredError(f"corrupt promotion journal {path}: {exc}") from exc
+            raise RecoveryRequiredError(f"corrupt promotion journal header {path}: {exc}") from exc
+        events = []
+        torn_tail = False
+        for index, line in enumerate(lines[1:]):
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                is_last = index == len(lines[1:]) - 1
+                plan_complete_seen = any(e.get("event") == "plan_complete" for e in events)
+                if is_last and plan_complete_seen:
+                    # A torn trailing event (typically an applied record) is
+                    # ignorable: the durable plan is the authority on what was
+                    # mutated, so the step is rolled back whether or not its
+                    # applied event survived. Anything else fails closed.
+                    torn_tail = True
+                    break
+                raise RecoveryRequiredError(f"corrupt promotion journal {path}: {exc}") from exc
+
         if header.get("schema") != JOURNAL_SCHEMA:
             raise RecoveryRequiredError(f"unsupported journal schema in {path}")
         journal = cls(
@@ -594,6 +645,7 @@ class PromotionJournal:
                 journal.plan_complete = True
             else:
                 raise RecoveryRequiredError(f"unknown journal event {kind!r} in {path}")
+        journal.torn_tail = torn_tail
         return journal
 
     def plan_for_root(self, accepted_root: Path) -> bool:
@@ -845,8 +897,14 @@ def _validate_plan(journal: PromotionJournal) -> None:
     A journal that cannot be trusted is a typed refusal, never a best-effort
     application of unvalidated copy/unlink/cleanup instructions.
     """
-    if journal.state == "PROMOTING" and not journal.plan:
-        raise RecoveryRequiredError("PROMOTING journal has no durable plan; refusing to guess")
+    if journal.state == "PROMOTING" and not journal.plan_complete:
+        # The plan_complete sentinel (durable even for zero-move plans) is
+        # what proves the step list was fully written; without it no verified
+        # rollback is possible. An empty-but-complete plan rolls back fine.
+        raise RecoveryRequiredError(
+            "PROMOTING journal plan was not completely written; "
+            "the step list cannot be trusted for rollback"
+        )
     accepted_root = journal.accepted_root.resolve(strict=False)
     allowed_prefixes = _staging_prefixes(journal, accepted_root)
     if journal.candidate_root.is_absolute():
@@ -900,7 +958,8 @@ def _rollback(journal: PromotionJournal) -> int:
     _validate_plan(journal)
     if journal.state == "PROMOTING" and not journal.plan_complete:
         # A torn plan means the step list itself may be incomplete: no
-        # verified rollback is possible from this journal alone.
+        # verified rollback is possible from this journal alone. A completed
+        # ZERO-move plan is valid and rolls back trivially.
         raise RecoveryRequiredError(
             "PROMOTING journal plan was not completely written; "
             "the step list cannot be trusted for rollback"
@@ -1321,17 +1380,21 @@ def _resolve_active_journal(
             )
         )
         return outcomes
-    if not journal.plan:
-        # Without a durable plan no accepted mutation could have started, but
-        # the marker does not name the candidate either: unexplained.
+    if not journal.plan_complete:
+        # Without the durable plan_complete sentinel the step list itself may
+        # be incomplete: no verified rollback is possible from this journal.
         outcomes.append(
             RecoveryOutcome(
                 journal.op_id,
                 "recovery_required",
-                "PROMOTING journal has no durable plan; refusing to guess",
+                "PROMOTING journal plan was not completely written; refusing to guess",
             )
         )
         return outcomes
+    # plan_complete covers zero-move plans too: a byte-identical candidate
+    # legitimately produces no moves, and recovery must unblock publication
+    # (the rollback loop below is a no-op and the base-digest verification
+    # still proves the exact pre-promotion state).
     if current is None or current.generation_id == journal.base_generation_id:
         try:
             restored = _rollback(journal)
