@@ -1313,6 +1313,7 @@ def build_report(run_dir: Path, root: Path) -> dict[str, Any]:
         # generation must match the generation actually committed in that
         # tree — a same-digest tree with a different (or missing) marker is
         # a different accepted state and can never back this evidence.
+        # The digest and marker are read atomically inside _generation_identity_problems.
         if playback.accepted_generation_id is not None:
             problems.integrity.extend(
                 _generation_identity_problems(

@@ -357,8 +357,9 @@ def _seed_staged_model_locked(
         )
     if has_work:
         return staged  # resume staged work exactly as persisted
+    if not staged.exists():
+        _bump_staging_epoch(cassette_root, model_slug_value)
     staged.mkdir(parents=True, exist_ok=True)
-    _bump_staging_epoch(cassette_root, model_slug_value)
     _write_staged_base(cassette_root, model_slug_value, _current_base_id(cassette_root))
     accepted = cassette_root / model_slug_value
     if accepted.is_dir():
@@ -436,13 +437,16 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
     staged = _staged_model_dir(cassette_root, model_slug_value)
     # Exclusive model lock: restart never races a recording or a publication.
     with record_lock(cassette_root, model_slug_value):
+        # Epoch bump BEFORE delete: a kill between bump and delete still
+        # fences in-flight recordings out of the retired lifecycle.
+        _bump_staging_epoch(cassette_root, model_slug_value)
         if staged.is_dir():
             shutil.rmtree(staged)
             print(f"removed staged candidate directory {staged}")
         else:
             print(f"no staged candidate directory for {model_slug_value}")
         _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
-        _bump_staging_epoch(cassette_root, model_slug_value)
+        _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
     return 0
 
 
@@ -518,9 +522,11 @@ def _publish_staged(
     # Cleanup only after the promotion receipt is persisted, under the model
     # lock so a concurrent recorder cannot be racing the removal.
     with record_lock(cassette_root, model_slug_value):
+        # Epoch bump BEFORE delete (interruption-safe retirement order).
+        _bump_staging_epoch(cassette_root, model_slug_value)
         shutil.rmtree(staged_dir, ignore_errors=True)
         _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
-        _bump_staging_epoch(cassette_root, model_slug_value)
+        _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "

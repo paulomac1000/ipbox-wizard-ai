@@ -518,8 +518,28 @@ class PromotionJournal:
         }
         atomic_write_text(self.path, _canonical_json(header) + "\n")
 
+    def _repair_torn_tail(self) -> None:
+        """Truncate a torn trailing event so appends produce valid JSONL.
+
+        Must be called under the publication lock before appending terminal
+        events to a journal that was loaded with a torn tail.
+        """
+        if not self.torn_tail:
+            return
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        complete = []
+        for line in lines:
+            try:
+                json.loads(line)
+                complete.append(line)
+            except json.JSONDecodeError:
+                break
+        atomic_write_text(self.path, "\n".join(complete) + "\n")
+        self.torn_tail = False
+
     def set_state(self, state: str) -> None:
         self.state = state
+        self._repair_torn_tail()
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(
                 _canonical_json(
@@ -560,6 +580,7 @@ class PromotionJournal:
 
     def record_applied(self, relative: str) -> None:
         self.applied.add(relative)
+        self._repair_torn_tail()
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(_canonical_json({"event": "applied", "relative": relative}) + "\n")
             handle.flush()
@@ -590,6 +611,7 @@ class PromotionJournal:
                     torn_tail = True
                     break
                 raise RecoveryRequiredError(f"corrupt promotion journal {path}: {exc}") from exc
+
         if header.get("schema") != JOURNAL_SCHEMA:
             raise RecoveryRequiredError(f"unsupported journal schema in {path}")
         journal = cls(

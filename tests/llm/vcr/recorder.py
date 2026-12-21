@@ -261,7 +261,8 @@ class VCRRecorder:
             return set()
         return {str(item) for item in scenarios}
 
-    def _discard_replace_scenario(self, scenario_id: str) -> None:
+    def _consume_replace_intent_locked(self, scenario_id: str) -> None:
+        """Consume the intent — caller holds the model lock. Atomic temp+rename."""
         intent_path = self._replace_intent_path()
         try:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
@@ -270,7 +271,16 @@ class VCRRecorder:
         scenarios = payload.get("scenarios")
         if isinstance(scenarios, list):
             payload["scenarios"] = [s for s in scenarios if s != scenario_id]
-            intent_path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+            intent_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = intent_path.parent / (
+                f".{intent_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            try:
+                temporary.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+                os.replace(temporary, intent_path)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
 
     def _record(
         self,
@@ -286,6 +296,10 @@ class VCRRecorder:
         staged_path = self.config.staged_cassette_path(scenario_id)
         replace_intent = scenario_id in self._replace_scenarios()
         captured_epoch = self._staging_epoch()
+        # Replacement intent bypasses BOTH the staged and the accepted
+        # cassette playback fallback: the operator explicitly wants a fresh
+        # recording. Without intent, existing cassettes are replayed.
+        _ = replace_intent  # consumed in _record and _commit_staged
         if staged_path.exists() and not replace_intent:
             try:
                 return self._playback(
@@ -307,7 +321,7 @@ class VCRRecorder:
                 "Staged manifest entry exists without its staged cassette. Discard the "
                 "staged scenario explicitly before recording."
             )
-        if path.exists():
+        if path.exists() and not replace_intent:
             try:
                 return self._playback(path, scenario_id, scenario_path, request, validate_response)
             except CassetteError as exc:
@@ -452,7 +466,13 @@ class VCRRecorder:
         # entry + atomic rename, under the per-model lock) so the final
         # filename is never exposed before its manifest entry exists.
         try:
-            self._commit_staged(cassette, staged_path, scenario_id, captured_epoch)
+            self._commit_staged(
+                cassette,
+                staged_path,
+                scenario_id,
+                captured_epoch,
+                consume_replace_intent=replace_intent,
+            )
         except (ConcurrentRecordingError, StaleStagingError) as exc:
             # The billed response is not lost: it lands in the rejected
             # register as safe diagnostic material (the winning recording, if
@@ -460,8 +480,6 @@ class VCRRecorder:
             # attempt independently of the staging lifecycle.
             self._save_rejected(scenario, request_hash, response, str(exc))
             raise
-        if replace_intent:
-            self._discard_replace_scenario(scenario_id)
         return response, parsed
 
     def _commit_staged(
@@ -470,6 +488,8 @@ class VCRRecorder:
         staged_path: Path,
         scenario_id: str,
         captured_epoch: str,
+        *,
+        consume_replace_intent: bool = False,
     ) -> None:
         """Persist one staged cassette as a recoverable (manifest, file) pair.
 
@@ -511,6 +531,10 @@ class VCRRecorder:
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
+            # Consume the replacement intent under the SAME lock: atomic with
+            # the cassette commit so the intent can never be lost or race.
+            if consume_replace_intent:
+                self._consume_replace_intent_locked(scenario_id)
         self.staged_manifest = fresh
 
     @staticmethod

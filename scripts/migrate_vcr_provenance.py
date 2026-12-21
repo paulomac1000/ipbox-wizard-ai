@@ -604,6 +604,7 @@ def _publish_migration(
     if not overlays:
         return []  # idempotent rerun: nothing to publish, no needless generation
     view = stage_candidate_view(cassette_root, coordination, op, overlays)
+    receipt = None
     try:
         # Historical admission errors are separated from structural ones
         # (same contract as refresh, docs/testing.md §4): a qualified
@@ -652,9 +653,10 @@ def _publish_migration(
             f"(kind={receipt.publication_kind}, receipt={receipt.receipt_path})"
         )
     finally:
-        # Success cleans up; a refused candidate is retained for inspection
-        # (same contract as record_model/refresh).
-        if not errors:
+        # Cleanup only after a CONFIRMED promotion receipt: a promotion
+        # refusal (e.g. StaleBaseError) must retain the staged candidates
+        # for inspection/retry (same contract as record_model/refresh).
+        if receipt is not None:
             discard_candidate_view(view)
             for staged_model in overlays.values():
                 shutil.rmtree(staged_model, ignore_errors=True)
