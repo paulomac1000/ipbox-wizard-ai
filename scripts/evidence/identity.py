@@ -34,6 +34,10 @@ FILESYSTEM_EXCLUDED_DIRECTORIES = frozenset(
         "input",
         "reports",
         "tmp",
+        # Issue #14 publication coordination area: runtime staging, journals,
+        # locks and rollback copies live inside tests/llm/vcr/ and appear (or
+        # change) during a run; they are runtime state, never source identity.
+        ".vcr-publication",
     }
 )
 FILESYSTEM_EXCLUDED_SUFFIXES = (".pyc", ".pyo", ".log")
