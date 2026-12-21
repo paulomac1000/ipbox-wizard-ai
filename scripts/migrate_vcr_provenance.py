@@ -502,6 +502,14 @@ def main() -> int:
 
     plans: list[ModelPlan] = []
     inventory: list[dict[str, Any]] = []
+    # The base is captured BEFORE any accepted input is read: a concurrent
+    # publication during preparation makes this migration a stale candidate
+    # (promote refuses), never an overlay reverting a newer generation.
+    try:
+        _migration_base = read_generation(cassette_root)
+    except GenerationInvalidError:
+        _migration_base = None
+    migration_base_id = _migration_base.generation_id if _migration_base is not None else None
     try:
         # Phase 1: prepare and validate EVERY selected record before any write.
         for model in models:
@@ -518,7 +526,9 @@ def main() -> int:
     migrated = sum(len(plan.pending) for plan in plans)
     skipped = sum(plan.skipped for plan in plans)
     if args.write:
-        migration_errors = _publish_migration(cassette_root, plans, all_models=args.all_models)
+        migration_errors = _publish_migration(
+            cassette_root, plans, all_models=args.all_models, migration_base_id=migration_base_id
+        )
         if migration_errors:
             print(
                 "staged migration candidate rejected by canonical validation; accepted "
@@ -568,17 +578,16 @@ def main() -> int:
 
 
 def _publish_migration(
-    cassette_root: Path, plans: list[ModelPlan], *, all_models: bool
+    cassette_root: Path,
+    plans: list[ModelPlan],
+    *,
+    all_models: bool,
+    migration_base_id: str | None,
 ) -> list[str]:
     """Stage migrated records and promote them as one recoverable generation."""
     coordination = coordination_root_for(cassette_root)
     op = new_op_id()
     staged_root = coordination / "staging" / "migrate" / op
-    try:
-        _migration_base = read_generation(cassette_root)
-    except GenerationInvalidError:
-        _migration_base = None
-    migration_base_id = _migration_base.generation_id if _migration_base is not None else None
     overlays: dict[str, Path] = {}
     for plan in plans:
         if not plan.pending:

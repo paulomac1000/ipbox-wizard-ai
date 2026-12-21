@@ -483,6 +483,9 @@ class PromotionJournal:
     applied: set[str] = field(default_factory=set)
     candidate_collection_digest: str | None = None
     base_collection_digest: str | None = None
+    staging_coordination: str | None = None
+    plan_complete: bool = False
+    resolved_markerless_base: bool = False
 
     def write_header(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -495,6 +498,7 @@ class PromotionJournal:
             "candidate_generation_id": self.candidate_generation_id,
             "candidate_collection_digest": self.candidate_collection_digest,
             "base_collection_digest": self.base_collection_digest,
+            "staging_coordination": self.staging_coordination,
             "state": self.state,
             "started_at": datetime.now(UTC).isoformat(),
         }
@@ -515,10 +519,9 @@ class PromotionJournal:
     def write_plan(self, plan: list[PlannedMove]) -> None:
         """Persist the complete undo plan atomically BEFORE any mutation.
 
-        A crash after the plan is durable but before (or during) the apply
-        phase is fully recoverable: every planned step is rolled back whether
-        or not its ``applied`` event made it to disk. A crash before the plan
-        exists means no accepted mutation has started.
+        The trailing ``plan_complete`` event makes zero-move plans durable too
+        (a byte-identical adoption legitimately has no steps) and lets
+        recovery distinguish a fully written plan from a torn one.
         """
         self.plan = list(plan)
         with self.path.open("a", encoding="utf-8") as handle:
@@ -535,9 +538,11 @@ class PromotionJournal:
                     )
                     + "\n"
                 )
+            handle.write(_canonical_json({"event": "plan_complete"}) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
         _fsync_dir(self.path.parent)
+        self.plan_complete = True
 
     def record_applied(self, relative: str) -> None:
         self.applied.add(relative)
@@ -568,6 +573,7 @@ class PromotionJournal:
             state=str(header.get("state", "STAGED")),
             candidate_collection_digest=header.get("candidate_collection_digest"),
             base_collection_digest=header.get("base_collection_digest"),
+            staging_coordination=header.get("staging_coordination"),
         )
         for event in events:
             kind = event.get("event")
@@ -584,6 +590,8 @@ class PromotionJournal:
                 )
             elif kind == "applied":
                 journal.applied.add(str(event["relative"]))
+            elif kind == "plan_complete":
+                journal.plan_complete = True
             else:
                 raise RecoveryRequiredError(f"unknown journal event {kind!r} in {path}")
         return journal
@@ -808,6 +816,29 @@ def _apply_plan(
         journal.record_applied(move.relative)
 
 
+def _staging_prefixes(journal: PromotionJournal, accepted_root: Path) -> set[Path]:
+    """Coordination roots this journal's staging paths may live under.
+
+    The journal records which coordination area its staging was created in;
+    both that area and the current default (for legacy journals) are legal.
+    """
+    prefixes = {default_coordination_root(accepted_root).resolve(strict=False)}
+    if journal.staging_coordination:
+        prefixes.add(Path(journal.staging_coordination).resolve(strict=False))
+    prefixes.add(coordination_root_for(accepted_root).resolve(strict=False))
+    return prefixes
+
+
+def _staging_rollback_dir(journal: PromotionJournal) -> Path:
+    """The rollback directory as recorded by the promoting writer."""
+    coordination = (
+        Path(journal.staging_coordination)
+        if journal.staging_coordination
+        else default_coordination_root(journal.accepted_root)
+    )
+    return coordination / "staging" / f"{journal.op_id}-rollback"
+
+
 def _validate_plan(journal: PromotionJournal) -> None:
     """Validate every planned step before recovery applies anything.
 
@@ -817,12 +848,9 @@ def _validate_plan(journal: PromotionJournal) -> None:
     if journal.state == "PROMOTING" and not journal.plan:
         raise RecoveryRequiredError("PROMOTING journal has no durable plan; refusing to guess")
     accepted_root = journal.accepted_root.resolve(strict=False)
+    allowed_prefixes = _staging_prefixes(journal, accepted_root)
     if journal.candidate_root.is_absolute():
         candidate = journal.candidate_root.resolve(strict=False)
-        allowed_prefixes = {
-            default_coordination_root(accepted_root).resolve(strict=False),
-            coordination_root_for(accepted_root).resolve(strict=False),
-        }
         if not any(
             candidate == prefix or prefix in candidate.parents for prefix in allowed_prefixes
         ):
@@ -846,10 +874,7 @@ def _validate_plan(journal: PromotionJournal) -> None:
             rollback = Path(move.rollback)
             if not rollback.is_absolute():
                 raise RecoveryRequiredError(f"rollback path must be absolute: {move.rollback!r}")
-            allowed_prefixes = {
-                default_coordination_root(accepted_root).resolve(strict=False),
-                coordination_root_for(accepted_root).resolve(strict=False),
-            }
+            allowed_prefixes = _staging_prefixes(journal, accepted_root)
             resolved_rollback = rollback.resolve(strict=False)
             if not any(
                 resolved_rollback == prefix or prefix in resolved_rollback.parents
@@ -873,6 +898,13 @@ def _rollback(journal: PromotionJournal) -> int:
     restored = 0
     accepted_root = journal.accepted_root
     _validate_plan(journal)
+    if journal.state == "PROMOTING" and not journal.plan_complete:
+        # A torn plan means the step list itself may be incomplete: no
+        # verified rollback is possible from this journal alone.
+        raise RecoveryRequiredError(
+            "PROMOTING journal plan was not completely written; "
+            "the step list cannot be trusted for rollback"
+        )
 
     for move in reversed(journal.plan):
         target = accepted_root / move.relative
@@ -929,10 +961,7 @@ def _rollback(journal: PromotionJournal) -> int:
 
 def _cleanup_staging(journal: PromotionJournal) -> None:
     shutil.rmtree(journal.candidate_root, ignore_errors=True)
-    shutil.rmtree(
-        journal.path.parent.parent / "staging" / f"{journal.op_id}-rollback",
-        ignore_errors=True,
-    )
+    shutil.rmtree(_staging_rollback_dir(journal), ignore_errors=True)
 
 
 def promote(
@@ -1028,6 +1057,7 @@ def promote(
                 if current is not None
                 else compute_collection_digest(accepted_root)
             ),
+            staging_coordination=str(coordination),
         )
         journal.write_header()
 
@@ -1136,60 +1166,81 @@ def recover(accepted_root: Path, coordination: Path) -> list[RecoveryOutcome]:
         # The final tree must verify once no active transaction remains.
         active = [j for j in journals if j.state == "PROMOTING"]
 
-        def _final_tree_problems() -> list[str]:
+        def _final_tree_problems(allow_digest: str | None = None) -> list[str]:
             try:
                 verify_generation(accepted_root)
             except GenerationInvalidError as exc:
+                if (
+                    allow_digest is not None
+                    and compute_collection_digest(accepted_root) == allow_digest
+                ):
+                    return []
                 return [str(exc)]
             return []
 
-        if not active:
-            # Historical committed journals are superseded receipts, not an
-            # inconsistency; judge only the current tree.
-            if marker_error := _unexplained_tree_error(accepted_root):
+        resolved_ids: set[str] = set()
+        baseless_restored_digest: str | None = None
+        for journal in active:
+            outcomes.extend(_resolve_active_journal(journal, accepted_root, coordination))
+            resolved_ids.add(journal.op_id)
+            if journal.resolved_markerless_base and journal.base_collection_digest:
+                baseless_restored_digest = journal.base_collection_digest
+        # After resolving active transactions the tree must verify — against
+        # the accepted marker for marker bases, or against the recorded base
+        # digest for a restored markerless (legacy/first) base.
+        tree_problems = _final_tree_problems(allow_digest=baseless_restored_digest)
+        if tree_problems:
+            outcomes.append(
+                RecoveryOutcome(op_id="-", disposition="recovery_required", detail=tree_problems[0])
+            )
+            return outcomes
+        for journal in journals:
+            if journal.op_id in resolved_ids or journal.state == "PROMOTING":
+                continue
+            if journal.state == "COMMITTED":
+                current_id = _current_generation_id(accepted_root)
+                is_current = current_id == journal.candidate_generation_id
+                receipt = journals_dir_for(accepted_root) / (f"{journal.op_id}.receipt.json")
+                if is_current and not receipt.exists():
+                    info = read_generation(accepted_root)
+                    write_receipt(
+                        accepted_root,
+                        {
+                            "op_id": journal.op_id,
+                            "publication_kind": "RECOVERED",
+                            "base_generation_id": journal.base_generation_id,
+                            "generation_id": journal.candidate_generation_id,
+                            "collection_digest": (info.collection_digest if info else ""),
+                            "complete": info.complete if info else None,
+                            "models": list(info.models) if info else [],
+                            "committed_at": datetime.now(UTC).isoformat(),
+                            "recovered": True,
+                        },
+                    )
+                    detail = (
+                        "current committed generation verified; missing receipt "
+                        "reconstructed with full fields"
+                    )
+                elif is_current:
+                    detail = "current committed generation verified"
+                else:
+                    detail = "historical committed generation (superseded)"
                 outcomes.append(
-                    RecoveryOutcome(op_id="-", disposition="recovery_required", detail=marker_error)
+                    RecoveryOutcome(op_id=journal.op_id, disposition="completed", detail=detail)
                 )
-                return outcomes
-            for journal in journals:
-                if journal.state in {"STAGED", "ROLLED_BACK"}:
-                    outcomes.append(
-                        RecoveryOutcome(
-                            op_id=journal.op_id,
-                            disposition="staged_only",
-                            detail=(
-                                "staged candidate kept for resume; accepted root "
-                                f"untouched (state={journal.state})"
-                            ),
-                        )
+                _cleanup_staging(journal)
+            elif journal.state in {"STAGED", "ROLLED_BACK"}:
+                outcomes.append(
+                    RecoveryOutcome(
+                        op_id=journal.op_id,
+                        disposition="staged_only",
+                        detail=(
+                            "staged candidate kept for resume; accepted root "
+                            f"untouched (state={journal.state})"
+                        ),
                     )
-                    continue
-                if journal.state == "COMMITTED":
-                    receipt = journals_dir_for(accepted_root) / (f"{journal.op_id}.receipt.json")
-                    if not receipt.exists():
-                        write_receipt(
-                            accepted_root,
-                            {
-                                "op_id": journal.op_id,
-                                "publication_kind": "HISTORICAL",
-                                "base_generation_id": journal.base_generation_id,
-                                "generation_id": journal.candidate_generation_id,
-                                "collection_digest": "",
-                                "complete": None,
-                                "models": [],
-                                "committed_at": datetime.now(UTC).isoformat(),
-                                "recovered": True,
-                                "historical": True,
-                            },
-                        )
-                    outcomes.append(
-                        RecoveryOutcome(
-                            op_id=journal.op_id,
-                            disposition="completed",
-                            detail="historical committed generation (superseded)",
-                        )
-                    )
-                    continue
+                )
+            else:
                 outcomes.append(
                     RecoveryOutcome(
                         op_id=journal.op_id,
@@ -1197,30 +1248,18 @@ def recover(accepted_root: Path, coordination: Path) -> list[RecoveryOutcome]:
                         detail=f"unknown journal state {journal.state!r}",
                     )
                 )
-            return outcomes
-
-        resolved_ids = {journal.op_id for journal in active}
-        for journal in active:
-            outcomes.extend(_resolve_active_journal(journal, accepted_root, coordination))
-        # After resolving active transactions the tree must verify; residual
-        # historical journals are reported, never treated as inconsistency.
-        tree_problems = _final_tree_problems()
-        if tree_problems:
-            outcomes.append(
-                RecoveryOutcome(op_id="-", disposition="recovery_required", detail=tree_problems[0])
-            )
-        for journal in journals:
-            if journal.op_id in resolved_ids:
-                continue
-            if journal.state != "PROMOTING":
-                outcomes.append(
-                    RecoveryOutcome(
-                        op_id=journal.op_id,
-                        disposition="completed",
-                        detail="historical committed generation (superseded)",
-                    )
-                )
+        if not outcomes:
+            # No journals at all: the tree itself was already verified above.
+            pass
     return outcomes
+
+
+def _current_generation_id(accepted_root: Path) -> str | None:
+    try:
+        info = read_generation(accepted_root)
+    except GenerationInvalidError:
+        return None
+    return info.generation_id if info else None
 
 
 def _remove_marker_temp_artifacts(accepted_root: Path) -> None:
@@ -1299,6 +1338,11 @@ def _resolve_active_journal(
         except RecoveryRequiredError as exc:
             outcomes.append(RecoveryOutcome(journal.op_id, "recovery_required", str(exc)))
             return outcomes
+        if journal.base_generation_id is None:
+            # The base was markerless (legacy/first publication): the exact
+            # restored state is the recorded base digest, not an accepted
+            # generation with a marker.
+            journal.resolved_markerless_base = True
         outcomes.append(
             RecoveryOutcome(
                 journal.op_id,

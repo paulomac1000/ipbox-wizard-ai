@@ -387,13 +387,17 @@ def _publish_refresh(
     view = stage_candidate_view(cassette_root, coordination, op, overlays)
     try:
         digest = compute_collection_digest(view)
-        # Promotion binds to the recorded staged base, never to a reread: a
-        # concurrent promotion after seeding is refused as a stale base.
-        base_id = recorded_base
-        base = read_generation(cassette_root) if base_id is not None else None
+        # The no-op decision uses the RECORDED base only: the sidecar binds
+        # this refresh to one generation, and promote's stale-base check
+        # refuses if the accepted generation has moved since seeding.
+        base = read_generation(cassette_root) if recorded_base is not None else None
         if base is not None and base.collection_digest == digest:
-            # True no-op: the candidate view is byte-identical to the accepted
-            # generation. No needless generation, no rewritten bytes.
+            # True no-op: the candidate view is byte-identical to the
+            # recorded base generation, whose marker still matches the live
+            # tree (verified below). No needless generation, no rewrite.
+            from tests.llm.vcr.publication import verify_generation
+
+            verify_generation(cassette_root)
             print(f"no-op: collection unchanged ({digest[:12]})")
             return
         # Canonical validation of every refreshed model inside the merged view.
@@ -412,7 +416,7 @@ def _publish_refresh(
         required_slugs = tuple(model_slug(model) for model in BENCHMARK_MODELS)
         complete = collection_completeness(view, required_slugs, scenario_ids)
         kind = "WHOLE_MATRIX" if all_models else "SINGLE_MODEL"
-        if base_id is None:
+        if recorded_base is None:
             kind = "FIRST"
         receipt = promote(
             view,
@@ -424,7 +428,7 @@ def _publish_refresh(
             models=models_present,
             required_scenarios=len(scenario_ids),
             validated_digest=digest,
-            base_generation_id=base_id,
+            base_generation_id=recorded_base,
             op_id=op,
         )
     finally:

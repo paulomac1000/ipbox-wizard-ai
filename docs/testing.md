@@ -479,10 +479,16 @@ również orphanów — oraz identyfikator operacji publikacji.
   oraz digest generacji bazowej. Przed flipem markera zainstalowane drzewo
   jest ponownie porównywane z walidowanym digestem kandydata.
 - Po przerwaniu promocji czytelnik widzi jawną typed non-acceptance (treść bez
-  markera = błąd, nigdy „no matrix”). Recovery rozwiązuje stan z journala
-  (plan jest wyrocznią o zakresze mutacji), przywraca zaplanowane kroki
-  i weryfikuje odtworzenie przeciwko zapisanemu digestowi bazowemu przed
-  zgłoszeniem sukcesu; po commicie rekonstruuje receipt:
+  markera = błąd, nigdy „no matrix”). Recovery najpierw usuwa własne martwe
+  artefakty (pliki tymczasowe markera), rozwiązuje aktywne transakcje z
+  journala (plan wraz z zdarzeniem `plan_complete` jest wyrocznią o zakresie
+  mutacji), przywraca zaplanowane kroki i weryfikuje odtworzenie przeciwko
+  zapisanemu digestowi bazowemu przed zgłoszeniem sukcesu; journal COMMITTED
+  jest uznawany po pozytywnej weryfikacji drzewa — journal generacji
+  aktualnej dostaje pełny zrekonstruowany receipt, starsze generacje są
+  raportowane jako historia, a przerwana rewalidacja przerwania w fazie
+  promocji może pozostawić accepted tree wymagający recovery (stan zawsze
+  jawny):
 
 ```bash
 python scripts/vcr_publication.py status
@@ -500,7 +506,12 @@ python scripts/vcr_publication.py recover --cassette-root <root>
 
 ### Nagrywanie do stagingu
 
-`record_model.py` nagrywa do katalogu staged kandydata. Kompletny kandydat jest
+`record_model.py` nagrywa do katalogu staged kandydata. Refresh `--write`
+aktualnie nie ma selektora wznowienia: każde uruchomienie tworzy nową operację
+stagingu; przerwany staging refreshu pozostaje w `.vcr-publication/staging`
+do inspekcji, a kolejny przebieg Seeduje od aktualnej generacji (stary stan
+nie jest automatycznie nakładany — wiązanie bazy i `promote` odmawiają
+niezgodności). Kompletny kandydat jest
 walidowany i publikowany automatycznie; niekompletny staging pozostaje do
 wznowienia i jest raportowany jako `staged_not_published` (osobno od accepted).
 Naprawa dokumentowana w sekcji 6 obsługuje teraz staged przestrzeń:
