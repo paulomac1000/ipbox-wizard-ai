@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -11,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from ..client import LLMResponse, TransportAttempt
 from ..request_spec import LLMRequestSpec
@@ -264,9 +267,21 @@ class VCRRecorder:
         try:
             payload = json.loads(self._replace_intent_path().read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return {"op": None, "scenarios": [], "pending": {}, "completed": {}}
+            return {
+                "op": None,
+                "scenarios": [],
+                "pending": {},
+                "installed": {},
+                "completed": {},
+            }
         if not isinstance(payload, dict):
-            return {"op": None, "scenarios": [], "pending": {}, "completed": {}}
+            return {
+                "op": None,
+                "scenarios": [],
+                "pending": {},
+                "installed": {},
+                "completed": {},
+            }
         scenarios = payload.get("scenarios")
         completed = payload.get("completed", {})
         if not isinstance(scenarios, list):
@@ -275,12 +290,16 @@ class VCRRecorder:
             completed = {}
         operation = payload.get("op")
         pending = payload.get("pending", {})
+        installed = payload.get("installed", {})
         if not isinstance(pending, dict):
             pending = {}
+        if not isinstance(installed, dict):
+            installed = {}
         return {
             "op": str(operation) if operation else None,
             "scenarios": [str(item) for item in scenarios],
             "pending": {str(key): value for key, value in pending.items()},
+            "installed": {str(key): value for key, value in installed.items()},
             "completed": {str(key): value for key, value in completed.items()},
         }
 
@@ -297,25 +316,27 @@ class VCRRecorder:
         """
         return self._replace_intent_payload()["completed"].get(scenario_id)
 
-    def _mark_replacement_pending_locked(self, scenario_id: str, op: str) -> None:
-        """Persist the operation-bound admission marker (R3-03/04).
+    def _mark_replacement_pending_locked(self, scenario_id: str, op: str) -> bool:
+        """Persist the operation-bound admission marker (R4-F02/F03).
 
-        Written under the model lock before the transport attempt, so a crash
-        between cassette installation and completion persistence is
-        recognisable on resume as THIS operation's finished recording —
-        never as a licence for a newer intent to replay foreign bytes.
+        Returns True only when the CURRENT authorization observed under the
+        lock is still ``op`` — the caller must refuse to transport on False.
+        The marker fences concurrent intent changes; it is NEVER treated as
+        proof of an installed response (that is the installed marker, R4-F01).
         """
         intent_path = self._replace_intent_path()
         try:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return
-        if payload.get("op") != op:
-            return  # intent replaced concurrently; its owner decides
+            return False
+        if not isinstance(payload, dict) or payload.get("op") != op:
+            return False  # replaced concurrently; this authorization is stale
+        if scenario_id not in payload.get("scenarios", []):
+            return False  # authorization no longer covers this scenario
         pending = payload.get("pending")
         if not isinstance(pending, dict):
             pending = {}
-        pending[scenario_id] = {"op": op}
+        pending[scenario_id] = {"op": op, "transported": False}
         payload["pending"] = pending
         temporary = intent_path.parent / (
             f".{intent_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
@@ -326,6 +347,49 @@ class VCRRecorder:
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise
+        return True
+
+    def _mark_replacement_installed_locked(
+        self,
+        scenario_id: str,
+        op: str,
+        *,
+        cassette_sha256: str,
+        response_identity_hash: str,
+    ) -> bool:
+        """Persist operation-bound INSTALLATION evidence (R4-F01).
+
+        Called under the model lock AFTER the cassette bytes are durably
+        renamed into staging and BEFORE completion consumption. This is the
+        only state a resume may rely on to replay an installed response
+        without a fresh transport.
+        """
+        intent_path = self._replace_intent_path()
+        try:
+            payload = json.loads(intent_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(payload, dict) or payload.get("op") != op:
+            return False
+        installed = payload.get("installed")
+        if not isinstance(installed, dict):
+            installed = {}
+        installed[scenario_id] = {
+            "op": op,
+            "cassette_sha256": cassette_sha256,
+            "response_identity": response_identity_hash,
+        }
+        payload["installed"] = installed
+        temporary = intent_path.parent / (
+            f".{intent_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+        )
+        try:
+            temporary.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+            os.replace(temporary, intent_path)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        return True
 
     def _consume_replace_intent_locked(
         self,
@@ -347,6 +411,13 @@ class VCRRecorder:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return
+        if not isinstance(payload, dict):
+            return
+        # R4-F03: never mutate a newer authorization's state on behalf of an
+        # older operation — the observed op is re-verified under the lock.
+        observed_op = payload.get("op")
+        if completed_sha is not None and observed_op != completed_op:
+            return  # a newer authorization owns this file now
         scenarios = payload.get("scenarios")
         if isinstance(scenarios, list):
             payload["scenarios"] = [s for s in scenarios if s != scenario_id]
@@ -357,6 +428,10 @@ class VCRRecorder:
         if isinstance(pending, dict):
             pending.pop(scenario_id, None)
             payload["pending"] = pending
+        installed = payload.get("installed")
+        if isinstance(installed, dict):
+            installed.pop(scenario_id, None)
+            payload["installed"] = installed
         if completed_sha is not None:
             completed[scenario_id] = {"op": completed_op, "sha": completed_sha}
         else:
@@ -386,32 +461,32 @@ class VCRRecorder:
         scenario_id = str(scenario["meta"]["id"])
         staged_path = self.config.staged_cassette_path(scenario_id)
         replace_intent = scenario_id in self._replace_scenarios()
+        intent_path_probe = self._replace_intent_path()
         intent_payload = self._replace_intent_payload()
+        if intent_path_probe.exists() and intent_payload["op"] is None:
+            # R4-F02: a present-but-unreadable intent file cannot prove or
+            # revoke any authorization; recording over that state would be
+            # unqualified. Typed refusal; the operator repairs the file.
+            raise ConcurrentRecordingError(
+                "replacement intent file exists but is unreadable; repair or "
+                "remove it explicitly before recording"
+            )
         intent_op = intent_payload["op"]
-        intent_completed = intent_payload["completed"].get(scenario_id)
-        intent_sha = (
-            intent_completed.get("sha")
-            if isinstance(intent_completed, dict) and intent_completed.get("op") == intent_op
-            else intent_completed
-            if isinstance(intent_completed, str)
-            else None
+        installed_binding = intent_payload["installed"].get(scenario_id)
+        installed_usable = (
+            isinstance(installed_binding, dict)
+            and installed_binding.get("op") == intent_op
+            and staged_path.exists()
         )
-        pending_marker = intent_payload["pending"].get(scenario_id)
-        pending_op = pending_marker.get("op") if isinstance(pending_marker, dict) else None
-        if intent_sha is not None or (
-            staged_path.exists() and pending_op is not None and pending_op == intent_op
-        ):
-            # R3-03/04 recoverable completion: a prior attempt of this
-            # operation durably installed its cassette — either with a
-            # completion binding, or between install and binding persistence
-            # (crash gap). Resume the staged bytes — never re-request the
-            # provider for a recording already on disk.
-            if not staged_path.exists():
-                raise StaleStagingError(
-                    f"replacement intent marks {scenario_id!r} complete but the "
-                    "staged cassette is missing; discard the intent and stage "
-                    "explicitly to record again"
-                )
+        if installed_usable:
+            # R4-F01: installation evidence — persisted by the commit path
+            # AFTER the cassette bytes hit disk, bound to this operation — is
+            # the ONLY licence to resume without a fresh transport. Admission
+            # alone (pending) never proves an installed response, so a failed
+            # transport over a seeded cassette never replays old bytes.
+            installed_sha = installed_binding.get("cassette_sha256")
+            installed_response = installed_binding.get("response_identity")
+            staged_bytes_sha = hashlib.sha256(staged_path.read_bytes()).hexdigest()
             resumed = self._playback(
                 staged_path,
                 scenario_id,
@@ -420,15 +495,41 @@ class VCRRecorder:
                 validate_response,
                 manifest=self.staged_manifest,
             )
-            if intent_sha is not None and response_identity(resumed[0].content) != intent_sha:
+            if (
+                staged_bytes_sha != installed_sha
+                or response_identity(resumed[0].content) != installed_response
+            ):
                 raise StaleStagingError(
-                    f"staged cassette for {scenario_id!r} does not match the "
-                    "replacement operation completion binding; discard the "
-                    "intent explicitly before recording again"
+                    f"staged cassette for {scenario_id!r} does not match its "
+                    "operation installation evidence; discard the intent "
+                    "explicitly before recording again"
                 )
             with record_lock(self.config.cassettes_root, self.config.model_slug):
-                self._consume_replace_intent_locked(scenario_id)
+                self._consume_replace_intent_locked(scenario_id, completed_op=intent_op)
             return resumed
+        admission_op = intent_op
+        replace_intent_live = (
+            replace_intent and intent_op is not None and scenario_id in intent_payload["scenarios"]
+        )
+        if replace_intent and not replace_intent_live:
+            # R4-F02: malformed/unreadable intent state must not silently
+            # downgrade to an unauthorized recording attempt.
+            raise ConcurrentRecordingError(
+                f"replacement authorization for {scenario_id!r} is unreadable "
+                "or stale; re-authorize the replacement explicitly"
+            )
+        if replace_intent_live:
+            # R4-F02: admission must SUCCEED under the current authorization
+            # before the transport attempt; a revoked or superseded intent
+            # refuses here with zero transport calls.
+            with record_lock(self.config.cassettes_root, self.config.model_slug):
+                admitted = self._mark_replacement_pending_locked(scenario_id, admission_op)
+            if not admitted:
+                raise ConcurrentRecordingError(
+                    f"replacement authorization for {scenario_id!r} was lost "
+                    "before transport; refusing an unauthorized recording "
+                    "attempt"
+                )
         admission_op = intent_op
         if replace_intent and admission_op:
             with record_lock(self.config.cassettes_root, self.config.model_slug):
@@ -609,8 +710,8 @@ class VCRRecorder:
                 staged_path,
                 scenario_id,
                 captured_epoch,
-                consume_replace_intent=replace_intent,
-                admission_op=admission_op if replace_intent else None,
+                consume_replace_intent=replace_intent_live,
+                admission_op=admission_op if replace_intent_live else None,
             )
         except (ConcurrentRecordingError, StaleStagingError) as exc:
             # The billed response is not lost: it lands in the rejected
@@ -650,10 +751,11 @@ class VCRRecorder:
                     "flight; the billed response is preserved in the rejected "
                     "register and never resurrects retired staging"
                 )
-            # R3-03: a replacement authorization observed at admission must
-            # still be live at commit time AND be the SAME operation: a
-            # concurrent revoke, or a revoke+new-intent cycle, never
-            # legalizes a delayed response of an older operation.
+            # R4-F02: a replacement authorization observed at admission must
+            # still be live at commit time AND be the SAME operation — this
+            # fence applies independently of staged cassette existence, so a
+            # delayed response of a revoked or superseded operation NEVER
+            # lands, even when staging is empty.
             live_payload = self._replace_intent_payload()
             intent_still_active = bool(
                 consume_replace_intent
@@ -666,84 +768,77 @@ class VCRRecorder:
             # unless the operator's replacement intent is still live (R01).
             fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
             existing_staged = staged_path.exists() or scenario_id in fresh.entries
-            if existing_staged:
-                existing_completion = live_payload["completed"].get(scenario_id)
-                same_op_binding = (
-                    isinstance(existing_completion, dict)
-                    and admission_op is not None
-                    and existing_completion.get("op") == admission_op
+            existing_completion = live_payload["completed"].get(scenario_id)
+            same_op_binding = (
+                isinstance(existing_completion, dict)
+                and admission_op is not None
+                and existing_completion.get("op") == admission_op
+            )
+            if same_op_binding:
+                # Deterministic first-committer-wins within one replacement
+                # operation: a racing holder of the same intent must not
+                # overwrite its sibling's commit.
+                raise ConcurrentRecordingError(
+                    f"replacement for {scenario_id!r} was already committed "
+                    "within this operation; refusing to overwrite it"
                 )
-                if same_op_binding:
-                    # Deterministic first-committer-wins within one
-                    # replacement operation: a racing holder of the same
-                    # intent must not overwrite its sibling's commit.
-                    raise ConcurrentRecordingError(
-                        f"replacement for {scenario_id!r} was already committed "
-                        "within this operation; refusing to overwrite it"
-                    )
-                if not intent_still_active:
-                    raise ConcurrentRecordingError(
-                        f"scenario {scenario_id!r} was already staged by a concurrent "
-                        "recorder; refusing to replace an existing recording"
-                    )
-                # Even an authorized replacement must preserve the bytes it
-                # supersedes: a racing intent holder's committed response
-                # lands in the rejected register before the overwrite.
-                if staged_path.exists():
-                    try:
-                        superseded = Cassette.load(staged_path)
-                        superseded_content = superseded.response
-                        superseded_request_id = superseded.meta.request_id
-                        superseded_spec_hash = superseded.recording.spec_hash
-                        superseded_meta = superseded.meta
-                    except (CassetteError, OSError):
-                        # Unparseable staged bytes are still preserved: the
-                        # raw file text becomes the diagnostic content.
-                        superseded_content = staged_path.read_text(encoding="utf-8")
-                        superseded_request_id = None
-                        superseded_spec_hash = "unparseable-staged-bytes"
-                        superseded_meta = None
-                    superseded_scenario = {
+            if consume_replace_intent and not intent_still_active:
+                raise ConcurrentRecordingError(
+                    f"replacement authorization for {scenario_id!r} is no "
+                    "longer live at commit time; the delayed response is "
+                    "refused and preserved in the rejected register"
+                )
+            if existing_staged and not intent_still_active:
+                raise ConcurrentRecordingError(
+                    f"scenario {scenario_id!r} was already staged by a concurrent "
+                    "recorder; refusing to replace an existing recording"
+                )
+            # Even an authorized replacement must preserve the bytes it
+            # supersedes: a racing intent holder's committed response
+            # lands in the rejected register before the overwrite.
+            if existing_staged and staged_path.exists():
+                # R4-F05: Cassette.load raises the full validation/YAML
+                # contract on malformed staged bytes; archival must never
+                # fail the commit or mask other error classes. Typed
+                # catches only; raw bytes are preserved as diagnostics.
+                try:
+                    superseded = Cassette.load(staged_path)
+                    superseded_content = superseded.response
+                    superseded_request_id = superseded.meta.request_id
+                    superseded_spec_hash = superseded.recording.spec_hash
+                except (
+                    CassetteError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    yaml.YAMLError,
+                    OSError,
+                ):
+                    superseded_content = staged_path.read_text(encoding="utf-8")
+                    superseded_request_id = None
+                    superseded_spec_hash = "unparseable-staged-bytes"
+                self._save_rejected(
+                    {
                         "meta": {"id": scenario_id, "name": scenario_id},
                         "input": {},
-                    }
-                    if superseded_meta is None:
-                        superseded_meta = CassetteMeta(
-                            scenario_id=scenario_id,
-                            scenario_name=scenario_id,
-                            provider=self.config.provider,
-                            requested_model=self.config.model,
-                            returned_model=None,
-                            recorded_at=datetime.now(UTC).isoformat(),
-                            request_id=None,
-                            finish_reason="error",
-                            native_finish_reason=None,
-                            system_fingerprint=None,
-                            prompt_tokens=None,
-                            completion_tokens=None,
-                            total_tokens=None,
-                            cost=None,
-                            recording_duration_seconds=None,
-                        )
-                    self._save_rejected(
-                        superseded_scenario,
-                        superseded_spec_hash,
-                        LLMResponse(
-                            content=superseded_content,
-                            request_id=superseded_request_id,
-                            requested_model=superseded_meta.requested_model,
-                            returned_model=superseded_meta.returned_model,
-                            finish_reason=superseded_meta.finish_reason,
-                            native_finish_reason=superseded_meta.native_finish_reason,
-                            system_fingerprint=superseded_meta.system_fingerprint,
-                            prompt_tokens=superseded_meta.prompt_tokens,
-                            completion_tokens=superseded_meta.completion_tokens,
-                            total_tokens=superseded_meta.total_tokens,
-                            cost=superseded_meta.cost,
-                        ),
-                        "replacement intent commit superseded a concurrently "
-                        "committed staged recording; prior bytes preserved",
-                    )
+                    },
+                    superseded_spec_hash,
+                    LLMResponse(
+                        content=superseded_content,
+                        request_id=superseded_request_id,
+                        requested_model=self.config.model,
+                        returned_model=None,
+                        finish_reason="error",
+                        native_finish_reason=None,
+                        system_fingerprint=None,
+                        prompt_tokens=None,
+                        completion_tokens=None,
+                        total_tokens=None,
+                        cost=None,
+                    ),
+                    "replacement intent commit superseded a concurrently "
+                    "committed staged recording; prior bytes preserved",
+                )
             staged_path.parent.mkdir(parents=True, exist_ok=True)
             fresh.update(cassette, staged_path.name)
             temporary = staged_path.parent / (
@@ -753,6 +848,18 @@ class VCRRecorder:
                 temporary.write_text(cassette.to_yaml(), encoding="utf-8")
                 fresh.save(self.config.staged_manifest_path)
                 os.replace(temporary, staged_path)
+                if intent_still_active:
+                    # R4-F01: durable operation-bound INSTALLATION evidence —
+                    # persisted after the bytes hit disk and before completion
+                    # consumption, so a resume can recognise exactly this
+                    # installed take (full cassette-byte identity) without a
+                    # fresh transport.
+                    self._mark_replacement_installed_locked(
+                        scenario_id,
+                        admission_op,
+                        cassette_sha256=hashlib.sha256(staged_path.read_bytes()).hexdigest(),
+                        response_identity_hash=response_identity(cassette.response),
+                    )
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise

@@ -298,9 +298,24 @@ def write_replace_intent(
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             payload = {"scenarios": []}
-        # Each explicit operator write is a NEW authorization (R3-03):
-        # concurrent holders share the op only while the file is unchanged.
+        # Each explicit operator write is a NEW authorization (R3-03/R4-F03):
+        # concurrent holders share the op only while the file is unchanged,
+        # and re-authorizing a scenario INVALIDATES its earlier pending,
+        # installed and completed markers — an older operation can no longer
+        # claim or replay that scenario through this file.
         payload["op"] = uuid.uuid4().hex
+        stale_state = payload.get("completed")
+        if isinstance(stale_state, dict) and scenario_id in stale_state:
+            del stale_state[scenario_id]
+            payload["completed"] = stale_state
+        stale_pending = payload.get("pending")
+        if isinstance(stale_pending, dict) and scenario_id in stale_pending:
+            del stale_pending[scenario_id]
+            payload["pending"] = stale_pending
+        stale_installed = payload.get("installed")
+        if isinstance(stale_installed, dict) and scenario_id in stale_installed:
+            del stale_installed[scenario_id]
+            payload["installed"] = stale_installed
         scenarios = payload.get("scenarios")
         if not isinstance(scenarios, list):
             scenarios = []
@@ -530,92 +545,129 @@ def release_published_staging(
     model_slug_value: str,
     published_files: dict[str, str],
     published_generation_id: str,
+    *,
+    published_parent_base: str | None,
+    published_ops: frozenset[str],
 ) -> None:
-    """Remove exactly the staged bytes the published generation consumed.
+    """Release exactly the published take from staging (R4-F04/F06).
 
-    F14-R02: cleanup is bound to the publication snapshot identity (the
-    per-scenario response hashes the promoted generation actually contains),
-    never to the whole staged directory. Staged recordings committed after
-    the snapshot was taken (different response hashes) survive cleanup for
-    the next publish cycle; no epoch bump happens here, so in-flight work
-    is never retired by a publisher.
+    Recovery contract, in durable order (each step idempotent, re-runnable):
 
-    Caller holds the model lock. Atomic order: the rebuilt staged manifest
-    lands first (orphaned files are then typed-refused on the next access),
-    published cassette files are unlinked afterwards.
+    1. the rebuilt (reduced) staged manifest is persisted FIRST — atomic;
+       after this point the released bytes are unreachable through staging;
+    2. released cassette files are then unlinked (missing_ok);
+    3. orphan released-sidecar files (exact published byte identity only —
+       never by filename alone) are released the same way;
+    4. the base sidecar is rebound to the published generation ONLY when its
+       recorded binding is the actual published parent (ancestry proof);
+    5. the intent file loses ONLY scenarios whose completion binding belongs
+       to a published operation with the published recording identity — an
+       intent written after the snapshot survives untouched.
+
+    Caller holds the model lock. ``published_parent_base`` is the promoted
+    receipt's base generation id (ancestry anchor), ``published_ops`` the
+    operation tokens included in the publication snapshot.
     """
     staged_dir = _staged_model_dir(cassette_root, model_slug_value)
     manifest_path = staged_dir / "_manifest.yaml"
-    if manifest_path.exists():
-        staged_manifest = CassetteManifest.load(manifest_path, model)
-        kept_entries: dict[str, Any] = {}
-        published_files = published_files or {}
-        for scenario_id, entry in staged_manifest.entries.items():
-            published_sha = published_files.get(scenario_id)
-            staged_file = staged_dir / entry.file
-            identical = (
-                published_sha is not None
-                and staged_file.exists()
-                and hashlib.sha256(staged_file.read_bytes()).hexdigest() == published_sha
-            )
-            if identical:
-                # Full byte identity: the staged file IS the published take
-                # (response bytes, request identity, provenance — everything).
-                staged_file.unlink(missing_ok=True)
-                continue
-            kept_entries[scenario_id] = entry
-        staged_manifest.entries = kept_entries
-        if kept_entries or not published_files:
-            staged_manifest.save(manifest_path)
-        else:
-            manifest_path.unlink(missing_ok=True)
-    # R3-08 idempotent resume: an interrupted run may have persisted the
-    # rebuilt manifest without unlinking released files; leftover cassette
-    # files without manifest entries are released exactly like their
-    # identical published counterparts would be.
-    if manifest_path.parent.is_dir():
-        known_files = (
-            {entry.file for entry in staged_manifest.entries.values()}
-            if (manifest_path.exists())
-            else set()
+    staged_manifest = (
+        CassetteManifest.load(manifest_path, model)
+        if manifest_path.exists()
+        else CassetteManifest(model=model)
+    )
+    kept_entries: dict[str, Any] = {}
+    for scenario_id, entry in staged_manifest.entries.items():
+        published_sha = published_files.get(scenario_id)
+        staged_file = staged_dir / entry.file
+        identical = (
+            published_sha is not None
+            and staged_file.exists()
+            and hashlib.sha256(staged_file.read_bytes()).hexdigest() == published_sha
         )
-        released_sidecars = {
-            f"{sid}.yaml" for sid in published_files if sid not in staged_manifest.entries
-        }
+        if identical:
+            # Full byte identity: the staged file IS the published take.
+            continue
+        kept_entries[scenario_id] = entry
+    # (1) manifest FIRST — the ordering the recovery contract depends on.
+    staged_manifest.entries = kept_entries
+    if kept_entries or not published_files:
+        staged_manifest.save(manifest_path)
+    else:
+        manifest_path.unlink(missing_ok=True)
+    # (2) release the published bytes; (3) release interrupted-run orphans —
+    # only files whose exact bytes match a published take, never by filename.
+    released_sidecars = {
+        f"{scenario_id}.yaml"
+        for scenario_id, sha in published_files.items()
+        if scenario_id not in kept_entries
+    }
+    if staged_dir.is_dir():
         for leftover in sorted(staged_dir.glob("*.yaml")):
-            if leftover.name == "_manifest.yaml" or leftover.name in known_files:
+            if leftover.name == "_manifest.yaml":
                 continue
-            if leftover.name in released_sidecars:
+            if leftover.name in {entry.file for entry in kept_entries.values()}:
+                continue
+            if leftover.name in released_sidecars or (
+                hashlib.sha256(leftover.read_bytes()).hexdigest() in set(published_files.values())
+            ):
                 leftover.unlink(missing_ok=True)
-    # The accepted generation advanced: staged survivors descend from it —
-    # but only a well-formed sidecar may be rebound (R3-08: no unqualified
-    # rebase of a malformed lifecycle).
+    # (4) ancestry-proven rebind: the recorded binding must be the actual
+    # published parent; malformed/absent/unrelated lifecycles are left alone
+    # (the next publish typed-refuses them — stale-base protection intact).
     binding = read_staged_base_binding(cassette_root, model_slug_value)
-    if binding.state in {"bound", "first"}:
+    ancestry_ok = (
+        binding.state == "bound" and binding.base_generation_id == published_parent_base
+    ) or (binding.state == "first" and published_parent_base is None)
+    if ancestry_ok:
         _write_staged_base(cassette_root, model_slug_value, published_generation_id)
-    # Published scenarios no longer await replacement.
+    # (5) intent scrub — operation- and identity-bound only (R4-F06).
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
     if intent_path.exists():
         try:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            payload = {}
-        scenarios = payload.get("scenarios")
-        completed = payload.get("completed")
-        if isinstance(scenarios, list):
-            payload["scenarios"] = [
-                scenario for scenario in scenarios if scenario not in published_files
-            ]
-        if isinstance(completed, dict):
-            payload["completed"] = {
-                scenario: binding
-                for scenario, binding in completed.items()
-                if scenario not in published_files
-            }
-        atomic_write_text(
-            intent_path,
-            json.dumps(payload, sort_keys=True) + "\n",
-        )
+            payload = None
+        if isinstance(payload, dict):
+            published_identities = set(published_files.values())
+            completed = payload.get("completed")
+            if isinstance(completed, dict):
+                payload["completed"] = {
+                    scenario: binding
+                    for scenario, binding in completed.items()
+                    if not (
+                        isinstance(binding, dict)
+                        and binding.get("op") in published_ops
+                        and binding.get("sha") in published_identities
+                    )
+                }
+            pending = payload.get("pending")
+            if isinstance(pending, dict):
+                payload["pending"] = {
+                    scenario: marker
+                    for scenario, marker in pending.items()
+                    if not (isinstance(marker, dict) and marker.get("op") in published_ops)
+                }
+            installed = payload.get("installed")
+            if isinstance(installed, dict):
+                payload["installed"] = {
+                    scenario: marker
+                    for scenario, marker in installed.items()
+                    if not (isinstance(marker, dict) and marker.get("op") in published_ops)
+                }
+            scenarios = payload.get("scenarios")
+            if isinstance(scenarios, list):
+                kept_scenarios = []
+                for scenario in scenarios:
+                    binding = payload.get("completed", {}).get(scenario)
+                    if (
+                        isinstance(binding, dict)
+                        and binding.get("op") in published_ops
+                        and binding.get("sha") in published_identities
+                    ):
+                        continue
+                    kept_scenarios.append(scenario)
+                payload["scenarios"] = kept_scenarios
+            atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
     if staged_dir.is_dir() and not any(staged_dir.iterdir()):
         staged_dir.rmdir()
 
@@ -671,6 +723,7 @@ def _publish_staged(
         {model_slug_value: staged_dir},
     )
     published_files: dict[str, str] = {}
+    published_ops: frozenset[str] = frozenset()
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -706,6 +759,14 @@ def _publish_staged(
         # provenance fingerprint), so only exactly-published recordings are
         # ever released from staging.
         published_manifest_path = view / model_slug_value / "_manifest.yaml"
+        intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
+        if intent_snapshot_path.exists():
+            try:
+                intent_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
+                op_token = intent_snapshot.get("op") if isinstance(intent_snapshot, dict) else None
+                published_ops = frozenset({op_token} if op_token else ())
+            except (OSError, json.JSONDecodeError):
+                published_ops = frozenset()
         if published_manifest_path.exists():
             published_manifest = CassetteManifest.load(published_manifest_path, model)
             published_files = {
@@ -728,6 +789,8 @@ def _publish_staged(
             model_slug_value,
             published_files,
             receipt.generation_id,
+            published_parent_base=receipt.base_generation_id,
+            published_ops=published_ops,
         )
     print(
         f"published generation {receipt.generation_id[:12]} "

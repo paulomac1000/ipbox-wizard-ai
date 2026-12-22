@@ -25,7 +25,7 @@ import pytest
 import yaml
 
 from scripts.check_cassette_policy import main as cassette_policy_main
-from scripts.record_model import write_replace_intent
+from scripts.record_model import _replace_intent_path, write_replace_intent
 from scripts.refresh_vcr_metadata import refresh_models_with_publication
 from scripts.vcr_precommit import validate_model
 from tests.llm.attempt_ledger import AttemptLedger
@@ -1844,62 +1844,49 @@ def test_f14_r01_replacement_intent_replaces_staged_end_to_end(tmp_path, monkeyp
     )
 
 
-def test_f14_r05_resume_plays_completed_replacement_without_re_request(
+# ------------------------------------------------------ F14-R02: snapshot-bound cleanup
+def test_f14_r02_publish_composition_releases_snapshot_keeps_survivors(
     tmp_path, monkeypatch
 ) -> None:
-    """F14-R05: crash after commit, before intent consume -> resume replays."""
-    from scripts.record_model import _replace_intent_path, write_replace_intent
+    """R4-F04 composition: real _publish_staged -> promote -> release.
 
-    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
-    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
-    response, _ = record_with_tag("crash-after-commit")
-    # Simulate the crash: restore the completion binding without consuming.
-    staged_dir = _record_scope(root) / model_slug(MODEL)
-    stored = Cassette.load(staged_dir / "scen_r1.yaml")
-    intent_path = _replace_intent_path(root, model_slug(MODEL))
-    payload = {
-        "op": json.loads(
-            _replace_intent_path(root, model_slug(MODEL)).read_text(encoding="utf-8")
-        ).get("op"),
-        "scenarios": ["scen_r1"],
-        "completed": {
-            "scen_r1": {
-                "op": json.loads(
-                    _replace_intent_path(root, model_slug(MODEL)).read_text(encoding="utf-8")
-                ).get("op"),
-                "sha": stored.recording.response_content_sha256,
-            }
-        },
-    }
-    intent_path.write_text(json.dumps(payload), encoding="utf-8")
-    calls: list[str] = []
-    original_record = VCRRecorder._record
-
-    def counting_record(self, **kwargs):
-        calls.append("attempt")
-        return original_record(self, **kwargs)
-
-    monkeypatch.setattr(VCRRecorder, "_record", counting_record)
-    resumed, _ = record_with_tag("second-run")
-    assert resumed.request_id == "crash-after-commit", (
-        "a completed replacement must be resumed from its durable bytes, never re-requested"
-    )
-    assert resumed.content == response.content
-    final_payload = json.loads(intent_path.read_text(encoding="utf-8"))
-    assert final_payload["scenarios"] == [] and final_payload["completed"] == {}
-
-
-# ------------------------------------------------------ F14-R02: snapshot-bound cleanup
-def test_f14_r02_publish_release_keeps_staged_work_outside_snapshot(tmp_path, monkeypatch) -> None:
-    """F14-R02: publish cleanup removes only snapshot bytes; newer work survives."""
-    from scripts.record_model import (
-        _publish_staged,
-        release_published_staging,
-    )
+    The publish snapshot predates the scen_b commit; cleanup releases exactly
+    the published bytes, keeps the survivor, rebinds the base with ancestry,
+    never bumps the epoch, and a follow-up publish lands the survivor.
+    """
+    import scripts.record_model as record_model_module
+    from scripts.record_model import _publish_staged
 
     root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
     slug = model_slug(MODEL)
-    # Add a second staged scenario committed AFTER the publish snapshot.
+    staged_dir = _record_scope(root) / slug
+    # Composition through the REAL publish entrypoint; the canonical full
+    # inventory validator is out of scope for this two-scenario unit fixture
+    # (its full-matrix behavior is covered by make full / make verify).
+    # Patch the module-local reference _publish_staged actually calls.
+    monkeypatch.setattr(record_model_module, "validate_model", lambda *a, **kw: [])
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    record_with_tag("first-publish")
+    epoch_before = (
+        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
+        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
+        else ""
+    )
+    _publish_staged(tmp_path, root, MODEL, slug, {"scen_r1"})
+    generation_one = verify_generation(root).generation_id
+    assert generation_one != "0" * 64
+    assert not (staged_dir / "scen_r1.yaml").exists(), "published bytes must be released"
+    assert not (staged_dir / "scen_b.yaml").exists(), (
+        "nothing may exist in staging before the post-snapshot recording"
+    )
+    epoch_after = (
+        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
+        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
+        else ""
+    )
+    assert epoch_before == epoch_after, "publish must not retire in-flight work"
+    accepted_r1 = Cassette.load(root / slug / "scen_r1.yaml")
+    assert accepted_r1.meta.request_id == "first-publish"
     scenario_b = tmp_path / "scen_b.yaml"
     scenario_b.write_text("meta: {id: scen_b, name: scen_b}\n", encoding="utf-8")
     recorder = VCRRecorder(VCRConfig())
@@ -1944,31 +1931,15 @@ def test_f14_r02_publish_release_keeps_staged_work_outside_snapshot(tmp_path, mo
             },
         },
     )
-    staged_dir = _record_scope(root) / slug
-    # The publish snapshot predates the scen_b commit: it binds scen_r1 only.
-    published_entries = {
-        "scen_r1": hashlib.sha256((staged_dir / "scen_r1.yaml").read_bytes()).hexdigest()
-    }
-    epoch_before = (
-        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
-        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
-        else ""
-    )
-    with record_lock(root, slug):
-        release_published_staging(root, MODEL, slug, published_entries, "g" * 64)
-    assert not (staged_dir / "scen_r1.yaml").exists(), "published bytes must be released"
-    assert (staged_dir / "scen_b.yaml").exists(), "newer staged work must survive cleanup"
-    kept = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
-    assert "scen_b" in kept.entries and "scen_r1" not in kept.entries
-    epoch_after = (
-        (record_scope_dir_for(root) / f"{slug}.epoch").read_text()
-        if (record_scope_dir_for(root) / f"{slug}.epoch").exists()
-        else ""
-    )
-    assert epoch_before == epoch_after, "publish cleanup must not retire in-flight work"
-    # And the full publish path still refuses stale base afterwards (typed).
-    with pytest.raises(StaleBaseError):
-        _publish_staged(tmp_path, root, MODEL, slug, set())
+    # Survivor publishes next (seed fills accepted inventory; no re-transport
+    # of scen_r1 happens — scen_b is the only staged delta).
+    from scripts.record_model import prepare_staged_model
+
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    _publish_staged(tmp_path, root, MODEL, slug, {"scen_b", "scen_r1"})
+    generation_two = verify_generation(root).generation_id
+    assert generation_two != generation_one
+    assert Cassette.load(root / slug / "scen_b.yaml").meta.request_id == "newer-b"
 
 
 # ------------------------------------------------------ F14-R03: legacy staging upgrade
@@ -2156,7 +2127,15 @@ def test_r3_01_release_uses_full_recording_identity_not_response_hash_alone(
     assert recording_b.request_id == "recording-B"
     assert recording_b.content == recording_a.content, "fixture: same content, new identity"
     with record_lock(root, slug):
-        release_published_staging(root, MODEL, slug, published_entries, "g" * 64)
+        release_published_staging(
+            root,
+            MODEL,
+            slug,
+            published_entries,
+            "g" * 64,
+            published_parent_base=None,
+            published_ops=frozenset(),
+        )
     survivor = Cassette.load(staged_dir / "scen_r1.yaml")
     assert survivor.meta.request_id == "recording-B", (
         "a different recording sharing only response bytes must survive cleanup"
@@ -2219,7 +2198,10 @@ def test_r3_02_survivors_resume_to_a_second_publication(tmp_path, monkeypatch) -
 
     # Publication #1 (real publish path): first-publish becomes accepted.
     write_replace_intent(tmp_path, root, slug, "scen_r1")
+    _ip = _record_scope(root) / f"{slug}.replace-intent.json"
+    print("INTENT_AFTER_WRITE", _ip.exists())
     record_with_tag("first-publish")
+    print("INTENT_AFTER_RECORD", _ip.exists())
     generation_zero = verify_generation(root).generation_id
 
     def publish_candidate(required_ids: set[str]) -> None:
@@ -2421,3 +2403,253 @@ def test_r3_04_crash_between_install_and_completion_resumes_without_transport(
         _replace_intent_path(root, model_slug(MODEL)).read_text(encoding="utf-8")
     )
     assert final_payload["scenarios"] == [] and final_payload["completed"] == {}
+
+
+# ------------------------------------------------------ R4-F01: admission != installation
+def _record_with_transport_counter(tmp_path, root, scenario_id: str, tag: str, counter: dict):
+    recorder = VCRRecorder(VCRConfig())
+    spec = LLMRequestSpec(
+        provider="openrouter",
+        model=MODEL,
+        system_prompt="system",
+        user_prompt=scenario_id,
+        temperature=None,
+        max_tokens=100,
+        response_format={"type": "json_object"},
+        reasoning={"effort": "minimal"},
+    )
+
+    def validated(content):
+        parsed = json.loads(content)
+        parsed["calculation_meta"] = {
+            "engine_source_hash": "a" * 64,
+            "calculated_at": "2026-01-01T00:00:00Z",
+        }
+        return parsed
+
+    def response_for(request_tag: str):
+        return LLMResponse(
+            content=json.dumps({"ok": request_tag}),
+            request_id=request_tag,
+            requested_model=MODEL,
+            returned_model=MODEL,
+            finish_reason="stop",
+            native_finish_reason="STOP",
+            system_fingerprint=None,
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+            cost=0.01,
+        )
+
+    def api_call(request):
+        counter["calls"] += 1
+        if counter.get("fail"):
+            raise RuntimeError("injected transport failure")
+        return TransportAttempt(response=response_for(tag), payload=request.api_payload())
+
+    return recorder.get_or_record(
+        scenario={"meta": {"id": scenario_id, "name": scenario_id}, "input": {}},
+        scenario_path=tmp_path / f"{scenario_id}.yaml",
+        request=spec,
+        api_call=api_call,
+        validate_response=validated,
+    )
+
+
+def test_r4_f01_transport_failure_over_seed_never_replays_seed(tmp_path, monkeypatch) -> None:
+    """A failed attempt over a seeded cassette must not resume the seed as the
+    replacement; resume re-transports (no installation evidence exists)."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    counter = {"calls": 0, "fail": True}
+    with pytest.raises(RuntimeError):
+        _record_with_transport_counter(tmp_path, root, "scen_r1", "failed-take", counter)
+    assert counter["calls"] == 1
+    seeded = Cassette.load(staged_dir / "scen_r1.yaml")
+    assert seeded.meta.request_id == "accepted-original", "seed untouched by failure"
+    # Resume: without installation evidence the replacement re-transports;
+    # the seeded take is never replayed as if it were the new recording.
+    counter = {"calls": 0, "fail": False}
+    response, _ = _record_with_transport_counter(tmp_path, root, "scen_r1", "fresh-take", counter)
+    assert counter["calls"] == 1, "resume must transport again after a failed attempt"
+    assert response.request_id == "fresh-take"
+    staged = Cassette.load(staged_dir / "scen_r1.yaml")
+    assert staged.meta.request_id == "fresh-take"
+
+
+def test_r4_f01_interrupt_after_install_resumes_without_transport(tmp_path, monkeypatch) -> None:
+    """Fault between install and completion persistence: resume plays the
+    installed take by its recorded full identity, never re-transports."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    original_consume = VCRRecorder._consume_replace_intent_locked
+
+    def crashing_consume(self, scenario_id, **kwargs):
+        raise RuntimeError("injected crash after installation")
+
+    monkeypatch.setattr(VCRRecorder, "_consume_replace_intent_locked", crashing_consume)
+    with pytest.raises(RuntimeError):
+        record_with_tag("installed-take")
+    monkeypatch.setattr(VCRRecorder, "_consume_replace_intent_locked", original_consume)
+    staged = Cassette.load(_record_scope(root) / model_slug(MODEL) / "scen_r1.yaml")
+    assert staged.meta.request_id == "installed-take"
+    resumed, _ = record_with_tag("resume-run")
+    assert resumed.request_id == "installed-take", (
+        "installation evidence must let the resume replay the installed take"
+    )
+
+
+# ------------------------------------------------------ R4-F02: authorization fences
+def test_r4_f02_pre_transport_refusal_performs_zero_transport(tmp_path, monkeypatch) -> None:
+    """A revoked intent refuses BEFORE the provider call; zero transport."""
+    from scripts.record_model import _replace_intent_path, write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    counter = {"calls": 0}
+    # Window 1: authorization lost between admission read and the locked
+    # marker write (concurrent revoke) — the marker gate refuses, zero calls.
+    original_mark = VCRRecorder._mark_replacement_pending_locked
+
+    def losing_mark(self, scenario_id, op):
+        return False  # another writer revoked/replaced the intent
+
+    monkeypatch.setattr(VCRRecorder, "_mark_replacement_pending_locked", losing_mark)
+    with pytest.raises(ConcurrentRecordingError, match="lost before transport"):
+        _record_with_transport_counter(tmp_path, root, "scen_r1", "unauthorized", counter)
+    assert counter["calls"] == 0, "no transport may follow failed admission"
+    # Window 2: malformed intent state at admission — typed refusal.
+    intent_path = _replace_intent_path(root, model_slug(MODEL))
+    intent_path.write_text("{not-json", encoding="utf-8")
+    with pytest.raises(ConcurrentRecordingError, match="unreadable"):
+        _record_with_transport_counter(tmp_path, root, "scen_r1", "unauthorized", counter)
+    assert counter["calls"] == 0
+    monkeypatch.setattr(VCRRecorder, "_mark_replacement_pending_locked", original_mark)
+
+
+def test_r4_f02_commit_fence_refuses_when_staging_absent(tmp_path, monkeypatch) -> None:
+    """Revocation fence applies with staging ABSENT: a delayed response of a
+    dead operation never lands, and follows rejected-register handling."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    scenario_d = tmp_path / "scen_delayed.yaml"
+    scenario_d.write_text("meta: {id: scen_delayed, name: scen_delayed}\n", encoding="utf-8")
+    intent_path = _replace_intent_path(root, slug)
+    write_replace_intent(tmp_path, root, slug, "scen_delayed")
+    counter = {"calls": 0}
+    recorder = VCRRecorder(VCRConfig())
+    spec = LLMRequestSpec(
+        provider="openrouter",
+        model=MODEL,
+        system_prompt="system",
+        user_prompt="scen_delayed",
+        temperature=None,
+        max_tokens=100,
+        response_format={"type": "json_object"},
+        reasoning={"effort": "minimal"},
+    )
+
+    def api_call_revoking(request):
+        # The operator revokes the intent mid-flight and clears staging:
+        # at commit time NOTHING staged exists and the authorization is dead.
+        counter["calls"] += 1
+        if staged_dir.exists():
+            shutil.rmtree(staged_dir)
+        intent_path.write_text("{}", encoding="utf-8")
+        return TransportAttempt(
+            response=LLMResponse(
+                content='{"ok":"delayed-dead-op"}',
+                request_id="delayed-dead-op",
+                requested_model=MODEL,
+                returned_model=MODEL,
+                finish_reason="stop",
+                native_finish_reason="STOP",
+                system_fingerprint=None,
+                prompt_tokens=1,
+                completion_tokens=1,
+                total_tokens=2,
+                cost=0.01,
+            ),
+            payload=request.api_payload(),
+        )
+
+    with pytest.raises(ConcurrentRecordingError, match="no longer live at commit"):
+        recorder.get_or_record(
+            scenario={"meta": {"id": "scen_delayed", "name": "scen_delayed"}, "input": {}},
+            scenario_path=scenario_d,
+            request=spec,
+            api_call=api_call_revoking,
+            validate_response=lambda content: {
+                **json.loads(content),
+                "calculation_meta": {
+                    "engine_source_hash": "a" * 64,
+                    "calculated_at": "2026-01-01T00:00:00Z",
+                },
+            },
+        )
+    assert counter["calls"] == 1, "the transport DID happen (billed) before refusal"
+    assert not staged_dir.exists() or not (staged_dir / "scen_delayed.yaml").exists(), (
+        "the delayed response must never be installed into staging"
+    )
+    delayed_records = list((tmp_path / "rejected" / slug).glob("*.json"))
+    assert any(
+        json.loads(f.read_text(encoding="utf-8"))["metadata"].get("request_id") == "delayed-dead-op"
+        for f in delayed_records
+    ), "the refused delayed response follows rejected-register handling"
+
+
+# ------------------------------------------------------ R4-F03: reauthorization
+def test_r4_f03_reauthorization_does_not_replay_older_completion(tmp_path, monkeypatch) -> None:
+    """Two sequential authorizations: the second must record FRESH, not
+    replay the first operation's completed take (Codex 5007008131)."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    first, _ = record_with_tag("auth-1")
+    assert first.request_id == "auth-1"
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")  # NEW op
+    second, _ = record_with_tag("auth-2")
+    assert second.request_id == "auth-2", (
+        "a newer authorization records fresh instead of replaying auth-1"
+    )
+
+
+# ------------------------------------------------------ R4-F07: legacy header typing
+def test_r4_f07_unattributable_legacy_journals_are_never_claimed(tmp_path) -> None:
+    """null/missing/malformed accepted_root -> skipped; THIS root + corrupt
+    tail -> fail-closed; proven foreign -> ignored."""
+    root = tmp_path / "run" / "only"
+    root.mkdir(parents=True)
+    journals_root = default_coordination_root(root) / "journals"
+    journals_root.mkdir(parents=True)
+    headers = [
+        '{"schema":"promotion-journal/v1","accepted_root":null,"op_id":"x"}',
+        '{"schema":"promotion-journal/v1","op_id":"x"}',
+        '{"schema":"promotion-journal/v1","accepted_root":123,"op_id":"x"}',
+        "not-json-at-all",
+    ]
+    for index, header in enumerate(headers):
+        (journals_root / f"unattributable-{index}.jsonl").write_text(
+            header + "\n" + "{corrupt-tail", encoding="utf-8"
+        )
+    assert list_journals(root) == [], "unattributable files are never claimed"
+    # A readable header bound to THIS root with a corrupt tail stays
+    # fail-closed for this root's recovery.
+    (journals_root / "mine.jsonl").write_text(
+        json.dumps({"schema": "promotion-journal/v1", "accepted_root": str(root), "op_id": "mine"})
+        + "\n{corrupt-tail",
+        encoding="utf-8",
+    )
+    with pytest.raises(RecoveryRequiredError):
+        list_journals(root)

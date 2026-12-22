@@ -741,12 +741,18 @@ def list_journals(accepted_root: Path) -> list[PromotionJournal]:
                     try:
                         first_line = path.read_text(encoding="utf-8").splitlines()[0]
                         header = json.loads(first_line)
-                        claimed = Path(header.get("accepted_root", "")).resolve(
-                            strict=False
-                        ) == accepted_root.resolve(strict=False)
+                        raw_root = header.get("accepted_root")
+                        claimed = (
+                            isinstance(raw_root, str)
+                            and raw_root.strip() != ""
+                            and Path(raw_root).resolve(strict=False)
+                            == accepted_root.resolve(strict=False)
+                        )
                     except (OSError, IndexError, json.JSONDecodeError, ValueError):
                         claimed = False
                     if claimed:
+                        # Attributable to THIS root: corruption stays
+                        # fail-closed for this root's recovery.
                         raise
                     continue
             else:
