@@ -53,6 +53,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     compute_collection_digest,
     coordination_root_for,
     discard_candidate_view,
+    journals_dir_for,
     new_op_id,
     promote,
     read_generation,
@@ -377,6 +378,9 @@ def prepare_staged_model(
     """
     # R3-05: unqualified legacy staged state fails closed, never moves.
     require_no_legacy_record_scope(cassette_root)
+    # R6-F04: reconcile interrupted publication cleanups BEFORE seeding, so
+    # the resumed staged state reflects released published bytes.
+    recover_pending_cleanups(cassette_root)
     # Seeding is part of the staging lifecycle: under the exclusive model
     # lock so it cannot race a concurrent recorder's staged writes.
     with record_lock(cassette_root, model_slug_value):
@@ -409,13 +413,23 @@ def _seed_staged_model_locked(
                 else CassetteManifest(model=model)
             )
             filled = 0
+            preserved_orphans: list[str] = []
             for scenario_id, entry in accepted_manifest.entries.items():
                 if scenario_id in manifest.entries:
+                    continue
+                target = staged / entry.file
+                if target.exists():
+                    # R6-F01: an existing file WITHOUT a manifest entry is
+                    # retained paid material (an unqualified orphan). Its
+                    # bytes must never be overwritten merely because its
+                    # manifest entry is missing — the orphan stays and the
+                    # typed recovery outcome is reported to the operator.
+                    preserved_orphans.append(entry.file)
                     continue
                 source = accepted / entry.file
                 if not source.exists():
                     continue
-                shutil.copy2(source, staged / entry.file)
+                shutil.copy2(source, target)
                 manifest.entries[scenario_id] = entry
                 filled += 1
             if filled:
@@ -423,6 +437,15 @@ def _seed_staged_model_locked(
                 print(
                     f"staged candidate filled {filled} missing accepted "
                     "scenario(s); survivors preserved",
+                    flush=True,
+                )
+            if preserved_orphans:
+                print(
+                    "R6-F01 preserved orphan staged file(s) with no manifest "
+                    f"entry: {', '.join(sorted(preserved_orphans))}. They are "
+                    "retained paid recording material; reconcile them "
+                    "explicitly (verify identity, then add manifest entries "
+                    "or discard deliberately) before publication.",
                     flush=True,
                 )
         return staged
@@ -531,6 +554,63 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
         _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
         _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
     return 0
+
+
+def recover_pending_cleanups(cassette_root: Path) -> int:
+    """Reconcile interrupted publication cleanups (R6-F04).
+
+    Every ``*.cleanup.json`` durable state under this root's journal
+    authority represents a promotion whose cleanup was interrupted. Each is
+    reconciled exactly once (idempotently re-runnable) under the model lock
+    of its scenario, then retired. The accepted generation is never touched;
+    published bytes are released, survivors and orphans preserved, and the
+    base/intent reconciliation follows the persisted snapshot.
+    """
+    journals_root = journals_dir_for(cassette_root)
+    if not journals_root.is_dir():
+        return 0
+    reconciled = 0
+    for state_path in sorted(journals_root.glob("*.cleanup.json")):
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            print(f"cleanup state {state_path.name} is unreadable; left for operator", flush=True)
+            continue
+        if not isinstance(state, dict) or state.get("schema") != "cleanup-recovery/v1":
+            continue
+        model = state.get("model")
+        model_slug_value = state.get("model_slug")
+        scenarios = state.get("scenarios")
+        if (
+            not isinstance(model, str)
+            or not isinstance(model_slug_value, str)
+            or not isinstance(scenarios, dict)
+        ):
+            continue
+        try:
+            with record_lock(cassette_root, model_slug_value):
+                release_published_staging(
+                    cassette_root,
+                    model,
+                    model_slug_value,
+                    scenarios,
+                    state.get("generation_id") or "",
+                    published_parent_base=state.get("parent_base"),
+                )
+            state_path.unlink(missing_ok=True)
+            reconciled += 1
+            print(
+                f"reconciled interrupted cleanup for {model_slug_value} "
+                f"(generation {(state.get('generation_id') or '')[:12]})",
+                flush=True,
+            )
+        except (GenerationError, StaleBaseError, OSError) as exc:
+            print(
+                f"cleanup reconciliation for {model_slug_value} refused: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+    return reconciled
 
 
 def release_published_staging(
@@ -815,6 +895,20 @@ def _publish_staged(
     # cleanup lock section — promotion is committed (its lock released), a
     # concurrent recorder may commit here, and cleanup must still preserve
     # that work.
+    # R6-F04: persist the durable cleanup reconciliation state FIRST, bound
+    # to the publication receipt — an interruption before/during cleanup is
+    # then recoverable by a fresh production invocation without repeating
+    # promotion.
+    cleanup_state = {
+        "schema": "cleanup-recovery/v1",
+        "model": model,
+        "model_slug": model_slug_value,
+        "generation_id": receipt.generation_id,
+        "parent_base": receipt.base_generation_id,
+        "scenarios": published_scenarios,
+    }
+    cleanup_state_path = journals_dir_for(cassette_root) / (f"{receipt.op_id}.cleanup.json")
+    atomic_write_text(cleanup_state_path, json.dumps(cleanup_state, sort_keys=True) + "\n")
     if cleanup_hook is not None:
         cleanup_hook()
     with record_lock(cassette_root, model_slug_value):
@@ -826,6 +920,8 @@ def _publish_staged(
             receipt.generation_id,
             published_parent_base=receipt.base_generation_id,
         )
+        # Cleanup fully reconciled: retire the durable recovery state.
+        cleanup_state_path.unlink(missing_ok=True)
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "

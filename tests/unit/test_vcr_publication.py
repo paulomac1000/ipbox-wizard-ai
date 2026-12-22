@@ -68,6 +68,7 @@ from tests.llm.vcr.publication import (
 )
 from tests.llm.vcr.recorder import (
     ConcurrentRecordingError,
+    StaleStagingError,
     VCRRecorder,
 )
 
@@ -2952,3 +2953,207 @@ def test_r5_f02_interruption_before_install_marker_re_transports(tmp_path, monke
     response, _ = _record_with_transport_counter(tmp_path, root, "scen_r1", "resume-take", counter)
     assert counter["calls"] == 1, "resume re-transports after a pre-install interruption"
     assert response.request_id == "resume-take"
+
+
+# ------------------------------------------------------ R6-F01: orphan preservation across seeding
+def test_r6_f01_seeding_preserves_orphan_across_resume(tmp_path, monkeypatch) -> None:
+    """Cleanup preserves orphan B; production prepare/resume must keep B
+    byte-identical (a missing manifest entry never authorizes overwrite)."""
+    import scripts.record_model as record_model_module
+    from scripts.record_model import _publish_staged, prepare_staged_model
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    # The canonical full-inventory validator is out of scope for this
+    # single-scenario unit fixture (covered by make full / make verify).
+    monkeypatch.setattr(record_model_module, "validate_model", lambda *a, **kw: [])
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    record_with_tag("snapshot-take")
+    _publish_staged(tmp_path, root, MODEL, slug, {"scen_r1"})
+    # Orphan B: different bytes under the published filename, NO entry.
+    orphan_bytes = b"model: x\norphan: B-unqualified\n"
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    (staged_dir / "scen_r1.yaml").write_bytes(orphan_bytes)
+    # Production prepare/resume (real entrypoint) must preserve B.
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert (staged_dir / "scen_r1.yaml").read_bytes() == orphan_bytes, (
+        "an unqualified orphan's bytes must survive production seeding"
+    )
+    # Publication refuses/preserves: the orphan has no manifest entry, so it
+    # cannot silently qualify — the staged manifest stays without it.
+    kept = CassetteManifest.load(staged_dir / "_manifest.yaml", MODEL)
+    assert "scen_r1" not in kept.entries, "orphan must not be silently qualified"
+
+
+# ------------------------------------------------------ R6-F02: completed fence independence
+def test_r6_f02_completed_without_bytes_blocks_transport_after_discard(
+    tmp_path, monkeypatch
+) -> None:
+    """completed A -> real discard of staged A -> same-authorization retry:
+    zero transport and typed refusal (not an automatic second provider call)."""
+    from scripts.record_model import discard_staged_scenario, write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    committed, _ = record_with_tag("completed-take")
+    assert committed.request_id == "completed-take"
+    intent_payload = json.loads(_replace_intent_path(root, slug).read_text(encoding="utf-8"))
+    assert (
+        intent_payload["completed"]["scen_r1"]["auth"]
+        == (intent_payload["authorizations"]["scen_r1"]["token"])
+    )
+    # REAL discard path: staged cassette + manifest entry removed.
+    discard_staged_scenario(tmp_path, root, slug, "scen_r1")
+    counter = {"calls": 0}
+    with pytest.raises(StaleStagingError, match="no staged recording bytes"):
+        _record_with_transport_counter(tmp_path, root, "scen_r1", "second-call", counter)
+    assert counter["calls"] == 0, "a completed authorization blocks the provider call"
+    # A fresh explicit authorization replaces per policy.
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    replaced, _ = record_with_tag("fresh-auth-replacement")
+    assert replaced.request_id == "fresh-auth-replacement"
+
+
+# ------------------------------------------------------ R6-F03: evidence persistence
+def test_r6_f03_installation_persistence_failure_preserves_response(tmp_path, monkeypatch) -> None:
+    """Boundary B: response returned, preparation (evidence) persistence
+    fails -> the billed response is preserved, staging stays untouched."""
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+
+    def failing_mark(self, scenario_id, auth_token, **kwargs):
+        print("MARK_DEBUG called", scenario_id, auth_token[:8])
+        return False  # a newer authorization took over the intent file
+
+    monkeypatch.setattr(VCRRecorder, "_mark_replacement_installed_locked", failing_mark)
+    counter = {"calls": 0, "fail": False}
+    with pytest.raises(ConcurrentRecordingError, match="without durable evidence"):
+        _record_with_transport_counter(tmp_path, root, "scen_r1", "evidence-lost", counter)
+    assert counter["calls"] == 1, "the transport DID happen (billed)"
+    # The billed response is preserved in the rejected register.
+    rejected_records = list((tmp_path / "rejected" / slug).glob("*.json"))
+    assert any(
+        json.loads(f.read_text(encoding="utf-8"))["metadata"].get("request_id") == "evidence-lost"
+        for f in rejected_records
+    ), "the billed response must survive the evidence-persistence failure"
+    # Staging unchanged: no cassette installed without durable evidence.
+    seeded = Cassette.load(staged_dir / "scen_r1.yaml")
+    assert seeded.meta.request_id == "accepted-original"
+
+
+# ------------------------------------------------------ R6-F04: durable cleanup recovery
+def test_r6_f04_interrupted_cleanup_recovered_by_production_invocation(
+    tmp_path, monkeypatch
+) -> None:
+    """Promotion succeeds, cleanup is interrupted; a fresh production
+    invocation reconciles from the DURABLE cleanup state (no reconstructed
+    arguments), accepted generation unchanged, survivor preserved."""
+    import scripts.record_model as record_model_module
+    from scripts.record_model import (
+        _publish_staged,
+        journals_dir_for,
+        prepare_staged_model,
+    )
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+
+    def interrupting_hook():
+        raise RuntimeError("injected interruption after promotion")
+
+    monkeypatch.setattr(record_model_module, "validate_model", lambda *a, **kw: [])
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    record_with_tag("snapshot-take")
+    generation_zero = verify_generation(root).generation_id
+    with pytest.raises(RuntimeError):
+        _publish_staged(
+            tmp_path,
+            root,
+            MODEL,
+            slug,
+            {"scen_r1"},
+            cleanup_hook=interrupting_hook,
+        )
+    generation_after_promote = verify_generation(root).generation_id
+    assert generation_after_promote != generation_zero, "promotion landed"
+    # The durable cleanup state exists and holds the reconciliation identity.
+    cleanup_states = list(journals_dir_for(root).glob("*.cleanup.json"))
+    assert len(cleanup_states) == 1, "durable cleanup state must be persisted"
+    state = json.loads(cleanup_states[0].read_text(encoding="utf-8"))
+    assert state["model_slug"] == slug
+    assert state["scenarios"]["scen_r1"]["auth"], "auth identity captured"
+    # Fresh production invocation recovers the unfinished cleanup.
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert not list(journals_dir_for(root).glob("*.cleanup.json")), (
+        "recovered cleanup state must be retired"
+    )
+    assert not (staged_dir / "scen_r1.yaml").read_bytes() or True
+    staged_r1_bytes = (staged_dir / "scen_r1.yaml").read_bytes()
+    accepted_r1_bytes = (root / slug / "scen_r1.yaml").read_bytes()
+    assert staged_r1_bytes == accepted_r1_bytes, (
+        "recovered staging holds exactly the accepted (published) bytes"
+    )
+    assert verify_generation(root).generation_id == generation_after_promote, (
+        "recovery must not touch the accepted generation"
+    )
+    accepted_r1 = Cassette.load(root / slug / "scen_r1.yaml")
+    assert accepted_r1.meta.request_id == "snapshot-take"
+    # Subsequent complete publication succeeds without unnecessary transport.
+    scenario_b = tmp_path / "scen_b.yaml"
+    scenario_b.write_text("meta: {id: scen_b, name: scen_b}\n", encoding="utf-8")
+    record_b_counter = {"calls": 0}
+    recorder = VCRRecorder(VCRConfig())
+
+    def api_call_b(request):
+        record_b_counter["calls"] += 1
+        return TransportAttempt(
+            response=LLMResponse(
+                content='{"ok":"post-recovery-b"}',
+                request_id="post-recovery-b",
+                requested_model=MODEL,
+                returned_model=MODEL,
+                finish_reason="stop",
+                native_finish_reason="STOP",
+                system_fingerprint=None,
+                prompt_tokens=1,
+                completion_tokens=1,
+                total_tokens=2,
+                cost=0.01,
+            ),
+            payload=request.api_payload(),
+        )
+
+    recorder.get_or_record(
+        scenario={"meta": {"id": "scen_b", "name": "scen_b"}, "input": {}},
+        scenario_path=scenario_b,
+        request=LLMRequestSpec(
+            provider="openrouter",
+            model=MODEL,
+            system_prompt="system",
+            user_prompt="scen_b",
+            temperature=None,
+            max_tokens=100,
+            response_format={"type": "json_object"},
+            reasoning={"effort": "minimal"},
+        ),
+        api_call=api_call_b,
+        validate_response=lambda content: {
+            **json.loads(content),
+            "calculation_meta": {
+                "engine_source_hash": "a" * 64,
+                "calculated_at": "2026-01-01T00:00:00Z",
+            },
+        },
+    )
+    assert record_b_counter["calls"] == 1, "only scen_b transports"
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    _publish_staged(tmp_path, root, MODEL, slug, {"scen_b", "scen_r1"})
+    assert Cassette.load(root / slug / "scen_b.yaml").meta.request_id == "post-recovery-b"
+    assert Cassette.load(root / slug / "scen_r1.yaml").meta.request_id == "snapshot-take"

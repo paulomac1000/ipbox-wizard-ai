@@ -505,11 +505,19 @@ class VCRRecorder:
             and installed_binding.get("auth") == auth_token
             and staged_path.exists()
         )
-        completed_usable = (
-            isinstance(completed_binding, dict)
-            and completed_binding.get("auth") == auth_token
-            and staged_path.exists()
+        completed_auth_match = isinstance(completed_binding, dict) and (
+            completed_binding.get("auth") == auth_token
         )
+        completed_usable = completed_auth_match and staged_path.exists()
+        if completed_auth_match and not staged_path.exists():
+            # R6-F02: a completion whose recording bytes are gone stays
+            # completed — the authorization cannot silently start a second
+            # provider request. Typed recovery/refusal only.
+            raise StaleStagingError(
+                f"completed replacement for {scenario_id!r} has no staged "
+                "recording bytes; recover the take or discard the "
+                "completion explicitly before recording again"
+            )
         if installed_usable or completed_usable:
             # R4-F01/R5-F02: durable authorization-bound evidence — installed
             # marker or completion binding — is the ONLY licence to replay a
@@ -820,20 +828,30 @@ class VCRRecorder:
             # the seeded bytes through the archival path.
             existing_completion = live_payload["completed"].get(scenario_id)
             existing_installation = live_payload["installed"].get(scenario_id)
+            staged_bytes_sha = (
+                hashlib.sha256(staged_path.read_bytes()).hexdigest()
+                if existing_staged and staged_path.exists()
+                else None
+            )
             first_installed = False
-            if existing_staged and staged_path.exists():
-                staged_bytes_sha = hashlib.sha256(staged_path.read_bytes()).hexdigest()
-                if (
-                    isinstance(existing_completion, dict)
-                    and existing_completion.get("auth") == admission_token
-                ):
-                    first_installed = True
-                if (
-                    isinstance(existing_installation, dict)
-                    and existing_installation.get("auth") == admission_token
-                    and existing_installation.get("cassette_sha256") == staged_bytes_sha
-                ):
-                    first_installed = True
+            if (
+                isinstance(existing_completion, dict)
+                and admission_token is not None
+                and existing_completion.get("auth") == admission_token
+            ):
+                # R6-F02: a completed authorization remains completed even
+                # when its staged cassette or manifest entry is absent —
+                # independent of staged existence.
+                first_installed = True
+            if (
+                isinstance(existing_installation, dict)
+                and admission_token is not None
+                and existing_installation.get("auth") == admission_token
+                and staged_bytes_sha is not None
+                and existing_installation.get("cassette_sha256") == staged_bytes_sha
+            ):
+                # installed truth: the on-disk bytes ARE the recorded take
+                first_installed = True
             if first_installed:
                 raise ConcurrentRecordingError(
                     f"replacement for {scenario_id!r} was already committed or "
@@ -927,12 +945,16 @@ class VCRRecorder:
             # by byte+response identity without a fresh transport, while a
             # seeded cassette (different bytes) never qualifies. Completion
             # consumption is the final mutation.
-            if intent_still_active:
-                self._mark_replacement_installed_locked(
-                    scenario_id,
-                    admission_token,
-                    cassette_sha256=hashlib.sha256(cassette.to_yaml().encode("utf-8")).hexdigest(),
-                    response_identity_hash=response_identity(cassette.response),
+            if intent_still_active and not self._mark_replacement_installed_locked(
+                scenario_id,
+                admission_token,
+                cassette_sha256=hashlib.sha256(cassette.to_yaml().encode("utf-8")).hexdigest(),
+                response_identity_hash=response_identity(cassette.response),
+            ):
+                raise ConcurrentRecordingError(
+                    f"replacement authorization for {scenario_id!r} could "
+                    "not persist its installation evidence; refusing to "
+                    "install without durable evidence"
                 )
             try:
                 temporary.write_text(cassette.to_yaml(), encoding="utf-8")
@@ -941,11 +963,19 @@ class VCRRecorder:
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
-            if intent_still_active:
-                self._consume_replace_intent_locked(
-                    scenario_id,
-                    auth_token=admission_token,
-                    completion_sha=response_identity(cassette.response),
+            if intent_still_active and not self._consume_replace_intent_locked(
+                scenario_id,
+                auth_token=admission_token,
+                completion_sha=response_identity(cassette.response),
+            ):
+                # R6-F03: completion persistence failure is NOT reported as
+                # success — the installed marker stays durable, so the next
+                # resume replays this exact take without a fresh transport.
+                raise ConcurrentRecordingError(
+                    f"completion for {scenario_id!r} could not be "
+                    "persisted (a newer authorization took over); the "
+                    "installed take remains recoverable via its "
+                    "installation evidence"
                 )
         self.staged_manifest = fresh
 
