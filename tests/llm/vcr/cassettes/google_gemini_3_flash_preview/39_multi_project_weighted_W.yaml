@@ -33,10 +33,10 @@ validation:
   spec_hash: c27995394153f71803c7f25074871207855b12e49b1296f7633e78d728e55e60
   transport_payload_hash: 38b5fdffb3921d26e838c2573c3abaa36c1b7dc9378f6041ef746ee0ff7ebebf
   engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
-  fingerprint: canonical-source_96849c9c282523ba99c0b90d7ba19ffb94513bd1fc0541316b435ec2da60e3d2
+  fingerprint: canonical-source_ff06624b1560ab4a2c086567b6b06f54a3f43c1433350997df94e9f57acc23c1
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-22T13:11:18.201359+00:00'
+  validated_at: '2026-12-22T14:09:36.433499+00:00'
 response: "{\n  \"status\": \"FINAL\",\n  \"stops\": [],\n  \"reviews\": [\n    \"REVIEW_04\"\n  ]\n}"
 parsed_response:
   status: FINAL

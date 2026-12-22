@@ -1,5 +1,5 @@
 model: google/gemini-3-flash-preview
-generated_at: '2026-12-22T13:11:19.418665+00:00'
+generated_at: '2026-12-22T14:09:37.126042+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,7 +7,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6bafad1b984fcffab9dfb21480b94fdcfda01e4bd872b553446c3d00e822e710
+    fingerprint: canonical-source_91efcf3010d8110aaa5c95d841276eac9bd659d11ec6a2ebdcfa4e25a0b680eb
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:20:56.238025+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -18,7 +18,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 6cde1e8aee6ee38910306a16aa6eccb9df34210a765a81070bcf00fdeed6e0bb
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2852a7109155b99d90d1dcb3ea531c8fb6f87970786255ffe277aedc51fec1ad
+    fingerprint: canonical-source_7828f15465237e9a6fbf62008cc104273ee92122e768bfa4e44268feb57a1535
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:20:58.061919+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -29,7 +29,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 669babea4632b538c6102ea01e7670cb28b63e192737fada599c11319ab51b07
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ad9faf97ae10947e0929d5c93b2e91a43cb07f17fa4abe92e12a90ffa0cc4871
+    fingerprint: canonical-source_427206122380cc5aa5f5be35252fdfcfbdcfd27a082e364459125f3715b77f37
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:00.062781+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -40,7 +40,7 @@ entries:
     transport_payload_hash: 9abe634564fa57144ff34f80d4314a1ff248e232b08a0bcda09fcf3f2ccea0dc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_553e76dccf3b9b4fe401ced00a308daf5360fd727c97baebdb9ef7a341ff472f
+    fingerprint: canonical-source_84c0162b4fc8f97c4e9f1ad2497be059792f1d844f48cf0ada0765f2f9541ce2
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:01.931038+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -51,7 +51,7 @@ entries:
     transport_payload_hash: 9abe634564fa57144ff34f80d4314a1ff248e232b08a0bcda09fcf3f2ccea0dc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c7cff91ecbcaa3428d62e62ca59d25da7ed88b6dc86c00c896639ea40f16de49
+    fingerprint: canonical-source_7c59255ff44b9598e3c357fd45f879e548e2af7b2daecf673f2198c83f7f5729
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:03.838720+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -62,7 +62,7 @@ entries:
     transport_payload_hash: 9abe634564fa57144ff34f80d4314a1ff248e232b08a0bcda09fcf3f2ccea0dc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_27a268ba8e46037a7bf2cb6fe49fc0e67203bc6b873ad5a4d101b015f46ef9cb
+    fingerprint: canonical-source_db3bf086cd698faab21259738fa1444bb09a987a7a0f550489ce52d3d7c613e6
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:05.708448+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -73,7 +73,7 @@ entries:
     transport_payload_hash: 2fbeb1411c6922e5b720203245327a1c4a69426dedf7c1172122fddb432a3e00
     response_content_sha256: 7497ae27c438bdae491fecbaf07ec013882dcca43606ddf6d3a13eb54272e360
     provenance_status: VERIFIED
-    fingerprint: canonical-source_999ace804f152653369d2c65faf3c3652a80cfeb893e9d3ea0fd7f5c48f4cc3f
+    fingerprint: canonical-source_452aa55020e863a3b5519b3d7e3542329016652de0e35c8ab5adcfa304bccf37
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:07.967609+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -84,7 +84,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: d2c559b3829e7f3186bc59b455dc4c0adc55d958931db9553e537c4a4c42d12d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8ac543aba18aee2056f24e7fb5d9c5e09df947068fad0299c440073d565b693f
+    fingerprint: canonical-source_64b8e09ff41b264a0fe4b5ee76f4be2be2cfc3f500e129fd41300990dfa38da1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:10.260419+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -95,7 +95,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 669babea4632b538c6102ea01e7670cb28b63e192737fada599c11319ab51b07
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e24f9f7dece7ef66f4dceef5995ac34a8d3fb4411566875320b00b6d34d6061a
+    fingerprint: canonical-source_db3b41d0f1b48861984e91173960e79f85fe50ec10405d14c8be507b14d29a25
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:12.412484+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -106,7 +106,7 @@ entries:
     transport_payload_hash: 233774e24cf7ec62f0d3dc84ba85a89350d100c0f713730708b9ced79c99315c
     response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ce7daa95cc6f844e71944fc727e665a001c7f57ff6c9599ebc35cc7891780b11
+    fingerprint: canonical-source_b5160d55ed43ecf9a59090ac4803a44cc0446934bf875485791409f1d209cafd
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:14.635026+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -117,7 +117,7 @@ entries:
     transport_payload_hash: 1e574dc49116037e56c2668df972fbafebdf3bafbea63c19457ec476c7a7afb3
     response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7e61c3b7d0d762a42be624148e426a8a4a017b19f682ab3d4ee56db5433c1c27
+    fingerprint: canonical-source_19c3e53e362f27b5b86d2c67f1408f1d5fc1afb89a24414a689dc516c74b7c15
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:16.704219+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -128,7 +128,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0abc7ef8ec6f52075d929e9846fc9d258b764b6d8f7977fc41cf4bb0acfb5edb
+    fingerprint: canonical-source_06d373edd98b1df48d8b85087dcf02ef814f629defa34f716d94db3179e9323e
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:20.477961+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -139,7 +139,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d77279239d8369506e1639d7b28d8d7646f6d98f32afddb6bad0f158b6fb6e20
+    fingerprint: canonical-source_15d9f337503f2c23f8c0c672c3a174175dfec7ee20a422d4de68f10e34b807ad
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:24.161422+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -150,7 +150,7 @@ entries:
     transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
     response_content_sha256: e722681bc68ef94ead99cd524e7b6876dc13b2cec58f2a28320f89550b068f07
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c526579c4dd2472845b331b5f6c5d8562ab3b6e473c4ec1c94cc0b3350dad8b5
+    fingerprint: canonical-source_b23d94366964470262f0a2e43c83af7d7d336affff6476107929ddb986beaa72
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:28.565218+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -161,7 +161,7 @@ entries:
     transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7bf0b5abbd8cc582ef0626e21ea93e1a666de9d107a901b616361c4b4732cf45
+    fingerprint: canonical-source_d2bcab86fdad352a4f59d45b14ad234346fa4e9bbaa607a5751059965f399dc5
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:31.032721+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -172,7 +172,7 @@ entries:
     transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_852ec6514637a54ef90032b723ab94715bd0ea161ef1772914458c3f8e5dcc41
+    fingerprint: canonical-source_6bfc0be5ee1b78ef5ba6752d6265bfaa712cc6b6c1d88ac6bc446c4ee4451f33
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:35.047301+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -183,7 +183,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: 8546e43661b5e757bc1e6ed468f10c26a1024f87f75ec6e48d7e9789960b444b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bef475c45ead7d121459f9b4feb308c80641b9293b3059e84c4f578787c3be46
+    fingerprint: canonical-source_ba892e75e0ef8f484d228035d584304d42782d7ed7ccb55d8189bfb2ff89b552
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:37.639122+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -194,7 +194,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: 8546e43661b5e757bc1e6ed468f10c26a1024f87f75ec6e48d7e9789960b444b
     provenance_status: VERIFIED
-    fingerprint: canonical-source_07b51661a8f52274156eb57338dbaab95f14856d55bbdc88681d873b0df28e14
+    fingerprint: canonical-source_0e10c4bc63004f22b26a783d6ebb6d64df0c6399aab900b2eceb324e35c2e595
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:40.255817+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -205,7 +205,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3fed91369df6859e37c4446fb986ef282c7d7f024bda9608628e18d6b2d68f55
+    fingerprint: canonical-source_78c32c6c7778bd3dadf8d0699bbfccd8a38e9e937bea675d938b9034bdf3119b
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:42.835860+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -216,7 +216,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 669babea4632b538c6102ea01e7670cb28b63e192737fada599c11319ab51b07
     provenance_status: VERIFIED
-    fingerprint: canonical-source_674060d4b3415701000e2735fd722e9bf2337a93c762708eb9050e1e82f892b3
+    fingerprint: canonical-source_462e62181a6cf96c1b71b20848e32255fbe829cd66faab97d1cce1b24b2a12c2
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:45.786952+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -227,7 +227,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3ecab943026d9af2f0e37a4aa8f7ef561f98a96a92692d323ee332a13398fb87
+    fingerprint: canonical-source_81839e2ed0a29d0e0815a57bf4d9728c32af2f5ae427d4dc007cd63c5ac59e5d
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:48.610835+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -238,7 +238,7 @@ entries:
     transport_payload_hash: d08608196ac31f599999d9655869afa925a324e26e98f10e7e9ea92ff8340431
     response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7be448e59bad625e523ca1054468bbed7101c0723bd8ebe967af6f8d0fb835f1
+    fingerprint: canonical-source_eb159c0bb74c520ac6dbde5dfef988017223888f95a9819126a13af8a8499bc5
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:51.528049+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -249,7 +249,7 @@ entries:
     transport_payload_hash: fae250d678ace076890d921b34dd281260bfa6017d8b5734aa0cbb93653564b0
     response_content_sha256: 6e74db8680cb3cb2e1ab5f24f742aaf808b1ae2f8b760a563c9ac775ac7f4cee
     provenance_status: VERIFIED
-    fingerprint: canonical-source_23c6d4c455a4dea8c0edb4b9b707a646b123ad0956257dfe69e408e4a536f69d
+    fingerprint: canonical-source_8d65270f2ca06d7d0ac0f64b227969e5d5fdfd0e98a1ea267ff80d46aab80ae7
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:54.249760+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -260,7 +260,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0bc87c3207bb2100cffc31933188dfa5dfa4b6f31be3bb5481b087909a69b5e6
+    fingerprint: canonical-source_d8663fca24c4fd012283b041cf33b940040cf6812ba6dcb5a7618cbdeb0db7d6
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:56.944614+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -271,7 +271,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bf35cebbb6c2ec3e880690259b839f86935ecb5091ffd4dba3b5ad7dd4f87e58
+    fingerprint: canonical-source_80c5548eec0ac40db1f6b9b82d8e5b29a196652c65b9d3a67eb76c66f9967589
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:21:59.801138+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -282,7 +282,7 @@ entries:
     transport_payload_hash: a4af886bb2c1f21f603562ea37d79c817a87a284a035822dc43ab926f7ffeada
     response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1372ee1447d672c32afcff23843d09026badbfc23e23ddff25f6bd71251dee6f
+    fingerprint: canonical-source_96fc1e0c9b6e406dea37eb9fbf55fe4b0dfbb0c71b353c09d36b3cd4e9d05f98
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:02.943748+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -293,7 +293,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 56df595bcf48428be7eb85735a39e0d0254f61e20b69eeea3c0f6d56df83ff4f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_00b8fea0063a86f2db65703d332c622f4371c86fef6b77502730b1d0b7d5ea22
+    fingerprint: canonical-source_5b03cef671d3137532f2e06e70b18fb1c9349cd648d9c8c86151c1e414811958
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:07.945006+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -304,7 +304,7 @@ entries:
     transport_payload_hash: 06d7fcacd2eb99cb056400e0505b6616278321b6b1d76eecf27ee28584c3f285
     response_content_sha256: 76d1a34dfbc9663a35775c7818c20ee74366ccbf523eeeceb4a0530770303a0c
     provenance_status: VERIFIED
-    fingerprint: canonical-source_244e797c71359e903cd143e4f25d1071057751ac93187b3c30f735bb225e6c2c
+    fingerprint: canonical-source_16bed25051bb5db6633701ea7ecf287cbf44ea3802cc78b33946750acf694912
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:11.099336+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -315,7 +315,7 @@ entries:
     transport_payload_hash: 6dcfa2cff43d0d0cff8c45bdaf973ee3852aef18b1fe1f61baed93f2204682cc
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a1569ae73cf535e9716774d966c7ef28b1dedc4c518a1015c409721f9b1eb7e7
+    fingerprint: canonical-source_312fd9bfb7f26181fd1656915d5947cc7f30e077030ed6e3c8366dde6bc44fed
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:14.128295+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -326,7 +326,7 @@ entries:
     transport_payload_hash: 38b5fdffb3921d26e838c2573c3abaa36c1b7dc9378f6041ef746ee0ff7ebebf
     response_content_sha256: b3021832c02150decea736251b1403942a12d3b82fa2e55bb9b6f8f766d608d3
     provenance_status: VERIFIED
-    fingerprint: canonical-source_96849c9c282523ba99c0b90d7ba19ffb94513bd1fc0541316b435ec2da60e3d2
+    fingerprint: canonical-source_ff06624b1560ab4a2c086567b6b06f54a3f43c1433350997df94e9f57acc23c1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:16.974000+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -337,7 +337,7 @@ entries:
     transport_payload_hash: 9abe634564fa57144ff34f80d4314a1ff248e232b08a0bcda09fcf3f2ccea0dc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ed6dfac7114cb013c7a29f30386d7b06e6041b25bce2814c351ff7ca51d4171e
+    fingerprint: canonical-source_1001a8c7e3b0114c6e2cebe8748148bfd780bd741d99c728360220e08b5202fd
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:19.914381+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -348,7 +348,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: 7cf3c53238e3fbef22a2207956f27f42774e85f1adb05527a650c5a98c79753c
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cf4681e34d4043f4130487ff92eae2ca32162fe9b432e9ea90b0c187080b8b89
+    fingerprint: canonical-source_d9c41261426021cee9f516ebb7eb190e12fcd5f8dd34c020f6a40b6772bd8fe0
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:23.083119+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -359,7 +359,7 @@ entries:
     transport_payload_hash: 6dcfa2cff43d0d0cff8c45bdaf973ee3852aef18b1fe1f61baed93f2204682cc
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c49a8b7f90a18ab33e46327beff269f0a7a052800c2c7caf96b5dd2555e75573
+    fingerprint: canonical-source_bc5ddeaa408536094756a7e3c88d524b6fe14e59480cca31abd6670f24c45009
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:26.156068+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -370,7 +370,7 @@ entries:
     transport_payload_hash: a9d38aa156bb244791fea14769f3f20fc16f37feeb2af6af843a6e770448b944
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4c490e5a3c0b1924f2399330e4624d9854f434d235c36d1a7086a3192366cf82
+    fingerprint: canonical-source_a41ed1b4d285061e2c64815fc7e8d47da07f6ed1447d770f761297e417ca6fb4
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:29.507398+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -381,7 +381,7 @@ entries:
     transport_payload_hash: aa885b8d30c5abe06e38c6e2f87ebe65eb0f5c3dd59269a32821c37f6eca971f
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5437203151c56c477d6f333bbfc3d5268a03537b1b691d191b207ab20be4231d
+    fingerprint: canonical-source_e73982d61ecc19154e6d4df13a37b1aa7303069f1b8844c152b317e7d8710592
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:32.881876+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -392,7 +392,7 @@ entries:
     transport_payload_hash: 18f0b1f0cea35031e2b6a0fff50756967b47af3a24014197234a3470e1b065e4
     response_content_sha256: 6046ea8ce483a1ca66437d6996737a4acf1a547f22656bf1d5301fd7f03a66fb
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f29d605d3bffa1a99d90ab852f7186ceb912bfb014b19289a0cd3369fad6c62a
+    fingerprint: canonical-source_735b01b5102b5cd1c6a269a461ed87457f147d74ddfef7aeb09aaeae92916305
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:36.377425+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -403,7 +403,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cd638151965c46e0035419a282e45bcf15b25e0091dc34db62905849bfc1fd19
+    fingerprint: canonical-source_8531c14aa38b60b5f5e1d705f070cb82220a0344bc54057ff136bc2232d7bb45
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:39.602630+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -414,7 +414,7 @@ entries:
     transport_payload_hash: 61d758d0eeef647c45c2dbfc282874c726684cde1f2c20a361e4a62aa3b4407c
     response_content_sha256: 2269a9083677180fbebaa753442e28ac81ff8ad4dbec3e89ba4ea097a3a17166
     provenance_status: VERIFIED
-    fingerprint: canonical-source_30ec0dbefa20e1fa7fcc75369c7cb1bd3e70a218f241e92d494f7e270ceeb699
+    fingerprint: canonical-source_1de4152eb489b0c181b59d93c9a0d7fff011a024b83c660c314c582d5fbc8711
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:43.072768+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -425,7 +425,7 @@ entries:
     transport_payload_hash: 7b7cfecceb2e2fe9f06e7435b9a792970e7de8bee495cd2013746f781a3f8ef0
     response_content_sha256: 0e9a970854c4494241e1c01b7b01fe183762889d4f1c9fa974f6379e5f37a64d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_dfa63223fd1a3d9c0cf3d2fd0e659ad856cc9dbfd3d593845134a7385edee48a
+    fingerprint: canonical-source_0b052543706e6d2bb0b90461d582844153284c17e33a6bcd5c9741fec564c353
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:46.517917+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -436,7 +436,7 @@ entries:
     transport_payload_hash: c40d642fe66a868511460e787761eac79f1c6e7499e30f4644101ba8e7fdf775
     response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f48dcb764696844a0a40b77a98dcfc54215ceade0d3a21a2c75cf1347700a475
+    fingerprint: canonical-source_39ee859ecb831aea0602ceba6169d694055a325dd75f534f46871ce9f983bec6
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:50.121841+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -447,7 +447,7 @@ entries:
     transport_payload_hash: b9d1e9cb0eeb15874f559572eaa0cc5f3b2db599d70f4250f1c9746d953abf33
     response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
     provenance_status: VERIFIED
-    fingerprint: canonical-source_86ccb64148630df00a0284b41d2f27af3d8c98fa9ba92a81870ab774678e16f0
+    fingerprint: canonical-source_3e63eece3adb106fee3a4b5cfd8a4e1bd343fa94f3a8fc88fb90b0e20228d077
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:54.120196+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -458,7 +458,7 @@ entries:
     transport_payload_hash: cb9571c9183862d0947188df3ab55c45d39ea6882acdf9b58cedaa3cada8cc95
     response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ed188e7d415f7b1a969c186fd21d17b8edc0ddfb9adb7faea2a3c5014579c6bd
+    fingerprint: canonical-source_fea177bad92465f6a91906e096434497ad9d766f3d75e4b4a39c9f10b0814d5a
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:22:57.691865+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -469,7 +469,7 @@ entries:
     transport_payload_hash: aa885b8d30c5abe06e38c6e2f87ebe65eb0f5c3dd59269a32821c37f6eca971f
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a70888c8e41ff3ddedb4b9fec852be5b2e06117c7a9dd6f91a8310b4a8ed9cf6
+    fingerprint: canonical-source_627075aee6173df6b6430718f0e6091242929329dee026bbbae4059e24f89c01
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:01.259505+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -480,7 +480,7 @@ entries:
     transport_payload_hash: 7f080a103e37171025d9f1c912ab62e4bb92ea28c49cdaef45536ba9984f9ade
     response_content_sha256: ed2ee4be8cc07e64900e7fdac0b3af66eb1dba268e3f6b1f2083740d518ac100
     provenance_status: VERIFIED
-    fingerprint: canonical-source_50db6331f04b8f6d97a26d3a8cde9022cabb9a20b357df7b7b43fcb3fdcd0bab
+    fingerprint: canonical-source_c14c3cd68fa7bda49f9af5fccab1ab71f38635b42b02afa586c83ef0948c77b4
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:05.378434+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -491,7 +491,7 @@ entries:
     transport_payload_hash: a32c0839ec32869209626cd3e41669d279b463bca65cc06217ff1392beef9f2f
     response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e5d69227fdc810e1bf6e6e268aea174124c2f2622fb0de6b9473084367534d81
+    fingerprint: canonical-source_31edb5ebf8c5f73d564839ff061cc7c7ce823587ef22b5c9705df326cb501d13
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:08.949486+00:00'
     returned_model: google/gemini-3-flash-preview
@@ -502,7 +502,7 @@ entries:
     transport_payload_hash: 14cae9b547fcc4d28734679ec73d36f1de07e4aed8d2fb098bbe4fb6c35aba8c
     response_content_sha256: e722681bc68ef94ead99cd524e7b6876dc13b2cec58f2a28320f89550b068f07
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2d3d91120c5fa22122048ecccd650a18c977d5610d434199df9d92d086a7c57e
+    fingerprint: canonical-source_27bbd68a16628754f004cda72d2a4b5434562dc9c04336c56364869d00cdb7a2
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:23:13.046715+00:00'
     returned_model: google/gemini-3-flash-preview
