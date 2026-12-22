@@ -1,5 +1,5 @@
 model: qwen/qwen3.5-flash-02-23
-generated_at: '2026-12-21T23:21:02.821636+00:00'
+generated_at: '2026-12-22T01:06:55.724999+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,7 +7,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8dac747181ad5492a20b4b8ee1838a35d2dc1221104dbc5375dff244f7048c5c
+    fingerprint: canonical-source_82c49a870abc69bfa8b3ef3e639d5737b6ac5f097e96d05a91aa85a535b52cae
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:03.604142+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -18,7 +18,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b290966b3f415c8a34b6132ca1c04f4e4f8b5d3812425fc84567d227b64741af
+    fingerprint: canonical-source_86cf9e014e154f03190165d22ee24f750561398bde56165f2113e07a2e332ba7
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:12.497165+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -29,7 +29,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c380265c9efb18776a6e85abae9643ef1962de9e70a18acb3379d48a975d513a
+    fingerprint: canonical-source_d0a739ef83c55b883e877c18874758f45e912aa850068e117f6ffd45a5a7d96c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:21.435486+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -40,7 +40,7 @@ entries:
     transport_payload_hash: fe670a3bc7b3ae7336a74c74578489596571110795aa1138bce7030ae2cffebc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_41b269e217695dfda7877a3c80030965fb8cb45f9f87ea468edea0aeae1eb0f7
+    fingerprint: canonical-source_e459e1d30b11ea990fb99efd30957d32132decf2aa195717a96e01d7beade12f
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:30.907672+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -51,7 +51,7 @@ entries:
     transport_payload_hash: fe670a3bc7b3ae7336a74c74578489596571110795aa1138bce7030ae2cffebc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9dc64e8a3971b93039619be8146457e0f019710f6cd511cc5680128bada378b3
+    fingerprint: canonical-source_cd3c8b2454a2b2fd6e9297177f1605e38691b99473438ed3173e2590afefb850
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:40.529549+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -62,7 +62,7 @@ entries:
     transport_payload_hash: fe670a3bc7b3ae7336a74c74578489596571110795aa1138bce7030ae2cffebc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7f43ae3031d5cc537fc454a6796323d4d7f8e9b0304bc46af7d7f12e6970fdf4
+    fingerprint: canonical-source_6220c42579ab570be7e4cde8a4cb6ea4bb1f25c05af9e48016522131a5f5f186
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:49.944001+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -73,7 +73,7 @@ entries:
     transport_payload_hash: e7d0532ece4615c1dfd0d11867b1fd240bbddfe8bc1a14b27c1711f7a7090808
     response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_87acb20e281cd2a8ffab9a03e892b4051f080b60754b898ddf9e09537e2dafb1
+    fingerprint: canonical-source_d5f4a5bf2b9ab0afa161553a03eae94197bcf86de1219d0ec2ada91a329eabdb
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:46:59.193108+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -84,7 +84,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8e5da2b9f3f39ef9609a3434f2a48012b17e4c90363b39ce856f24ee7efafa8e
+    fingerprint: canonical-source_33bacec1136802206eba67ac39bf26c86f89deed8cee1c3a8d3f292de20374ca
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:08.329413+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -95,7 +95,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ad440d60356b71b12c34a9d861457f247367ac81e1a963f7470d994b709dcd94
+    fingerprint: canonical-source_5422f721560465c39f44d0b007525e2ceb8e308308d8c1ea8bea8459ef0a18b1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:17.256729+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -106,7 +106,7 @@ entries:
     transport_payload_hash: ec88ea02cc8deb8fde964352c05e422beba73c208e64c6de6701e70dd5f06440
     response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e5211379ef0f7fd23de4085431dcf809d8368947085180cc9a79445577e08f42
+    fingerprint: canonical-source_e353b10dd9428c2ae28fbb1ecf11f1a8b8717c0736790b76bbc7cdd8787e28cb
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:26.739222+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -117,7 +117,7 @@ entries:
     transport_payload_hash: 96e1ff6a082bfdf5f9e66ad7df3d2a6f696f5b9245a021caec47fb8321f1f044
     response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
     provenance_status: VERIFIED
-    fingerprint: canonical-source_bab03472f38187f7ce719e090e20f775d8a9994bf831466c901e9724b4be909b
+    fingerprint: canonical-source_847b8dbb00eb79f7aae338cf4481712ab13e771071b0aeadfe3bfda420a38fd2
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:38.112992+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -128,7 +128,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3014c7c5336256ee86de7fb2b6d3127e304e13f966df61c8afc2ed51890020b6
+    fingerprint: canonical-source_be8d1279392c1f757a57bfef0a2a02197dd3a7e01396a4d541192d80f2b817c4
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:47.424924+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -139,7 +139,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6dccf25324f77f9d1d061e0a55813c105cb34ac8e5cfb15c4e5f921f78013410
+    fingerprint: canonical-source_343188284cf952fe9b2abb1b131378c8adcd8c1ce63ab84b80b748de9059f295
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:47:56.739807+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -150,7 +150,7 @@ entries:
     transport_payload_hash: dc5216a224f171da437a0bd32ad487fec36699586db46cb5271c115049137dfc
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_012fe7e6df8b4c25d7b3a2302aea43f5d45d3ce0903ea95029c5ba2d6dfb5f2f
+    fingerprint: canonical-source_b9ccc3e101ca34cc70d54172f212ed1b26fabe4c163252b2a2d9f1a8928c77bd
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:06.605986+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -161,7 +161,7 @@ entries:
     transport_payload_hash: dc5216a224f171da437a0bd32ad487fec36699586db46cb5271c115049137dfc
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4ed9ca012f51fffdfd9116b6e67e27e74834c3a0efccb14d462a67f6ecf49214
+    fingerprint: canonical-source_43e6afaf1cfa7528900e22402275ff27003b5c1a8a2d872a1fe6835612ebbd2f
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:16.840925+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -172,7 +172,7 @@ entries:
     transport_payload_hash: dc5216a224f171da437a0bd32ad487fec36699586db46cb5271c115049137dfc
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_954b555669a7c6f0fd7234981df34822761a3c5841d2602dc7869ede24fda915
+    fingerprint: canonical-source_03f1b91507cbbb53d67307728df696965fb814af1f73f8639733655a9ef2a5ac
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:26.633064+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -183,7 +183,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_591e80a4561492e0baefd39ad286cf1092f5ff0255af5f898ecdefa11a43003e
+    fingerprint: canonical-source_2a0d09ffdade8cf2b44592d66437ad6285a34c990f140f35e7b5754932cee2e5
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:37.161679+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -194,7 +194,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_fdf660c0250a4bce6c49f83a4cddf081901f0547af1199a17e1960686e36b343
+    fingerprint: canonical-source_612a9c58259a343fd6bc4e89d04db32024263c1754b77113c798105d57d2d035
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:46.666616+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -205,7 +205,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4d91c4026369b560f6ed723dd15e9081bca51a5a7301a43b5eeac69e494cd3ee
+    fingerprint: canonical-source_633d3306416335b4b73044b6ee8937fcd66b1847d7c2135ddadaccebbf19605e
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:48:56.677321+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -216,7 +216,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2cff6490d70d945b19cdbc15761b861396b308a62fe483417fbf180436b300c7
+    fingerprint: canonical-source_61f043572e3ade367db114f898daaa9401354b0704d5fb427792f937133a44d3
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:49:06.661076+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -227,7 +227,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a856f36dead4802515c8be525b9c50da3d67b95d20eca0fb6bbc049dc00f756c
+    fingerprint: canonical-source_6a894335ea39fbcfd28626cd40ead960241c3093de8e3f1ac0c72ebd5c126e4d
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:49:18.802788+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -238,7 +238,7 @@ entries:
     transport_payload_hash: c9f51350ec09db173b6a18b8192e5345697c35caca1922a9c290d6f002e5c75f
     response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1f155450db8decb416d50fcc102e4ef5f75ee2125066c4ca5bd749256d03c0e3
+    fingerprint: canonical-source_7708e121dcab7e482570f602bf01a1019e5b253955d6fd91ee16073ca7c73e24
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:49:29.161894+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -249,7 +249,7 @@ entries:
     transport_payload_hash: 38a22eb169dbfcf220394a7a5aacae1c632355e922e9c4d215f3e0246cb51398
     response_content_sha256: 1f4b458d0b726beffa62a49cc11ffa3bba0e11c7d9aa9febf36317f2888aa748
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ea2c2df100f0f486bd1d7e0cb204c9ec49dae163336849e9dcf906bb4ff64c80
+    fingerprint: canonical-source_061231ca41c12a40a93bca03efbc1e8da4f771856ca6c1eef1e6bdc04e6a5f64
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:49:40.254995+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -260,7 +260,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_0d23a6f7c2b85bd90613bd3092d97e1ce6df521df61307d8b12615d6f28cb60f
+    fingerprint: canonical-source_84305d0d793a2c3b20691f74ad9b44836db5db8dea8fff7369c84cfad094c7a4
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:49:49.732012+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -271,7 +271,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1be65d521fb9f66255c6f5b0950b085e73dc681f5db75558df040abfe70eff50
+    fingerprint: canonical-source_93e7fc69bb87da98b2b50ad59e85c3a05283008aea2d11d631ebfd823f786ee0
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:50:01.080397+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -282,7 +282,7 @@ entries:
     transport_payload_hash: ea5babd95af91acd2ae4b9f114b16f103f045bb80c0e7422ccf65b159708dee6
     response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f503bc3380df238c32f6e17b083822cfdaed7f44bc6369a990e80a64e64f85b6
+    fingerprint: canonical-source_8d6986e75373b19f05dd8b1e5ef0b36d96daacefab7a6c7a499898bd2f3a1910
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:50:15.829592+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -293,7 +293,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7f77a25efe043531e005bb945c51e182db467d56cc2036dbdda34191a8c54b6a
+    fingerprint: canonical-source_e4e0eeb1a982612cc48051a9ef2972fea7ff814097b4ea59906f6a882b45b022
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:50:26.454975+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -304,7 +304,7 @@ entries:
     transport_payload_hash: 32ec820b414590f042a700134ca1a3af73d9a4c1b79e4fe91ac456d811921313
     response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
     provenance_status: VERIFIED
-    fingerprint: canonical-source_3e797cce3e29a86028916968c9b7980708149c853fd8bbf5dc6d0e61b44c7a34
+    fingerprint: canonical-source_6e75782015dd22c13b5850756ae50d8d156bf3c1af73b86f36bca052c878f605
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:50:37.185661+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -315,7 +315,7 @@ entries:
     transport_payload_hash: c39bc8f17fe2f4eb32543501c58003eb09b70537777831c536db2fe7bbf089af
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6c17c8fc672a18fa08f322b0d40cf3586c2425e8ac1ba3f5cc87f756ac3356d2
+    fingerprint: canonical-source_b30e71b4fee079a10b68faf911a021ef7564bf6c78c6acba7491ab2a2a7eaf3f
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:50:49.128715+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -326,7 +326,7 @@ entries:
     transport_payload_hash: 7e981910427d98eeda20b823fb0d6a63c65c4fe9925cbcb0dacd3d4d64db78c0
     response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e40272da6a016ad13f78bee55a04993fd0919b1c2f56e745ceced6700e929843
+    fingerprint: canonical-source_4ed7452218b179ba28f68cb38ccc32f846ba557a5db9b7ea5b5d4e376f7d5125
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:51:04.615941+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -337,7 +337,7 @@ entries:
     transport_payload_hash: fe670a3bc7b3ae7336a74c74578489596571110795aa1138bce7030ae2cffebc
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f77afb93a8e3d7b43fa22cccc16d36d593355b892000d95439f579cf9e639057
+    fingerprint: canonical-source_c9043424f01982515b1d2c7d6e340908c22bc8744a79faca5c7c8455ce931001
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:51:15.119704+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -348,7 +348,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_187b0493b187f750b906a327a2ac673b3ab62d6f2cfe9d94a1c6280ccc06ef56
+    fingerprint: canonical-source_2d28fec211d4eedb2d6fb9c231a7cc4f3e64e1dc47713b2a3ca3579352c6d922
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:51:25.106635+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -359,7 +359,7 @@ entries:
     transport_payload_hash: c39bc8f17fe2f4eb32543501c58003eb09b70537777831c536db2fe7bbf089af
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_70b118d11d02ff94416ed8987e481df666f93e051edf425f3c5b8c284b9df90b
+    fingerprint: canonical-source_4758ffb4fb788183f4a1289cf2c9def2d5be102136ceac4936e6a7cc55787ede
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:51:44.230308+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -370,7 +370,7 @@ entries:
     transport_payload_hash: 6ff2b40c0993aef6afe1f8f7a2839a20afbd369dfef348164b612e4c0d4e8b08
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_face07090e974c45ef381a94e40e42d8468b0ed764773e5dcd7699db9f316d4e
+    fingerprint: canonical-source_5fa916f4933de6cf9a271dbd067d01738ec069a04ce3d340e3a4f04cda87b012
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:51:56.117318+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -381,7 +381,7 @@ entries:
     transport_payload_hash: d25ecafe1a645daee3ed2601c4611d83811974e41c510c670d5af6743b2f3440
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ea7d65bce97c9b11b7cce767653d10cbe7df12aee8b081b8bb43a50c53b68033
+    fingerprint: canonical-source_625452c752c383cbe54c1acc15fbb226f02af84c6e0971a7239422cd64ec5ed7
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:52:07.379732+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -392,7 +392,7 @@ entries:
     transport_payload_hash: f17daca52798a69e600d39fe4c48dbc8cc2ec97b45c283a64e194d9297fcd0ad
     response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1472a6caa027fd8fc7136acca2211bca02030274ff96052df99b24308e278bf1
+    fingerprint: canonical-source_52b9c4c77c9fe12168afe177b9bbce890edc8b958ed4de5bbe199d9b17ab54c8
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:52:19.333184+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -403,7 +403,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a13b777adb6d6abbd284a1c69419fc9eca4db13146a759e2a91c7ba9bb1f31a2
+    fingerprint: canonical-source_d7aee6efd3c5ab2f4621138d0544556e09da74acd00f5379754ba0160a6269d4
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:52:29.788664+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -414,7 +414,7 @@ entries:
     transport_payload_hash: 0f2929236a05811af75f9dc2a870d08ef67a811df7c285048f6f4ff4122ff3d0
     response_content_sha256: 400479067616e53ac649b16b704ac4f6e741bfd7c7ee8c9c1f106bb109af9276
     provenance_status: VERIFIED
-    fingerprint: canonical-source_54964ea842b87de3977c5089836423277e7afea71e88234aee75131417a72573
+    fingerprint: canonical-source_0323979d1b63289b6df1bacbc5276417db7050b727084292d2cfc25fbfdcb6d3
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:52:39.528141+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -425,7 +425,7 @@ entries:
     transport_payload_hash: 8f89df4696eca0cf04eb34f9d6efb26baf230436ffa8e866d2f4bcd1a8584441
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5c1d5cc29bc0bb15aa6556fa6d84f07549e61439c0f8d5fc6a9c3e87770f8c7b
+    fingerprint: canonical-source_d1d0213bc575da14f48d5673feea4194586183ff762f022923b67e5a7ec3b8b1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:52:49.730190+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -436,7 +436,7 @@ entries:
     transport_payload_hash: 3e45aa7510b72aa0d5e21539d388f3bddb5b4bc33a87e12ec5d72a71603c565c
     response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c3442f2ac180f5a5053f1fc4ce726136f9733f23ccfdddd88992c1710f4d887d
+    fingerprint: canonical-source_489d58435b1f1fcec5c891db56e3116b167022182653c0183227bb334ec150d0
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:53:02.195800+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -447,7 +447,7 @@ entries:
     transport_payload_hash: e5741734c90c00b74deb3299b01b532143ee01b18222fd7543d4e7adc1809f85
     response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
     provenance_status: VERIFIED
-    fingerprint: canonical-source_50d4679efd10989d2d3b758cf8e3b3156876783b6f6ec346f9b43f4bde5e92a5
+    fingerprint: canonical-source_2a2736dde51b8cc9cfbf35bf4d6141d769d1d912e73128d165bca6896b39b7c8
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:53:16.573361+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -458,7 +458,7 @@ entries:
     transport_payload_hash: 5891c42fd353c7ed058caa0a545620684ad094a2e958efc5ee8c0ea90acc0408
     response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f9db8c468ff4ed3bea21a0d66e854b0c8ac6fd3000f361c09140d545875a8680
+    fingerprint: canonical-source_e5bfcd3b42859ea56c4c5d1f9c123b78eb71a890d3fa21ec18c6fafe94fd757a
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:53:32.032874+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -469,7 +469,7 @@ entries:
     transport_payload_hash: d25ecafe1a645daee3ed2601c4611d83811974e41c510c670d5af6743b2f3440
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9b357603b7fd208d1113153a1d2723950bf5cf2cba8ddc22cbd6499e85c11c2e
+    fingerprint: canonical-source_b9916076e30a7d3deed64626cbdcc8d5230ff55f3443b79f0496a46437990f44
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:53:43.841100+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -480,7 +480,7 @@ entries:
     transport_payload_hash: 1730333300e25a178c130293acda14d993739297a53f1699315a42af63501b96
     response_content_sha256: 5f94439c056ff1dbd18538f654bd9094b121802083d74735ec323ba3b0a4504d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1a6351df7c8b807ad6196f1ec8b20c52bf5eb6432187a7d6c3f4443f0084a8df
+    fingerprint: canonical-source_8d3869b26eb354a931ec48dc179cdbb797670628f74959455b9aeb998ad2099f
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:53:55.804674+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -491,7 +491,7 @@ entries:
     transport_payload_hash: 9582244cb612916809a523771b1d51074d27920b62b58aa61eba43e131a1f0f0
     response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_edaf35df3a38ae4d4fb1f7262788698ebfd6f49e1d5fb933884b895b862e1414
+    fingerprint: canonical-source_94b0302315d76022e3b9eee51c176544e7a015cdcb22455ab56c5d84499e2f21
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:54:07.646055+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
@@ -502,7 +502,7 @@ entries:
     transport_payload_hash: dc5216a224f171da437a0bd32ad487fec36699586db46cb5271c115049137dfc
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a4c2c2914cd3459befeae2a7d1003b95d7b057d8ca40d1d934d2b0dbada96ea2
+    fingerprint: canonical-source_eeb61a205c2e7b3559a252ba191938214f44717cb0d8645699ebd0b55f6c5e72
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:54:18.854122+00:00'
     returned_model: qwen/qwen3.5-flash-02-23
