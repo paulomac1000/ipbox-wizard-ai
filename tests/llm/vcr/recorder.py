@@ -460,7 +460,8 @@ class VCRRecorder:
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
         staged_path = self.config.staged_cassette_path(scenario_id)
-        replace_intent = scenario_id in self._replace_scenarios()
+        intent_payload = self._replace_intent_payload()
+        replace_intent = scenario_id in intent_payload["scenarios"]
         intent_path_probe = self._replace_intent_path()
         intent_payload = self._replace_intent_payload()
         if intent_path_probe.exists() and intent_payload["op"] is None:
@@ -505,7 +506,12 @@ class VCRRecorder:
                     "explicitly before recording again"
                 )
             with record_lock(self.config.cassettes_root, self.config.model_slug):
-                self._consume_replace_intent_locked(scenario_id, completed_op=intent_op)
+                # R4-F03: re-verify the observed operation under the lock —
+                # a newer authorization (revoke + re-authorize during this
+                # playback) keeps its state untouched; its owner decides.
+                observed = self._replace_intent_payload()
+                if observed["op"] == intent_op:
+                    self._consume_replace_intent_locked(scenario_id, completed_op=intent_op)
             return resumed
         admission_op = intent_op
         replace_intent_live = (
@@ -530,10 +536,6 @@ class VCRRecorder:
                     "before transport; refusing an unauthorized recording "
                     "attempt"
                 )
-        admission_op = intent_op
-        if replace_intent and admission_op:
-            with record_lock(self.config.cassettes_root, self.config.model_slug):
-                self._mark_replacement_pending_locked(scenario_id, admission_op)
         captured_epoch = self._staging_epoch()
         # Replacement intent bypasses BOTH the staged and the accepted
         # cassette playback fallback: the operator explicitly wants a fresh
@@ -814,7 +816,7 @@ class VCRRecorder:
                     yaml.YAMLError,
                     OSError,
                 ):
-                    superseded_content = staged_path.read_text(encoding="utf-8")
+                    superseded_content = staged_path.read_bytes().decode("utf-8", errors="replace")
                     superseded_request_id = None
                     superseded_spec_hash = "unparseable-staged-bytes"
                 self._save_rejected(
