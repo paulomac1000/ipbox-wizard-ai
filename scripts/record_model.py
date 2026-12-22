@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -284,12 +284,12 @@ def _replace_intent_path(cassette_root: Path, model_slug_value: str) -> Path:
 def write_replace_intent(
     coordination: Path, cassette_root: Path, model_slug_value: str, scenario_id: str
 ) -> int:
-    """Record explicit replacement intent for one scenario (#14/F14-04).
+    """Authorize a replacement for EXACTLY one scenario (R5-F01).
 
-    Discarding a seeded stale scenario must not make the scenario
-    un-re-recordable: the intent tells the recorder (CLI and direct path
-    alike) to bypass both the staged and the accepted cassette and record
-    fresh into staging. The accepted root stays untouched until promotion.
+    The authorization token is scenario-specific: authorizing scenario B
+    never invalidates scenario A's in-flight operation, installed take or
+    completion. Re-authorizing the SAME scenario supersedes only its own
+    earlier authorization (pending/installed/completed markers cleared).
     """
     scenario_id = _validated_scenario_id(scenario_id)
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
@@ -297,32 +297,21 @@ def write_replace_intent(
         try:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            payload = {"scenarios": []}
-        # Each explicit operator write is a NEW authorization (R3-03/R4-F03):
-        # concurrent holders share the op only while the file is unchanged,
-        # and re-authorizing a scenario INVALIDATES its earlier pending,
-        # installed and completed markers — an older operation can no longer
-        # claim or replay that scenario through this file.
-        payload["op"] = uuid.uuid4().hex
-        stale_state = payload.get("completed")
-        if isinstance(stale_state, dict) and scenario_id in stale_state:
-            del stale_state[scenario_id]
-            payload["completed"] = stale_state
-        stale_pending = payload.get("pending")
-        if isinstance(stale_pending, dict) and scenario_id in stale_pending:
-            del stale_pending[scenario_id]
-            payload["pending"] = stale_pending
-        stale_installed = payload.get("installed")
-        if isinstance(stale_installed, dict) and scenario_id in stale_installed:
-            del stale_installed[scenario_id]
-            payload["installed"] = stale_installed
-        scenarios = payload.get("scenarios")
-        if not isinstance(scenarios, list):
-            scenarios = []
-        if scenario_id not in scenarios:
-            scenarios.append(scenario_id)
-        payload["scenarios"] = sorted(scenarios)
-        intent_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {"schema": "replace-intent/v3"}
+        if not isinstance(payload, dict):
+            payload = {"schema": "replace-intent/v3"}
+        authorizations = payload.get("authorizations")
+        if not isinstance(authorizations, dict):
+            authorizations = {}
+        authorizations[scenario_id] = {"token": uuid.uuid4().hex}
+        payload["authorizations"] = authorizations
+        payload["schema"] = "replace-intent/v3"
+        # re-authorization supersedes ONLY this scenario's earlier markers
+        for section in ("pending", "installed", "completed"):
+            section_map = payload.get(section)
+            if isinstance(section_map, dict) and scenario_id in section_map:
+                del section_map[scenario_id]
+                payload[section] = section_map
         atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
     print(f"replacement intent recorded for staged scenario {scenario_id}")
     return 0
@@ -543,30 +532,30 @@ def release_published_staging(
     cassette_root: Path,
     model: str,
     model_slug_value: str,
-    published_files: dict[str, str],
+    published_scenarios: dict[str, dict[str, str]],
     published_generation_id: str,
     *,
     published_parent_base: str | None,
-    published_ops: frozenset[str],
 ) -> None:
-    """Release exactly the published take from staging (R4-F04/F06).
+    """Release exactly the published takes from staging (R4-F04/R5-F04).
 
-    Recovery contract, in durable order (each step idempotent, re-runnable):
+    ``published_scenarios`` maps each published scenario to its FULL
+    snapshot identity: ``{"bytes": <sha256 of cassette bytes>,
+    "response": <response identity>, "auth": <authorization token>}``,
+    captured at candidate materialization (before promotion).
 
-    1. the rebuilt (reduced) staged manifest is persisted FIRST — atomic;
-       after this point the released bytes are unreachable through staging;
-    2. released cassette files are then unlinked (missing_ok);
-    3. orphan released-sidecar files (exact published byte identity only —
-       never by filename alone) are released the same way;
-    4. the base sidecar is rebound to the published generation ONLY when its
-       recorded binding is the actual published parent (ancestry proof);
-    5. the intent file loses ONLY scenarios whose completion binding belongs
-       to a published operation with the published recording identity — an
-       intent written after the snapshot survives untouched.
+    Recovery contract, in durable order (each step idempotent):
 
-    Caller holds the model lock. ``published_parent_base`` is the promoted
-    receipt's base generation id (ancestry anchor), ``published_ops`` the
-    operation tokens included in the publication snapshot.
+    1. the reduced staged manifest is persisted FIRST (atomic) — released
+       bytes become unreachable through staging at this point;
+    2. released files are unlinked (missing_ok);
+    3. orphan cassettes are released ONLY when their exact bytes match a
+       published take's bytes — never by filename;
+    4. the base sidecar is rebound only on proven ancestry (the recorded
+       binding IS the published parent);
+    5. the intent loses only entries whose authorization token AND
+       recording identities match the published snapshot for THEIR OWN
+       scenario; newer authorizations survive untouched.
     """
     staged_dir = _staged_model_dir(cassette_root, model_slug_value)
     manifest_path = staged_dir / "_manifest.yaml"
@@ -575,52 +564,52 @@ def release_published_staging(
         if manifest_path.exists()
         else CassetteManifest(model=model)
     )
+    print("RELEASE_DEBUG scenarios:", list(published_scenarios))
+    published_bytes = {identity["bytes"] for identity in published_scenarios.values()}
     kept_entries: dict[str, Any] = {}
     for scenario_id, entry in staged_manifest.entries.items():
-        published_sha = published_files.get(scenario_id)
+        snapshot = published_scenarios.get(scenario_id)
         staged_file = staged_dir / entry.file
         identical = (
-            published_sha is not None
+            snapshot is not None
             and staged_file.exists()
-            and hashlib.sha256(staged_file.read_bytes()).hexdigest() == published_sha
+            and hashlib.sha256(staged_file.read_bytes()).hexdigest() == snapshot["bytes"]
         )
         if identical:
-            # Full byte identity: the staged file IS the published take.
             continue
         kept_entries[scenario_id] = entry
-    # (1) manifest FIRST — the ordering the recovery contract depends on.
+    # (1) manifest FIRST — the recovery contract's ordering guarantee.
     staged_manifest.entries = kept_entries
-    if kept_entries or not published_files:
+    if kept_entries or not published_scenarios:
         staged_manifest.save(manifest_path)
     else:
         manifest_path.unlink(missing_ok=True)
-    # (2) release the published bytes; (3) release interrupted-run orphans —
-    # only files whose exact bytes match a published take, never by filename.
-    released_sidecars = {
-        f"{scenario_id}.yaml"
-        for scenario_id, sha in published_files.items()
-        if scenario_id not in kept_entries
-    }
+    # (2) release published bytes; (3) release orphans ONLY by exact byte
+    # identity with a published take (same filename with different bytes is
+    # preserved — it is someone's unqualified work).
+    print(
+        "REL_DEBUG staged before:",
+        sorted(path.name for path in staged_dir.glob("*")) if staged_dir.is_dir() else "gone",
+        "| kept:",
+        sorted(entry.file for entry in kept_entries.values()),
+        "| released_scenarios:",
+        list(published_scenarios),
+    )
     if staged_dir.is_dir():
+        kept_files = {entry.file for entry in kept_entries.values()}
         for leftover in sorted(staged_dir.glob("*.yaml")):
-            if leftover.name == "_manifest.yaml":
+            if leftover.name == "_manifest.yaml" or leftover.name in kept_files:
                 continue
-            if leftover.name in {entry.file for entry in kept_entries.values()}:
-                continue
-            if leftover.name in released_sidecars or (
-                hashlib.sha256(leftover.read_bytes()).hexdigest() in set(published_files.values())
-            ):
+            if hashlib.sha256(leftover.read_bytes()).hexdigest() in published_bytes:
                 leftover.unlink(missing_ok=True)
-    # (4) ancestry-proven rebind: the recorded binding must be the actual
-    # published parent; malformed/absent/unrelated lifecycles are left alone
-    # (the next publish typed-refuses them — stale-base protection intact).
+    # (4) ancestry-proven rebind only.
     binding = read_staged_base_binding(cassette_root, model_slug_value)
     ancestry_ok = (
         binding.state == "bound" and binding.base_generation_id == published_parent_base
     ) or (binding.state == "first" and published_parent_base is None)
     if ancestry_ok:
         _write_staged_base(cassette_root, model_slug_value, published_generation_id)
-    # (5) intent scrub — operation- and identity-bound only (R4-F06).
+    # (5) intent scrub — per-scenario authorization + recording identity.
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
     if intent_path.exists():
         try:
@@ -628,45 +617,53 @@ def release_published_staging(
         except (OSError, json.JSONDecodeError):
             payload = None
         if isinstance(payload, dict):
-            published_identities = set(published_files.values())
+            original_completed = payload.get("completed")
+            original_completed = (
+                dict(original_completed) if isinstance(original_completed, dict) else {}
+            )
+            released_scenarios = set()
+            for scenario_id, binding in original_completed.items():
+                snapshot = published_scenarios.get(scenario_id)
+                if (
+                    isinstance(binding, dict)
+                    and snapshot is not None
+                    and binding.get("auth") == snapshot.get("auth")
+                    and binding.get("sha") == snapshot.get("response")
+                ):
+                    released_scenarios.add(scenario_id)
             completed = payload.get("completed")
             if isinstance(completed, dict):
                 payload["completed"] = {
-                    scenario: binding
-                    for scenario, binding in completed.items()
-                    if not (
-                        isinstance(binding, dict)
-                        and binding.get("op") in published_ops
-                        and binding.get("sha") in published_identities
-                    )
+                    scenario: entry_binding
+                    for scenario, entry_binding in completed.items()
+                    if scenario not in released_scenarios
                 }
             pending = payload.get("pending")
             if isinstance(pending, dict):
                 payload["pending"] = {
                     scenario: marker
                     for scenario, marker in pending.items()
-                    if not (isinstance(marker, dict) and marker.get("op") in published_ops)
+                    if scenario not in released_scenarios
                 }
             installed = payload.get("installed")
             if isinstance(installed, dict):
                 payload["installed"] = {
                     scenario: marker
                     for scenario, marker in installed.items()
-                    if not (isinstance(marker, dict) and marker.get("op") in published_ops)
+                    if scenario not in released_scenarios
                 }
             scenarios = payload.get("scenarios")
             if isinstance(scenarios, list):
-                kept_scenarios = []
-                for scenario in scenarios:
-                    binding = payload.get("completed", {}).get(scenario)
-                    if (
-                        isinstance(binding, dict)
-                        and binding.get("op") in published_ops
-                        and binding.get("sha") in published_identities
-                    ):
-                        continue
-                    kept_scenarios.append(scenario)
-                payload["scenarios"] = kept_scenarios
+                payload["scenarios"] = [
+                    scenario for scenario in scenarios if scenario not in released_scenarios
+                ]
+            authorizations = payload.get("authorizations")
+            if isinstance(authorizations, dict):
+                payload["authorizations"] = {
+                    scenario: auth_binding
+                    for scenario, auth_binding in authorizations.items()
+                    if scenario not in released_scenarios
+                }
             atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
     if staged_dir.is_dir() and not any(staged_dir.iterdir()):
         staged_dir.rmdir()
@@ -678,6 +675,8 @@ def _publish_staged(
     model: str,
     model_slug_value: str,
     required_ids: set[str],
+    *,
+    cleanup_hook: Callable[[], None] | None = None,
 ) -> None:
     """Validate the merged candidate view and promote it as one generation.
 
@@ -722,8 +721,42 @@ def _publish_staged(
         op,
         {model_slug_value: staged_dir},
     )
-    published_files: dict[str, str] = {}
-    published_ops: frozenset[str] = frozenset()
+    # R5-F04: capture the published-snapshot identity at candidate
+    # materialization, BEFORE promotion — never from mutable live metadata
+    # afterwards. Full per-scenario identity: cassette bytes, response
+    # identity and the authorizing token.
+    intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
+    intent_snapshot: dict[str, Any] = {}
+    if intent_snapshot_path.exists():
+        try:
+            loaded_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_snapshot, dict):
+                intent_snapshot = loaded_snapshot
+        except (OSError, json.JSONDecodeError):
+            intent_snapshot = {}
+    published_scenarios: dict[str, dict[str, str]] = {}
+    published_manifest_path = view / model_slug_value / "_manifest.yaml"
+    if published_manifest_path.exists():
+        published_manifest = CassetteManifest.load(published_manifest_path, model)
+        snapshot_authorizations = intent_snapshot.get("authorizations")
+        snapshot_authorizations = (
+            snapshot_authorizations if isinstance(snapshot_authorizations, dict) else {}
+        )
+        snapshot_completed = intent_snapshot.get("completed")
+        snapshot_completed = snapshot_completed if isinstance(snapshot_completed, dict) else {}
+        for scenario_id, entry in published_manifest.entries.items():
+            file_path = view / model_slug_value / entry.file
+            auth_binding = snapshot_authorizations.get(scenario_id)
+            completed_binding = snapshot_completed.get(scenario_id)
+            published_scenarios[scenario_id] = {
+                "bytes": hashlib.sha256(file_path.read_bytes()).hexdigest(),
+                "response": entry.response_content_sha256,
+                "auth": (
+                    completed_binding.get("auth")
+                    if isinstance(completed_binding, dict)
+                    else (auth_binding.get("token") if isinstance(auth_binding, dict) else None)
+                ),
+            }
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -754,27 +787,6 @@ def _publish_staged(
             base_generation_id=base_id,
             op_id=op,
         )
-        # F14-R02/R3-01: capture the published snapshot identity BEFORE
-        # discarding the view — full per-recording identity (response hash +
-        # provenance fingerprint), so only exactly-published recordings are
-        # ever released from staging.
-        published_manifest_path = view / model_slug_value / "_manifest.yaml"
-        intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
-        if intent_snapshot_path.exists():
-            try:
-                intent_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
-                op_token = intent_snapshot.get("op") if isinstance(intent_snapshot, dict) else None
-                published_ops = frozenset({op_token} if op_token else ())
-            except (OSError, json.JSONDecodeError):
-                published_ops = frozenset()
-        if published_manifest_path.exists():
-            published_manifest = CassetteManifest.load(published_manifest_path, model)
-            published_files = {
-                scenario_id: hashlib.sha256(
-                    (view / model_slug_value / entry.file).read_bytes()
-                ).hexdigest()
-                for scenario_id, entry in published_manifest.entries.items()
-            }
     finally:
         discard_candidate_view(view)
     # Cleanup only after the promotion receipt is persisted, under the model
@@ -782,15 +794,20 @@ def _publish_staged(
     # release is bound to the published snapshot (F14-R02): staged bytes
     # committed after the snapshot survive; no epoch bump retires in-flight
     # recording work.
+    # R5-F04: the composition boundary sits BETWEEN promotion and the
+    # cleanup lock section — promotion is committed (its lock released), a
+    # concurrent recorder may commit here, and cleanup must still preserve
+    # that work.
+    if cleanup_hook is not None:
+        cleanup_hook()
     with record_lock(cassette_root, model_slug_value):
         release_published_staging(
             cassette_root,
             model,
             model_slug_value,
-            published_files,
+            published_scenarios,
             receipt.generation_id,
             published_parent_base=receipt.base_generation_id,
-            published_ops=published_ops,
         )
     print(
         f"published generation {receipt.generation_id[:12]} "
