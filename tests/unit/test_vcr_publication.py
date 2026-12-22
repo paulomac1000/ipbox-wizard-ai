@@ -3028,7 +3028,6 @@ def test_r6_f03_installation_persistence_failure_preserves_response(tmp_path, mo
     write_replace_intent(tmp_path, root, slug, "scen_r1")
 
     def failing_mark(self, scenario_id, auth_token, **kwargs):
-        print("MARK_DEBUG called", scenario_id, auth_token[:8])
         return False  # a newer authorization took over the intent file
 
     monkeypatch.setattr(VCRRecorder, "_mark_replacement_installed_locked", failing_mark)
@@ -3094,7 +3093,6 @@ def test_r6_f04_interrupted_cleanup_recovered_by_production_invocation(
     assert not list(journals_dir_for(root).glob("*.cleanup.json")), (
         "recovered cleanup state must be retired"
     )
-    assert not (staged_dir / "scen_r1.yaml").read_bytes() or True
     staged_r1_bytes = (staged_dir / "scen_r1.yaml").read_bytes()
     accepted_r1_bytes = (root / slug / "scen_r1.yaml").read_bytes()
     assert staged_r1_bytes == accepted_r1_bytes, (

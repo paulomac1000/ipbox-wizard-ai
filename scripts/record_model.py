@@ -604,7 +604,7 @@ def recover_pending_cleanups(cassette_root: Path) -> int:
                 f"(generation {(state.get('generation_id') or '')[:12]})",
                 flush=True,
             )
-        except (GenerationError, StaleBaseError, OSError) as exc:
+        except (GenerationError, StaleBaseError, ValueError, yaml.YAMLError, OSError) as exc:
             print(
                 f"cleanup reconciliation for {model_slug_value} refused: {exc}",
                 file=sys.stderr,
