@@ -219,16 +219,21 @@ def paid_cost_since(
     return _finite_nonnegative("whole session cost", accepted + staged + rejected)
 
 
-def _read_replace_scenarios(
-    coordination: Path, cassette_root: Path, model_slug_value: str
-) -> set[str]:
+def _read_replace_scenarios(cassette_root: Path, model_slug_value: str) -> set[str]:
+    """Scenarios with a live replacement authorization (intent v3)."""
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
     try:
         payload = json.loads(intent_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return set()
-    scenarios = payload.get("scenarios")
-    return {str(item) for item in scenarios} if isinstance(scenarios, list) else set()
+    authorizations = payload.get("authorizations")
+    if not isinstance(authorizations, dict):
+        return set()
+    return {
+        str(scenario_id)
+        for scenario_id, binding in authorizations.items()
+        if isinstance(binding, dict) and binding.get("token")
+    }
 
 
 def _record_scope_dir(cassette_root: Path) -> Path:
@@ -630,6 +635,20 @@ def release_published_staging(
                     and binding.get("auth") == snapshot.get("auth")
                     and binding.get("sha") == snapshot.get("response")
                 ):
+                    # Completed take of the published authorization.
+                    released_scenarios.add(scenario_id)
+            snapshot_installed = payload.get("installed")
+            snapshot_installed = snapshot_installed if isinstance(snapshot_installed, dict) else {}
+            for scenario_id, marker in snapshot_installed.items():
+                snapshot = published_scenarios.get(scenario_id)
+                if (
+                    isinstance(marker, dict)
+                    and snapshot is not None
+                    and marker.get("auth") == snapshot.get("auth")
+                    and marker.get("cassette_sha256") == snapshot.get("bytes")
+                ):
+                    # Installed-only take (completion interrupted) whose
+                    # bytes were published by this receipt.
                     released_scenarios.add(scenario_id)
             completed = payload.get("completed")
             if isinstance(completed, dict):
@@ -1050,7 +1069,7 @@ def main() -> int:
         cassette = model_dir / f"{path.stem}.yaml"
         env["IPBOX_SCENARIO"] = path.stem
         staged_cassette = staged_dir / f"{path.stem}.yaml"
-        replace_intents = _read_replace_scenarios(coordination, cassette_root, model_slug)
+        replace_intents = _read_replace_scenarios(cassette_root, model_slug)
         if staged_cassette.exists() and path.stem not in replace_intents:
             playback_env = env.copy()
             playback_env.pop("OPENROUTER_API_KEY", None)

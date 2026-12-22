@@ -499,42 +499,65 @@ class VCRRecorder:
         auth_token = (intent_payload["authorizations"].get(scenario_id) or {}).get("token")
         replace_intent = auth_token is not None
         installed_binding = intent_payload["installed"].get(scenario_id)
+        completed_binding = intent_payload["completed"].get(scenario_id)
         installed_usable = (
             isinstance(installed_binding, dict)
             and installed_binding.get("auth") == auth_token
             and staged_path.exists()
         )
-        if installed_usable:
-            # R4-F01/R5-F02: installation evidence — persisted by the commit
-            # path BEFORE the cassette rename, bound to this authorization —
-            # is the ONLY licence to resume without a fresh transport.
-            installed_sha = installed_binding.get("cassette_sha256")
-            installed_response = installed_binding.get("response_identity")
+        completed_usable = (
+            isinstance(completed_binding, dict)
+            and completed_binding.get("auth") == auth_token
+            and staged_path.exists()
+        )
+        if installed_usable or completed_usable:
+            # R4-F01/R5-F02: durable authorization-bound evidence — installed
+            # marker or completion binding — is the ONLY licence to replay a
+            # take without a fresh transport.
+            installed_sha = installed_binding.get("cassette_sha256") if installed_usable else None
             staged_bytes_sha = hashlib.sha256(staged_path.read_bytes()).hexdigest()
-            resumed = self._playback(
-                staged_path,
-                scenario_id,
-                scenario_path,
-                request,
-                validate_response,
-                manifest=self.staged_manifest,
-            )
             if (
-                staged_bytes_sha != installed_sha
-                or response_identity(resumed[0].content) != installed_response
+                installed_usable
+                and installed_sha is not None
+                and (staged_bytes_sha != installed_sha)
             ):
-                raise StaleStagingError(
-                    f"staged cassette for {scenario_id!r} does not match its "
-                    "operation installation evidence; discard the intent "
-                    "explicitly before recording again"
+                # PREPARED-only evidence: the marker names a take whose bytes
+                # never landed (interrupted before the rename) and the staged
+                # file is a different recording (the seeded take). This does
+                # not prove an installation: fall through to a fresh
+                # authorized transport. The seeded bytes are preserved by the
+                # commit's archival path; the stale marker is superseded by
+                # the new commit's marker.
+                pass
+            else:
+                evidence_response = (
+                    installed_binding.get("response_identity")
+                    if installed_usable
+                    else completed_binding.get("sha")
                 )
-            with record_lock(self.config.cassettes_root, self.config.model_slug):
-                # R4-F03: re-verify the authorization under the lock — a
-                # newer authorization keeps its state untouched; its owner
-                # decides (the replayed take is returned read-only).
-                if self._auth_token_for(scenario_id) == auth_token:
-                    self._consume_replace_intent_locked(scenario_id, auth_token=auth_token)
-            return resumed
+                resumed = self._playback(
+                    staged_path,
+                    scenario_id,
+                    scenario_path,
+                    request,
+                    validate_response,
+                    manifest=self.staged_manifest,
+                )
+                if response_identity(resumed[0].content) != evidence_response:
+                    # The binding names a different take than the one on
+                    # disk: ambiguous state, fail closed.
+                    raise StaleStagingError(
+                        f"staged cassette for {scenario_id!r} does not match "
+                        "its operation completion evidence; discard the "
+                        "intent explicitly before recording again"
+                    )
+                with record_lock(self.config.cassettes_root, self.config.model_slug):
+                    # R4-F03: re-verify the authorization under the lock — a
+                    # newer authorization keeps its state untouched; its owner
+                    # decides (the replayed take is returned read-only).
+                    if self._auth_token_for(scenario_id) == auth_token:
+                        self._consume_replace_intent_locked(scenario_id, auth_token=auth_token)
+                    return resumed
         # R5-F01: authorization identity is scenario-specific.
         admission_token = auth_token
         replace_intent_live = replace_intent
@@ -789,16 +812,28 @@ class VCRRecorder:
             existing_staged = staged_path.exists() or scenario_id in fresh.entries
             # R5-F03: first-committer-wins covers EVERY durable state proving
             # the first installation — completion binding AND installation
-            # marker bound to this authorization.
+            # marker bound to this authorization. The installed-marker case
+            # requires the ON-DISK bytes to match the recorded take: a
+            # prepared-only marker (interrupted before the rename) with a
+            # different staged file (the seeded take) does not prove an
+            # installation, so the authorized retry proceeds and preserves
+            # the seeded bytes through the archival path.
             existing_completion = live_payload["completed"].get(scenario_id)
             existing_installation = live_payload["installed"].get(scenario_id)
-            first_installed = (
-                isinstance(existing_completion, dict)
-                and existing_completion.get("auth") == admission_token
-            ) or (
-                isinstance(existing_installation, dict)
-                and existing_installation.get("auth") == admission_token
-            )
+            first_installed = False
+            if existing_staged and staged_path.exists():
+                staged_bytes_sha = hashlib.sha256(staged_path.read_bytes()).hexdigest()
+                if (
+                    isinstance(existing_completion, dict)
+                    and existing_completion.get("auth") == admission_token
+                ):
+                    first_installed = True
+                if (
+                    isinstance(existing_installation, dict)
+                    and existing_installation.get("auth") == admission_token
+                    and existing_installation.get("cassette_sha256") == staged_bytes_sha
+                ):
+                    first_installed = True
             if first_installed:
                 raise ConcurrentRecordingError(
                     f"replacement for {scenario_id!r} was already committed or "
