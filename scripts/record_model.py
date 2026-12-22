@@ -569,7 +569,6 @@ def release_published_staging(
         if manifest_path.exists()
         else CassetteManifest(model=model)
     )
-    print("RELEASE_DEBUG scenarios:", list(published_scenarios))
     published_bytes = {identity["bytes"] for identity in published_scenarios.values()}
     kept_entries: dict[str, Any] = {}
     for scenario_id, entry in staged_manifest.entries.items():
@@ -593,7 +592,6 @@ def release_published_staging(
     # identity with a published take (same filename with different bytes is
     # preserved — it is someone's unqualified work).
     print(
-        "REL_DEBUG staged before:",
         sorted(path.name for path in staged_dir.glob("*")) if staged_dir.is_dir() else "gone",
         "| kept:",
         sorted(entry.file for entry in kept_entries.values()),

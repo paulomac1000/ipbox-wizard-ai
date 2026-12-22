@@ -2315,6 +2315,17 @@ def test_r3_03_racing_same_intent_first_committer_wins(tmp_path, monkeypatch) ->
         and "superseded" in json.loads(f.read_text(encoding="utf-8"))["reason"]
         for f in superseded_files
     )
+    # R5-F05: the superseded VALID take preserves full metadata — cost must
+    # not be lost from accounting.
+    superseded_record = next(
+        json.loads(f.read_text(encoding="utf-8"))
+        for f in superseded_files
+        if json.loads(f.read_text(encoding="utf-8"))["metadata"].get("request_id")
+        == "op-race-first"
+    )
+    assert superseded_record["metadata"]["cost"] == 0.01
+    assert superseded_record["metadata"]["finish_reason"] == "stop"
+    assert superseded_record["metadata"]["returned_model"] == MODEL
 
 
 def test_r3_03_revoked_intent_never_legalizes_delayed_response(tmp_path, monkeypatch) -> None:

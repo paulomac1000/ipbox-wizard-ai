@@ -858,6 +858,11 @@ class VCRRecorder:
                     superseded_content = superseded.response
                     superseded_request_id = superseded.meta.request_id
                     superseded_spec_hash = superseded.recording.spec_hash
+                    # R5-F05: a successfully parsed superseded cassette keeps
+                    # its FULL recording metadata (returned model, finish
+                    # reason, token counts, cost) — cost accounting must not
+                    # lose the paid take.
+                    superseded_meta = superseded.meta
                 except (
                     CassetteError,
                     ValueError,
@@ -869,15 +874,27 @@ class VCRRecorder:
                     superseded_content = staged_path.read_bytes().decode("utf-8", errors="replace")
                     superseded_request_id = None
                     superseded_spec_hash = "unparseable-staged-bytes"
-                self._save_rejected(
-                    {
-                        "meta": {"id": scenario_id, "name": scenario_id},
-                        "input": {},
-                    },
-                    superseded_spec_hash,
-                    LLMResponse(
+                    superseded_meta = None
+                if superseded_meta is not None:
+                    archival_response = LLMResponse(
                         content=superseded_content,
                         request_id=superseded_request_id,
+                        requested_model=superseded_meta.requested_model,
+                        returned_model=superseded_meta.returned_model,
+                        finish_reason=superseded_meta.finish_reason,
+                        native_finish_reason=superseded_meta.native_finish_reason,
+                        system_fingerprint=superseded_meta.system_fingerprint,
+                        prompt_tokens=superseded_meta.prompt_tokens,
+                        completion_tokens=superseded_meta.completion_tokens,
+                        total_tokens=superseded_meta.total_tokens,
+                        cost=superseded_meta.cost,
+                    )
+                else:
+                    # Lossy diagnostic shape for genuinely malformed bytes
+                    # only — never a claim of lossless raw-byte archival.
+                    archival_response = LLMResponse(
+                        content=superseded_content,
+                        request_id=None,
                         requested_model=self.config.model,
                         returned_model=None,
                         finish_reason="error",
@@ -887,7 +904,14 @@ class VCRRecorder:
                         completion_tokens=None,
                         total_tokens=None,
                         cost=None,
-                    ),
+                    )
+                self._save_rejected(
+                    {
+                        "meta": {"id": scenario_id, "name": scenario_id},
+                        "input": {},
+                    },
+                    superseded_spec_hash,
+                    archival_response,
                     "replacement intent commit superseded a concurrently "
                     "committed staged recording; prior bytes preserved",
                 )
