@@ -33,10 +33,10 @@ validation:
   spec_hash: 9b942724b245ac10d7b5763f13a834d41a32fd601fa7ef9639161b7f88c094f5
   transport_payload_hash: 438d264919a2365c720fc8477b969f923197e1655f9561e50f3f3ba22daa9cde
   engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
-  fingerprint: canonical-source_6adce761b3a9f1b9c109a51edd49cd6e6d7ef3bbcfeb024981da984a9daaa24a
+  fingerprint: canonical-source_ac53a26300ad9faf44307ed8f5f698741ed49e2d64b90303b7b0b2754f996e56
   validator: ipbox.vcr.validator/v2
   compatibility: exact-request
-  validated_at: '2026-12-22T01:59:44.537333+00:00'
+  validated_at: '2026-12-22T12:12:48.790855+00:00'
 response: '{"status": "STOPPED", "stops": ["STOP_08"], "reviews": ["REVIEW_09"]}'
 parsed_response:
   status: STOPPED
