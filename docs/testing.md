@@ -617,7 +617,13 @@ modele nie są blokowane). `scripts/vcr_publication.py recover` rozwiązuje
 PROMOTING. Stan cleanup `*.cleanup-plan.json` znika po reconcile;
 powtórne uruchomienie jest idempotentne.
 
-**Materiał prepared (R8-F02/F03)**: przerwane nagranie zostawia w stagingu
+**Materiał prepared (R8-F02/F03, R9-F01)**: kolejność dowodów w recovery:
+marker instalacji → manifest → rename kasety → **na końcu** sidecar
+własności; przerwanie samego recovery (marker persistence albo sidecar
+retirement) pozostawia kwalifikowalny stan (prepared+sidecar lub
+sidecar-only z zainstalowanymi bytes), więc świeży recorder wznawia bez
+transportu. Sidecar-only stan jest reconcile'owany tylko przy dokładnej
+zgodności bytes/response/markera.  przerwane nagranie zostawia w stagingu
 `.prepared-<scenariusz>.yaml` z sidecarem własności
 `.prepared-<scenariusz>.json` (schema `prepared-recording/v1`: scenariusz,
 token autoryzacji, epoch lifecycle, spec/transport hash, byte SHA,

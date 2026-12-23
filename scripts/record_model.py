@@ -64,6 +64,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     record_scope_dir_for,
     require_no_legacy_record_scope,
     stage_candidate_view,
+    verify_generation,
 )
 
 
@@ -569,6 +570,48 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
     return 0
 
 
+def _published_snapshot_problems(
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    published_scenarios: dict[str, dict[str, str]],
+) -> list[str]:
+    """Qualify the ACTUAL accepted data + plan identities (R9-F02).
+
+    ``verify_generation`` recomputes the accepted collection digest (not just
+    the marker structure) and every planned scenario's bytes/response
+    identity must correspond to the real committed snapshot before any
+    destructive release.
+    """
+    try:
+        verify_generation(cassette_root)
+    except GenerationInvalidError as exc:
+        return [f"accepted generation fails verification: {exc}"]
+    manifest_path = cassette_root / model_slug_value / "_manifest.yaml"
+    if not manifest_path.exists():
+        return ["accepted model manifest is missing"]
+    try:
+        manifest = CassetteManifest.load(manifest_path, model)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        return [f"accepted model manifest is unreadable: {exc}"]
+    problems: list[str] = []
+    for scenario_id, identity in sorted(published_scenarios.items()):
+        entry = manifest.entries.get(scenario_id)
+        if entry is None:
+            problems.append(f"scenario {scenario_id} is absent from the accepted manifest")
+            continue
+        file_path = cassette_root / model_slug_value / entry.file
+        if not file_path.exists():
+            problems.append(f"scenario {scenario_id} cassette file is absent")
+            continue
+        actual_bytes = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        if actual_bytes != identity.get("bytes"):
+            problems.append(f"scenario {scenario_id} accepted bytes disagree with the plan")
+        if entry.response_content_sha256 != identity.get("response"):
+            problems.append(f"scenario {scenario_id} accepted response identity disagrees")
+    return problems
+
+
 def recover_pending_cleanups(
     cassette_root: Path, model_slug_value: str | None = None
 ) -> tuple[int, set[str]]:
@@ -638,6 +681,12 @@ def recover_pending_cleanups(
         except GenerationInvalidError:
             marker = None
             marker_state = "invalid"
+        verified_marker = None
+        if marker_state == "valid":
+            try:
+                verified_marker = verify_generation(cassette_root)
+            except GenerationInvalidError:
+                verified_marker = None
         journals_by_op = {journal.op_id: journal for journal in list_journals(cassette_root)}
         reconciled = 0
         for plan_path in plan_paths:
@@ -681,17 +730,25 @@ def recover_pending_cleanups(
 
             if marker_state == "valid" and marker is not None and marker.op_id == plan_op:
                 applicable = (
-                    journal_state in ("COMMITTED", "PROMOTING")
+                    verified_marker is not None
+                    and journal_state in ("COMMITTED", "PROMOTING")
                     and marker.base_generation_id == plan.get("parent_base")
                     and marker.collection_digest == plan.get("candidate_collection_digest")
                     and journal is not None
                     and journal.candidate_generation_id == marker.generation_id
                 )
-                if not applicable:
+                snapshot_problems = (
+                    _published_snapshot_problems(cassette_root, plan_model, plan_slug, scenarios)
+                    if applicable
+                    else ["unqualified generation/journal identities"]
+                )
+                if not applicable or snapshot_problems:
                     unresolved.add(plan_slug)
                     print(
-                        f"cleanup plan {plan_op} matches marker op but committed "
-                        "identities disagree; preserved unresolved",
+                        f"cleanup plan {plan_op} matches marker op but accepted "
+                        "data/committed identities disagree ("
+                        + "; ".join(snapshot_problems[:3])
+                        + "); preserved unresolved",
                         flush=True,
                     )
                     continue
@@ -1013,66 +1070,72 @@ def _publish_staged_locked(
             "run --restart-staging to re-seed the staged work from the "
             "current accepted generation"
         )
-    op = new_op_id()
-    view = stage_candidate_view(
-        cassette_root,
-        coordination,
-        op,
-        {model_slug_value: staged_dir},
-    )
-    # R5-F04: capture the published-snapshot identity at candidate
-    # materialization, BEFORE promotion — never from mutable live metadata
-    # afterwards. Full per-scenario identity: cassette bytes, response
-    # identity and the authorizing token.
-    intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
-    intent_snapshot: dict[str, Any] = {}
-    if intent_snapshot_path.exists():
-        try:
-            loaded_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
-            if isinstance(loaded_snapshot, dict):
-                intent_snapshot = loaded_snapshot
-        except (OSError, json.JSONDecodeError):
-            intent_snapshot = {}
-    published_scenarios: dict[str, dict[str, str]] = {}
-    published_manifest_path = view / model_slug_value / "_manifest.yaml"
-    if published_manifest_path.exists():
-        published_manifest = CassetteManifest.load(published_manifest_path, model)
-        snapshot_authorizations = intent_snapshot.get("authorizations")
-        snapshot_authorizations = (
-            snapshot_authorizations if isinstance(snapshot_authorizations, dict) else {}
+    # R9-F03: candidate material + intent/completion evidence are
+    # captured as ONE consistent snapshot under the model lock (lock order
+    # publication_lock -> record_lock) so a concurrent authorized recorder
+    # commit cannot mix its authorization into another publication's
+    # cleanup plan. The lock is released before validation/promotion.
+    with record_lock(cassette_root, model_slug_value):
+        op = new_op_id()
+        view = stage_candidate_view(
+            cassette_root,
+            coordination,
+            op,
+            {model_slug_value: staged_dir},
         )
-        snapshot_completed = intent_snapshot.get("completed")
-        snapshot_completed = snapshot_completed if isinstance(snapshot_completed, dict) else {}
-        for scenario_id, entry in published_manifest.entries.items():
-            file_path = view / model_slug_value / entry.file
-            auth_binding = snapshot_authorizations.get(scenario_id)
-            completed_binding = snapshot_completed.get(scenario_id)
-            published_scenarios[scenario_id] = {
-                "bytes": hashlib.sha256(file_path.read_bytes()).hexdigest(),
-                "response": entry.response_content_sha256,
-                "auth": (
-                    completed_binding.get("auth")
-                    if isinstance(completed_binding, dict)
-                    else (auth_binding.get("token") if isinstance(auth_binding, dict) else None)
-                ),
+        # R5-F04: capture the published-snapshot identity at candidate
+        # materialization, BEFORE promotion — never from mutable live metadata
+        # afterwards. Full per-scenario identity: cassette bytes, response
+        # identity and the authorizing token.
+        intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
+        intent_snapshot: dict[str, Any] = {}
+        if intent_snapshot_path.exists():
+            try:
+                loaded_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_snapshot, dict):
+                    intent_snapshot = loaded_snapshot
+            except (OSError, json.JSONDecodeError):
+                intent_snapshot = {}
+        published_scenarios: dict[str, dict[str, str]] = {}
+        published_manifest_path = view / model_slug_value / "_manifest.yaml"
+        if published_manifest_path.exists():
+            published_manifest = CassetteManifest.load(published_manifest_path, model)
+            snapshot_authorizations = intent_snapshot.get("authorizations")
+            snapshot_authorizations = (
+                snapshot_authorizations if isinstance(snapshot_authorizations, dict) else {}
+            )
+            snapshot_completed = intent_snapshot.get("completed")
+            snapshot_completed = snapshot_completed if isinstance(snapshot_completed, dict) else {}
+            for scenario_id, entry in published_manifest.entries.items():
+                file_path = view / model_slug_value / entry.file
+                auth_binding = snapshot_authorizations.get(scenario_id)
+                completed_binding = snapshot_completed.get(scenario_id)
+                published_scenarios[scenario_id] = {
+                    "bytes": hashlib.sha256(file_path.read_bytes()).hexdigest(),
+                    "response": entry.response_content_sha256,
+                    "auth": (
+                        completed_binding.get("auth")
+                        if isinstance(completed_binding, dict)
+                        else (auth_binding.get("token") if isinstance(auth_binding, dict) else None)
+                    ),
+                }
+            # R7-F01: persist the cleanup reconciliation PLAN before the
+            # publication commit point, bound to the exact publication op_id.
+            # The plan alone never authorizes cleanup — qualification against
+            # the promotion journal/marker happens in recover_pending_cleanups.
+            cleanup_plan = {
+                "schema": "cleanup-plan/v1",
+                "op_id": op,
+                "model": model,
+                "model_slug": model_slug_value,
+                "parent_base": staged_base,
+                "candidate_collection_digest": compute_collection_digest(view),
+                "scenarios": published_scenarios,
             }
-        # R7-F01: persist the cleanup reconciliation PLAN before the
-        # publication commit point, bound to the exact publication op_id.
-        # The plan alone never authorizes cleanup — qualification against
-        # the promotion journal/marker happens in recover_pending_cleanups.
-        cleanup_plan = {
-            "schema": "cleanup-plan/v1",
-            "op_id": op,
-            "model": model,
-            "model_slug": model_slug_value,
-            "parent_base": staged_base,
-            "candidate_collection_digest": compute_collection_digest(view),
-            "scenarios": published_scenarios,
-        }
-        atomic_write_text(
-            journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
-            json.dumps(cleanup_plan, sort_keys=True) + "\n",
-        )
+            atomic_write_text(
+                journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
+                json.dumps(cleanup_plan, sort_keys=True) + "\n",
+            )
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -1133,6 +1196,17 @@ def _publish_staged_locked(
     if cleanup_hook is not None:
         cleanup_hook()
     with record_lock(cassette_root, model_slug_value):
+        snapshot_problems = _published_snapshot_problems(
+            cassette_root, model, model_slug_value, published_scenarios
+        )
+        if snapshot_problems:
+            # R9-F02: destructive cleanup requires qualified accepted data;
+            # preserve staging and the durable plan for truthful recovery.
+            raise GenerationError(
+                "published snapshot cannot be qualified for cleanup release: "
+                + "; ".join(snapshot_problems[:5])
+                + "; staging and cleanup plan preserved"
+            )
         release_published_staging(
             cassette_root,
             model,
