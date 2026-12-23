@@ -47,6 +47,7 @@ from tests.llm.vcr.cassette import CassetteManifest  # noqa: E402
 from tests.llm.vcr.publication import (  # noqa: E402
     GenerationError,
     GenerationInvalidError,
+    LockUnavailableError,
     StaleBaseError,
     atomic_write_text,
     collection_completeness,
@@ -57,6 +58,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     list_journals,
     new_op_id,
     promote,
+    publication_lock,
     read_generation,
     record_lock,
     record_scope_dir_for,
@@ -570,132 +572,212 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
 def recover_pending_cleanups(
     cassette_root: Path, model_slug_value: str | None = None
 ) -> tuple[int, set[str]]:
-    """Qualify and reconcile interrupted publication cleanups (R7-F01/F02).
+    """Qualify and reconcile publication cleanup plans (R7-F01/F02, R8-F01).
 
-    Every ``*.cleanup-plan.json`` is a PLAN persisted before the publication
-    commit point; it NEVER authorizes cleanup by itself. Qualification uses
-    the existing publication authority:
+    The cleanup plan is persisted while the publisher holds the root
+    publication lock and remains protected until its outcome is reconciled.
+    Observing the plan therefore happens under NON-BLOCKING acquisition of
+    that same publication lock: a held lock means a cooperating publisher
+    (or recovery) is live, so every plan is preserved, never retired — the
+    absence of a journal does not prove that the owner has stopped. The
+    flock authority is qualified liveness; no PID/age heuristic is used.
 
-    - marker ``op_id == plan.op_id`` → the publication COMMITTED → release
-      exactly the planned scenarios, then retire the plan;
-    - journal ``STAGED`` (no moves applied) or ``ROLLED_BACK`` → the
-      publication provably never landed → retire the plan WITHOUT release
-      (staged bytes untouched);
-    - journal ``COMMITTED`` with a newer marker op → superseded by a newer
-      committed publication → retire the plan WITHOUT release (byte gates
-      protect every scenario);
-    - journal ``PROMOTING`` or an unreadable plan file → genuinely
-      interrupted/ambiguous → the plan is preserved and the affected model
-      is reported unresolved (typed prepare refusal; the operator resolves
-      it via scripts/vcr_publication.py recover for PROMOTING, or explicit
-      plan removal for unreadable files).
+    With the lock free (no live publisher) qualification uses the actual
+    committed operation and its identities:
 
-    Returns ``(reconciled_count, unresolved_model_slugs)``.
+    - valid marker ``op_id == plan.op_id`` → reconcile only when the journal
+      is COMMITTED (or PROMOTING interrupted after the marker commit point)
+      AND marker/base/digest/generation identities match the plan and
+      journal; any disagreement preserves the plan unresolved;
+    - journal ``STAGED``/``ROLLED_BACK`` → provably never landed → retire
+      WITHOUT release; no journal (dead publisher before commit protocol)
+      → abandoned pre-commit → retire WITHOUT release unless the marker is
+      invalid (an unreadable marker is never proof of anything);
+    - journal ``COMMITTED`` with a newer valid marker op → superseded →
+      retire WITHOUT release;
+    - journal ``PROMOTING``, invalid generation marker, inconsistent
+      state, malformed/unreadable plan → preserved + unresolved for the
+      owning model (typed prepare refusal).
+
+    Unresolved state is never cleared because another plan for the same
+    model was reconciled. Returns ``(reconciled_count, unresolved_slugs)``.
     """
     journals_root = journals_dir_for(cassette_root)
-    unresolved: set[str] = set()
     if not journals_root.is_dir():
-        return 0, unresolved
-    journals_by_op = {journal.op_id: journal for journal in list_journals(cassette_root)}
-    try:
-        marker = read_generation(cassette_root)
-        marker_op = marker.op_id if marker is not None else None
-    except GenerationInvalidError:
-        marker_op = None
-    reconciled = 0
-    for plan_path in sorted(journals_root.glob("*.cleanup-plan.json")):
+        return 0, set()
+    plan_paths = sorted(journals_root.glob("*.cleanup-plan.json"))
+    if not plan_paths:
+        return 0, set()
+    unresolved: set[str] = set()
+
+    def _plan_slug(plan_path: Path) -> str | None:
         try:
-            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            payload = json.loads(plan_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            print(
-                f"cleanup plan {plan_path.name} is unreadable; preserved for operator",
-                flush=True,
-            )
-            if model_slug_value is not None:
+            return None
+        slug = payload.get("model_slug") if isinstance(payload, dict) else None
+        return slug if isinstance(slug, str) else None
+
+    lock = publication_lock(cassette_root, timeout=0)
+    try:
+        lock.__enter__()
+    except LockUnavailableError:
+        # A live cooperating writer (publisher or publication recovery) owns
+        # the outcome; never retire its plan.
+        for plan_path in plan_paths:
+            slug = _plan_slug(plan_path)
+            if slug is not None:
+                unresolved.add(slug)
+            elif model_slug_value is not None:
                 unresolved.add(model_slug_value)
-            continue
-        if not isinstance(plan, dict) or plan.get("schema") != "cleanup-plan/v1":
-            print(
-                f"cleanup plan {plan_path.name} has an unknown schema; preserved",
-                flush=True,
-            )
-            if model_slug_value is not None:
-                unresolved.add(model_slug_value)
-            continue
-        plan_op = plan.get("op_id")
-        plan_model = plan.get("model")
-        plan_slug = plan.get("model_slug")
-        scenarios = plan.get("scenarios")
-        if model_slug_value is not None and plan_slug == model_slug_value:
-            unresolved.add(model_slug_value)
-        if not (
-            isinstance(plan_op, str)
-            and isinstance(plan_model, str)
-            and isinstance(plan_slug, str)
-            and isinstance(scenarios, dict)
-        ):
-            print(
-                f"cleanup plan {plan_path.name} is malformed; preserved for operator",
-                flush=True,
-            )
-            continue
-        journal = journals_by_op.get(plan_op)
-        journal_state = journal.state if journal is not None else None
-        if marker_op == plan_op:
-            # COMMITTED for this exact operation: reconcile the cleanup.
+        return 0, unresolved
+    try:
+        try:
+            marker = read_generation(cassette_root)
+            marker_state = "valid" if marker is not None else "absent"
+        except GenerationInvalidError:
+            marker = None
+            marker_state = "invalid"
+        journals_by_op = {journal.op_id: journal for journal in list_journals(cassette_root)}
+        reconciled = 0
+        for plan_path in plan_paths:
             try:
-                with record_lock(cassette_root, plan_slug):
-                    release_published_staging(
-                        cassette_root,
-                        plan_model,
-                        plan_slug,
-                        scenarios,
-                        marker.generation_id,
-                        published_parent_base=plan.get("parent_base"),
-                        plan_path=plan_path,
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                print(
+                    f"cleanup plan {plan_path.name} is unreadable; preserved for operator",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            if not isinstance(plan, dict) or plan.get("schema") != "cleanup-plan/v1":
+                print(
+                    f"cleanup plan {plan_path.name} has an unknown schema; preserved",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            plan_op = plan.get("op_id")
+            plan_model = plan.get("model")
+            plan_slug = plan.get("model_slug")
+            scenarios = plan.get("scenarios")
+            if not (
+                isinstance(plan_op, str)
+                and isinstance(plan_model, str)
+                and isinstance(plan_slug, str)
+                and isinstance(scenarios, dict)
+            ):
+                print(
+                    f"cleanup plan {plan_path.name} is malformed; preserved for operator",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            journal = journals_by_op.get(plan_op)
+            journal_state = journal.state if journal is not None else None
+
+            if marker_state == "valid" and marker is not None and marker.op_id == plan_op:
+                applicable = (
+                    journal_state in ("COMMITTED", "PROMOTING")
+                    and marker.base_generation_id == plan.get("parent_base")
+                    and marker.collection_digest == plan.get("candidate_collection_digest")
+                    and journal is not None
+                    and journal.candidate_generation_id == marker.generation_id
+                )
+                if not applicable:
+                    unresolved.add(plan_slug)
+                    print(
+                        f"cleanup plan {plan_op} matches marker op but committed "
+                        "identities disagree; preserved unresolved",
+                        flush=True,
                     )
-                reconciled += 1
-                unresolved.discard(plan_slug)
-                print(
-                    f"reconciled committed-publication cleanup for {plan_slug} "
-                    f"(generation {marker.generation_id[:12]})",
-                    flush=True,
-                )
-            except (GenerationError, StaleBaseError, ValueError, yaml.YAMLError, OSError) as exc:
-                print(
-                    f"cleanup reconciliation for {plan_slug} refused: {exc}",
-                    file=sys.stderr,
-                    flush=True,
-                )
+                    continue
+                try:
+                    with record_lock(cassette_root, plan_slug):
+                        release_published_staging(
+                            cassette_root,
+                            plan_model,
+                            plan_slug,
+                            scenarios,
+                            marker.generation_id,
+                            published_parent_base=plan.get("parent_base"),
+                            plan_path=plan_path,
+                        )
+                    reconciled += 1
+                    print(
+                        f"reconciled committed-publication cleanup for {plan_slug} "
+                        f"(generation {marker.generation_id[:12]})",
+                        flush=True,
+                    )
+                except (
+                    GenerationError,
+                    StaleBaseError,
+                    ValueError,
+                    yaml.YAMLError,
+                    OSError,
+                ) as exc:
+                    print(
+                        f"cleanup reconciliation for {plan_slug} refused: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    unresolved.add(plan_slug)
+            elif journal_state == "PROMOTING":
                 unresolved.add(plan_slug)
-        elif journal_state == "PROMOTING":
-            # Genuinely interrupted at the commit boundary: the installed
-            # tree may or may not hold the planned take. Preserve the plan
-            # and report unresolved — scripts/vcr_publication.py recover
-            # resolves PROMOTING (commit-finalize or verified rollback),
-            # after which the next prepare reconciles or retires it.
-            if model_slug_value is not None:
-                unresolved.add(model_slug_value)
-            unresolved.add(plan_slug)
-            print(
-                f"cleanup plan {plan_op} belongs to an interrupted "
-                "publication (PROMOTING); preserved — run "
-                "scripts/vcr_publication.py recover first",
-                flush=True,
-            )
-        else:
-            # Provably never landed (STAGED: no moves applied; ROLLED_BACK:
-            # verified rollback; no journal: publication never entered the
-            # commit protocol) or provably superseded (COMMITTED journal
-            # with a newer marker op): retire the plan WITHOUT any release —
-            # byte-identity gates protect every scenario. No dead-end: the
-            # staged bytes are untouched either way.
-            plan_path.unlink(missing_ok=True)
-            unresolved.discard(plan_slug)
-            print(
-                f"retired non-committed cleanup plan {plan_op} (journal {journal_state})",
-                flush=True,
-            )
+                print(
+                    f"cleanup plan {plan_op} belongs to an interrupted "
+                    "publication (PROMOTING); preserved — run "
+                    "scripts/vcr_publication.py recover first",
+                    flush=True,
+                )
+            elif journal_state in ("STAGED", "ROLLED_BACK"):
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired non-committed cleanup plan {plan_op} (journal {journal_state})",
+                    flush=True,
+                )
+            elif journal_state == "COMMITTED":
+                if marker_state != "valid" or marker is None:
+                    unresolved.add(plan_slug)
+                    print(
+                        f"cleanup plan {plan_op} has a committed journal but the "
+                        "generation marker is absent/invalid; preserved unresolved",
+                        flush=True,
+                    )
+                    continue
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired superseded cleanup plan {plan_op} (newer committed publication)",
+                    flush=True,
+                )
+            elif marker_state == "invalid":
+                unresolved.add(plan_slug)
+                print(
+                    f"cleanup plan {plan_op}: generation marker is invalid; "
+                    "cannot prove abandonment — preserved unresolved",
+                    flush=True,
+                )
+            elif journal_state is None:
+                # Publication lock is free (no live publisher) and the
+                # publication never entered the commit protocol: genuinely
+                # abandoned pre-promotion attempt → retire WITHOUT release.
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired abandoned pre-promotion cleanup plan {plan_op}",
+                    flush=True,
+                )
+            else:
+                unresolved.add(plan_slug)
+                print(
+                    f"cleanup plan {plan_op} has an unknown journal state "
+                    f"{journal_state!r}; preserved unresolved",
+                    flush=True,
+                )
+    finally:
+        lock.__exit__(None, None, None)
     return reconciled, unresolved
 
 
@@ -866,6 +948,35 @@ def _publish_staged(
     cleanup_hook: Callable[[], None] | None = None,
     promotion_fault_hook: Callable[[str], None] | None = None,
 ) -> None:
+    """Publish one model under the root publication lock (R8-F01).
+
+    Holding the publication lock from BEFORE the cleanup plan is persisted
+    through its outcome reconciliation is the qualified liveness authority:
+    a concurrent recovery observing a plan cannot retire it while this
+    publisher can still legally progress (flock, not PID/age guessing).
+    """
+    with publication_lock(cassette_root):
+        _publish_staged_locked(
+            coordination,
+            cassette_root,
+            model,
+            model_slug_value,
+            required_ids,
+            cleanup_hook=cleanup_hook,
+            promotion_fault_hook=promotion_fault_hook,
+        )
+
+
+def _publish_staged_locked(
+    coordination: Path,
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    required_ids: set[str],
+    *,
+    cleanup_hook: Callable[[], None] | None = None,
+    promotion_fault_hook: Callable[[str], None] | None = None,
+) -> None:
     """Validate the merged candidate view and promote it as one generation.
 
     The candidate view is materialized first and validated in place; its
@@ -992,6 +1103,7 @@ def _publish_staged(
             base_generation_id=base_id,
             op_id=op,
             fault_hook=promotion_fault_hook,
+            lock_already_held=True,
         )
     finally:
         discard_candidate_view(view)

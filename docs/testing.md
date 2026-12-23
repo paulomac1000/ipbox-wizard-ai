@@ -596,20 +596,40 @@ nagranie bez świeżej autoryzacji jest typed odrzucane (zero transportu).
 Świeża autoryzacja zastępuje scenariusz zgodnie z polityką (stare bytes
 archiwizowane do rejestru odrzuceń z pełnymi metadata).
 
-**Publikacja i cleanup**: plan czyszczenia (per-scenariuszowa tożsamość:
-byte SHA, response identity, token autoryzacji) jest trwały **przed**
-punktem commit publikacji i powiązany z `op_id` publikacji. Plan sam nigdy
-nie autoryzuje czyszczenia — kwalifikacja następuje przeciw journal/marker
-publikacji: op COMMITTED (marker) → reconcile (manifest najpierw, released
-bytes, orphan tylko przy pełnej zgodności bytes — plik o tej samej nazwie a
-innych bytes jest zachowany); journal STAGED (brak moves), ROLLED_BACK
-lub COMMITTED z nowszym markerem op → plan wycofany bez czyszczenia; journal PROMOTING (przerwany commit) lub
-nieczytelny plan → plan zachowany, a `prepare_staged_model` dla tego
-modelu zwraca typed odmowę (pozostałe
-modele nie są blokowane). Recovery uruchamia produkcyjne `prepare`
-(automatyczne) oraz `scripts/vcr_publication.py recover` dla interrupted
-promocji. Stan cleanup `*.cleanup-plan.json` jest wycofywany po
-pomyślnym reconcile; powtórne uruchomienie jest idempotentne.
+**Publikacja i cleanup (R8-F01)**: plan czyszczenia (per-scenariuszowa
+tożsamość: byte SHA, response identity, token autoryzacji + op_id,
+parent_base, collection digest) jest trwały **przed** punktem commit
+publikacji, a wydawca trzyma przez cały interwał plan → promote →
+reconcile **root publication lock** (flock). Kwalifikacja planu w
+`recover_pending_cleanups` odbywa się wyłącznie pod nieblokującym
+przejęciem tego samego locka: zajęty lock = żywy wydawca/recovery → plan
+zachowany i `prepare_staged_model` tego modelu zwraca typed odmowę; brak
+journalu NIE dowodzi, że właściciel przestał (bez heurystyk PID/wiek).
+Przy wolnym locku: op COMMITTED (marker) i zgodne tożsamości
+marker/journal/plan → reconcile (manifest najpierw, released bytes,
+orphan tylko przy pełnej zgodności bytes); STAGED (brak moves) lub
+ROLLED_BACK → plan wycofany bez czyszczenia; COMMITTED journal z nowszym
+ważnym markerem → plan wycofany jako superseded; brak journalu przy wolnym
+locku (porzucona próba pre-promotion) → plan wycofany bez czyszczenia;
+PROMOTING, nieważny marker, niezgodne tożsamości lub nieczytelny plan →
+plan zachowany + typed odmowa (tylko dla właściciela planu; niezwiązane
+modele nie są blokowane). `scripts/vcr_publication.py recover` rozwiązuje
+PROMOTING. Stan cleanup `*.cleanup-plan.json` znika po reconcile;
+powtórne uruchomienie jest idempotentne.
+
+**Materiał prepared (R8-F02/F03)**: przerwane nagranie zostawia w stagingu
+`.prepared-<scenariusz>.yaml` z sidecarem własności
+`.prepared-<scenariusz>.json` (schema `prepared-recording/v1`: scenariusz,
+token autoryzacji, epoch lifecycle, spec/transport hash, byte SHA,
+response identity), zapisywane przed markerem instalacji. Fresh recorder
+kwalifikuje materiał i przed jakąkolwiek mutacją manifestu/kasety
+**ponownie waliduje pod model lock**: bieżącą autoryzację scenariusza,
+epoch, obecność i tożsamość materiału, evidence instalacji, stan staged i
+first-committer fence. Nieaktualne recovery (restart, nowa autoryzacja,
+instalacja przez innego posiadacza) → typed `StaleStagingError` bez
+rezurekcji stagingu i bez transportu. Materiał niekompletny/niekwalifikowany
+nigdy nie jest nadpisywany; nowa próba zwraca typed odmowę, a pliki
+pozostają do decyzji operatora.
 
 **Porzucone materiały**: pliki w stagingu bez manifest entry (orphan) są
 zachowywane byte-identycznie przez seeding i recovery — seeding nigdy nie

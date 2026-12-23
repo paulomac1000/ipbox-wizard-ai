@@ -21,6 +21,7 @@ manipulation, power-loss durability, or distributed filesystem semantics.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import fcntl
 import hashlib
@@ -1126,6 +1127,7 @@ def promote(
     op_id: str | None = None,
     lock_timeout: float = LOCK_TIMEOUT_SECONDS,
     fault_hook: Callable[[str], None] | None = None,
+    lock_already_held: bool = False,
 ) -> PromotionReceipt:
     """Promote a validated candidate through the recoverable commit protocol.
 
@@ -1144,7 +1146,12 @@ def promote(
     op = op_id or new_op_id()
     journal_path = journals_dir_for(accepted_root) / f"{op}.jsonl"
 
-    with publication_lock(accepted_root, timeout=lock_timeout):
+    lock_ctx = (
+        contextlib.nullcontext()
+        if lock_already_held
+        else publication_lock(accepted_root, timeout=lock_timeout)
+    )
+    with lock_ctx:
         # --- refuse unresolved interrupted promotions ----------------------
         pending = [
             journal for journal in list_journals(accepted_root) if journal.state == "PROMOTING"

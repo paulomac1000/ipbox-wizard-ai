@@ -477,6 +477,146 @@ class VCRRecorder:
             raise
         return True
 
+    def _recover_prepared_recording(
+        self,
+        *,
+        scenario_id: str,
+        auth_token: str | None,
+        staged_path: Path,
+        prepared_file: Path,
+        prepared_meta_file: Path,
+        captured_epoch: str,
+        expected_request_hash: str,
+        expected_transport_hash: str,
+    ) -> dict[str, str]:
+        """Qualify and install one interrupted prepared recording (R8-F02/F03).
+
+        The prepared material is authorization- and lifecycle-bound by its
+        durable sidecar. Observation happens unlocked; every prerequisite
+        (exact authorization, staging epoch, prepared material identity,
+        installation evidence, current staged state and first-committer
+        fence) is REVALIDATED under the model lock before any manifest or
+        cassette mutation. Any stale/invalid state is a typed refusal that
+        preserves both the retained material and newer state.
+        """
+        if auth_token is None:
+            raise StaleStagingError(
+                f"prepared recording material for {scenario_id!r} has no live "
+                "replacement authorization; retained for explicit resolution"
+            )
+        if not prepared_meta_file.exists() or not prepared_file.exists():
+            raise StaleStagingError(
+                f"prepared recording material for {scenario_id!r} is incomplete "
+                "and unqualified; retained for explicit resolution"
+            )
+        try:
+            meta = json.loads(prepared_meta_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise StaleStagingError(
+                f"prepared recording metadata for {scenario_id!r} is unreadable; "
+                "retained for explicit resolution"
+            ) from exc
+        observed_sha = hashlib.sha256(prepared_file.read_bytes()).hexdigest()
+        if not isinstance(meta, dict) or meta.get("schema") != "prepared-recording/v1":
+            raise StaleStagingError(
+                f"prepared recording metadata for {scenario_id!r} is unqualified; "
+                "retained for explicit resolution"
+            )
+        if not (
+            meta.get("scenario_id") == scenario_id
+            and meta.get("auth") == auth_token
+            and meta.get("epoch") == captured_epoch
+            and meta.get("spec_hash") == expected_request_hash
+            and meta.get("transport_hash") == expected_transport_hash
+            and meta.get("cassette_sha256") == observed_sha
+        ):
+            raise StaleStagingError(
+                f"prepared recording material for {scenario_id!r} is not owned by "
+                "the current authorization/lifecycle/request; retained for explicit resolution"
+            )
+        try:
+            prepared_cassette = Cassette.load(prepared_file)
+        except (CassetteError, ValueError, TypeError, KeyError, yaml.YAMLError, OSError) as exc:
+            raise StaleStagingError(
+                f"prepared recording material for {scenario_id!r} is malformed; retained"
+            ) from exc
+        observed_response = response_identity(prepared_cassette.response)
+        if (
+            meta.get("response_identity") != observed_response
+            or prepared_cassette.recording.spec_hash != expected_request_hash
+            or prepared_cassette.recording.transport_payload_hash != expected_transport_hash
+        ):
+            raise StaleStagingError(
+                f"prepared recording identity for {scenario_id!r} disagrees with its "
+                "ownership binding; retained for explicit resolution"
+            )
+        with record_lock(self.config.cassettes_root, self.config.model_slug):
+            if self._auth_token_for(scenario_id) != auth_token:
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: the scenario "
+                    "authorization changed; newer state and retained material untouched"
+                )
+            if not self._staging_epoch_matches(captured_epoch):
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: the staging "
+                    "lifecycle was retired; retained material never resurrects staging"
+                )
+            if not prepared_file.exists() or not prepared_meta_file.exists():
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: prepared material "
+                    "disappeared before installation"
+                )
+            try:
+                fresh_meta = json.loads(prepared_meta_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: metadata unreadable"
+                ) from exc
+            fresh_sha = hashlib.sha256(prepared_file.read_bytes()).hexdigest()
+            if fresh_meta != meta or fresh_sha != observed_sha:
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: prepared material "
+                    "changed while recovery was in flight"
+                )
+            live_payload = self._replace_intent_payload()
+            live_completed = live_payload["completed"].get(scenario_id)
+            live_installed = live_payload["installed"].get(scenario_id)
+            live_staged_sha = (
+                hashlib.sha256(staged_path.read_bytes()).hexdigest()
+                if staged_path.exists()
+                else None
+            )
+            if (isinstance(live_completed, dict) and live_completed.get("auth") == auth_token) or (
+                isinstance(live_installed, dict)
+                and live_installed.get("auth") == auth_token
+                and live_installed.get("cassette_sha256") == observed_sha
+                and live_staged_sha == observed_sha
+            ):
+                raise StaleStagingError(
+                    f"prepared recovery for {scenario_id!r} is stale: another valid "
+                    "holder already installed this take; newer state is preserved"
+                )
+            fresh = CassetteManifest.load(self.config.staged_manifest_path, self.config.model)
+            fresh.update(prepared_cassette, staged_path.name)
+            fresh.save(self.config.staged_manifest_path)
+            os.replace(prepared_file, staged_path)
+            prepared_meta_file.unlink(missing_ok=True)
+            if not self._mark_replacement_installed_locked(
+                scenario_id,
+                auth_token,
+                cassette_sha256=observed_sha,
+                response_identity_hash=observed_response,
+            ):
+                raise ConcurrentRecordingError(
+                    f"prepared recovery for {scenario_id!r} could not persist installation evidence"
+                )
+        self.staged_manifest = fresh
+        return {
+            "auth": auth_token,
+            "cassette_sha256": observed_sha,
+            "response_identity": observed_response,
+        }
+
     def _record(
         self,
         *,
@@ -489,6 +629,9 @@ class VCRRecorder:
     ) -> tuple[LLMResponse, dict[str, Any]]:
         scenario_id = str(scenario["meta"]["id"])
         staged_path = self.config.staged_cassette_path(scenario_id)
+        captured_epoch = self._staging_epoch()
+        request_hash = request.request_hash()
+        expected_transport_hash = transport_identity(request.api_payload())
         intent_payload = self._replace_intent_payload()
         if intent_payload["legacy"]:
             raise ConcurrentRecordingError(
@@ -519,44 +662,24 @@ class VCRRecorder:
                 "completion explicitly before recording again"
             )
         prepared_file = staged_path.parent / f".prepared-{scenario_id}.yaml"
+        prepared_meta_file = staged_path.parent / f".prepared-{scenario_id}.json"
         staged_bytes_probe = (
             hashlib.sha256(staged_path.read_bytes()).hexdigest() if staged_path.exists() else None
         )
-        if (
-            isinstance(installed_binding, dict)
-            and installed_binding.get("auth") == auth_token
-            and installed_binding.get("cassette_sha256") is not None
-            and staged_bytes_probe != installed_binding.get("cassette_sha256")
-            and prepared_file.exists()
-        ):
-            # R7-F03: an interrupted commit left the durable PREPARED bytes:
-            # reconcile them into staging (verify full byte+response identity
-            # against the marker first) instead of paying for a new take.
-            prepared_bytes_sha = hashlib.sha256(prepared_file.read_bytes()).hexdigest()
-            if prepared_bytes_sha != installed_binding.get("cassette_sha256"):
-                raise StaleStagingError(
-                    f"prepared recording material for {scenario_id!r} does "
-                    "not match its installation evidence; discard it "
-                    "explicitly before recording again"
-                )
-            prepared_cassette = Cassette.load(prepared_file)
-            if response_identity(prepared_cassette.response) != installed_binding.get(
-                "response_identity"
-            ):
-                raise StaleStagingError(
-                    f"prepared recording identity for {scenario_id!r} does "
-                    "not match its installation evidence; discard it "
-                    "explicitly before recording again"
-                )
-            with record_lock(self.config.cassettes_root, self.config.model_slug):
-                fresh_recovery = CassetteManifest.load(
-                    self.config.staged_manifest_path, self.config.model
-                )
-                fresh_recovery.update(prepared_cassette, staged_path.name)
-                fresh_recovery.save(self.config.staged_manifest_path)
-                os.replace(prepared_file, staged_path)
-            self.staged_manifest = fresh_recovery
+        if prepared_file.exists() or prepared_meta_file.exists():
+            recovered = self._recover_prepared_recording(
+                scenario_id=scenario_id,
+                auth_token=auth_token,
+                staged_path=staged_path,
+                prepared_file=prepared_file,
+                prepared_meta_file=prepared_meta_file,
+                captured_epoch=captured_epoch,
+                expected_request_hash=request_hash,
+                expected_transport_hash=expected_transport_hash,
+            )
+            installed_binding = recovered
             installed_usable = True
+        _ = staged_bytes_probe
         if installed_usable or completed_usable:
             # R4-F01/R5-F02: durable authorization-bound evidence — installed
             # marker or completion binding — is the ONLY licence to replay a
@@ -620,7 +743,6 @@ class VCRRecorder:
                     "before transport; refusing an unauthorized recording "
                     "attempt"
                 )
-        captured_epoch = self._staging_epoch()
         _ = replace_intent  # consumed in _record and _commit_staged
         if staged_path.exists() and not replace_intent:
             try:
@@ -657,8 +779,6 @@ class VCRRecorder:
                 "entry explicitly before recording."
             )
 
-        request_hash = request.request_hash()
-        expected_transport_hash = transport_identity(request.api_payload())
         started = time.monotonic()
         from ..client import ProviderResponseError
 
@@ -985,16 +1105,48 @@ class VCRRecorder:
             # seeded cassette (different bytes) never qualifies. Completion
             # consumption is the final mutation.
             prepared_path = staged_path.parent / f".prepared-{scenario_id}.yaml"
+            prepared_meta_path = staged_path.parent / f".prepared-{scenario_id}.json"
+            prepared_sha: str | None = None
             if intent_still_active:
-                # R7-F03: persist the PREPARED RECORDING MATERIAL (the full
-                # cassette bytes, not just its hash) before any evidence or
-                # staged mutation — an interruption anywhere later leaves a
-                # locally recoverable copy of the billed response.
-                prepared_path.write_bytes(cassette.to_yaml().encode("utf-8"))
+                if prepared_path.exists() or prepared_meta_path.exists():
+                    # R8-F03: retained/unqualified prepared material is never
+                    # silently overwritten because a marker is absent.
+                    raise StaleStagingError(
+                        f"retained prepared recording material for {scenario_id!r} "
+                        "exists; refusing to overwrite unqualified prepared bytes"
+                    )
+                # R7-F03/R8-F03: persist the PREPARED RECORDING MATERIAL with
+                # its authorization- and lifecycle-bound ownership sidecar
+                # before any evidence or staged mutation — an interruption
+                # anywhere later leaves a locally recoverable billed response.
+                prepared_bytes = cassette.to_yaml().encode("utf-8")
+                prepared_sha = hashlib.sha256(prepared_bytes).hexdigest()
+                prepared_tmp = staged_path.parent / (
+                    f".{prepared_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+                )
+                prepared_tmp.write_bytes(prepared_bytes)
+                os.replace(prepared_tmp, prepared_path)
+                prepared_meta = {
+                    "schema": "prepared-recording/v1",
+                    "scenario_id": scenario_id,
+                    "auth": admission_token,
+                    "epoch": captured_epoch,
+                    "spec_hash": cassette.recording.spec_hash,
+                    "transport_hash": cassette.recording.transport_payload_hash,
+                    "cassette_sha256": prepared_sha,
+                    "response_identity": response_identity(cassette.response),
+                }
+                meta_tmp = staged_path.parent / (
+                    f".{prepared_meta_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+                )
+                meta_tmp.write_text(
+                    json.dumps(prepared_meta, sort_keys=True) + "\n", encoding="utf-8"
+                )
+                os.replace(meta_tmp, prepared_meta_path)
             if intent_still_active and not self._mark_replacement_installed_locked(
                 scenario_id,
                 admission_token,
-                cassette_sha256=hashlib.sha256(cassette.to_yaml().encode("utf-8")).hexdigest(),
+                cassette_sha256=prepared_sha or "",
                 response_identity_hash=response_identity(cassette.response),
             ):
                 raise ConcurrentRecordingError(
@@ -1007,6 +1159,7 @@ class VCRRecorder:
                 fresh.save(self.config.staged_manifest_path)
                 os.replace(temporary, staged_path)
                 prepared_path.unlink(missing_ok=True)
+                prepared_meta_path.unlink(missing_ok=True)
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
