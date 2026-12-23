@@ -54,6 +54,7 @@ from tests.llm.vcr.publication import (  # noqa: E402
     coordination_root_for,
     discard_candidate_view,
     journals_dir_for,
+    list_journals,
     new_op_id,
     promote,
     read_generation,
@@ -378,9 +379,19 @@ def prepare_staged_model(
     """
     # R3-05: unqualified legacy staged state fails closed, never moves.
     require_no_legacy_record_scope(cassette_root)
-    # R6-F04: reconcile interrupted publication cleanups BEFORE seeding, so
-    # the resumed staged state reflects released published bytes.
-    recover_pending_cleanups(cassette_root)
+    # R6-F04/R7-F02: reconcile interrupted publication cleanups BEFORE
+    # seeding, so the resumed staged state reflects released published
+    # bytes. An unresolved (interrupted/unknown) plan for THIS model is a
+    # typed refusal — the operator must qualify it via the publication
+    # recovery first; unrelated models are not blocked.
+    _reconciled, unresolved_models = recover_pending_cleanups(cassette_root, model_slug_value)
+    if model_slug_value in unresolved_models:
+        raise GenerationError(
+            f"an interrupted/unknown publication cleanup plan is unresolved "
+            f"for {model_slug_value}; qualify it with "
+            "scripts/vcr_publication.py recover (or resolve the plan "
+            "explicitly) before recording — unrelated models are unaffected"
+        )
     # Seeding is part of the staging lifecycle: under the exclusive model
     # lock so it cannot race a concurrent recorder's staged writes.
     with record_lock(cassette_root, model_slug_value):
@@ -556,61 +567,119 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
     return 0
 
 
-def recover_pending_cleanups(cassette_root: Path) -> int:
-    """Reconcile interrupted publication cleanups (R6-F04).
+def recover_pending_cleanups(
+    cassette_root: Path, model_slug_value: str | None = None
+) -> tuple[int, set[str]]:
+    """Qualify and reconcile interrupted publication cleanups (R7-F01/F02).
 
-    Every ``*.cleanup.json`` durable state under this root's journal
-    authority represents a promotion whose cleanup was interrupted. Each is
-    reconciled exactly once (idempotently re-runnable) under the model lock
-    of its scenario, then retired. The accepted generation is never touched;
-    published bytes are released, survivors and orphans preserved, and the
-    base/intent reconciliation follows the persisted snapshot.
+    Every ``*.cleanup-plan.json`` is a PLAN persisted before the publication
+    commit point; it NEVER authorizes cleanup by itself. Qualification uses
+    the existing publication authority:
+
+    - marker ``op_id == plan.op_id`` → the publication COMMITTED → release
+      exactly the planned scenarios, then retire the plan;
+    - journal state ``ROLLED_BACK`` (or a different, newer marker op) → the
+      publication did not land → retire the plan WITHOUT any destructive
+      release (staged survivors stay);
+    - journal ``STAGED``/``PROMOTING`` or unknown → the publication is
+      INTERRUPTED/unknown → the plan is preserved and the model slug is
+      reported unresolved (typed refusal for prepare on that model).
+
+    Returns ``(reconciled_count, unresolved_model_slugs)``.
     """
     journals_root = journals_dir_for(cassette_root)
+    unresolved: set[str] = set()
     if not journals_root.is_dir():
-        return 0
+        return 0, unresolved
+    journals_by_op = {journal.op_id: journal for journal in list_journals(cassette_root)}
+    try:
+        marker = read_generation(cassette_root)
+        marker_op = marker.op_id if marker is not None else None
+    except GenerationInvalidError:
+        marker_op = None
     reconciled = 0
-    for state_path in sorted(journals_root.glob("*.cleanup.json")):
+    for plan_path in sorted(journals_root.glob("*.cleanup-plan.json")):
         try:
-            state = json.loads(state_path.read_text(encoding="utf-8"))
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            print(f"cleanup state {state_path.name} is unreadable; left for operator", flush=True)
+            print(
+                f"cleanup plan {plan_path.name} is unreadable; preserved for operator",
+                flush=True,
+            )
+            if model_slug_value is not None:
+                unresolved.add(model_slug_value)
             continue
-        if not isinstance(state, dict) or state.get("schema") != "cleanup-recovery/v1":
+        if not isinstance(plan, dict) or plan.get("schema") != "cleanup-plan/v1":
+            print(
+                f"cleanup plan {plan_path.name} has an unknown schema; preserved",
+                flush=True,
+            )
+            if model_slug_value is not None:
+                unresolved.add(model_slug_value)
             continue
-        model = state.get("model")
-        model_slug_value = state.get("model_slug")
-        scenarios = state.get("scenarios")
-        if (
-            not isinstance(model, str)
-            or not isinstance(model_slug_value, str)
-            or not isinstance(scenarios, dict)
+        plan_op = plan.get("op_id")
+        plan_model = plan.get("model")
+        plan_slug = plan.get("model_slug")
+        scenarios = plan.get("scenarios")
+        if model_slug_value is not None and plan_slug == model_slug_value:
+            unresolved.add(model_slug_value)
+        if not (
+            isinstance(plan_op, str)
+            and isinstance(plan_model, str)
+            and isinstance(plan_slug, str)
+            and isinstance(scenarios, dict)
         ):
+            print(
+                f"cleanup plan {plan_path.name} is malformed; preserved for operator",
+                flush=True,
+            )
             continue
-        try:
-            with record_lock(cassette_root, model_slug_value):
-                release_published_staging(
-                    cassette_root,
-                    model,
-                    model_slug_value,
-                    scenarios,
-                    state.get("generation_id") or "",
-                    published_parent_base=state.get("parent_base"),
+        journal = journals_by_op.get(plan_op)
+        journal_state = journal.state if journal is not None else None
+        if marker_op == plan_op:
+            # COMMITTED for this exact operation: reconcile the cleanup.
+            try:
+                with record_lock(cassette_root, plan_slug):
+                    release_published_staging(
+                        cassette_root,
+                        plan_model,
+                        plan_slug,
+                        scenarios,
+                        marker.generation_id,
+                        published_parent_base=plan.get("parent_base"),
+                        plan_path=plan_path,
+                    )
+                reconciled += 1
+                unresolved.discard(plan_slug)
+                print(
+                    f"reconciled committed-publication cleanup for {plan_slug} "
+                    f"(generation {marker.generation_id[:12]})",
+                    flush=True,
                 )
-            state_path.unlink(missing_ok=True)
-            reconciled += 1
+            except (GenerationError, StaleBaseError, ValueError, yaml.YAMLError, OSError) as exc:
+                print(
+                    f"cleanup reconciliation for {plan_slug} refused: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                unresolved.add(plan_slug)
+        elif journal_state == "ROLLED_BACK":
+            # Provably rolled back: the publication did not land. Retire the
+            # plan and release nothing (staged survivors stay).
+            plan_path.unlink(missing_ok=True)
+            unresolved.discard(plan_slug)
+            print(f"retired rolled-back cleanup plan {plan_op}", flush=True)
+        else:
+            # INTERRUPTED/unknown: preserve the plan; typed refusal applies
+            # to the affected model's prepare.
+            unresolved.add(plan_slug)
             print(
-                f"reconciled interrupted cleanup for {model_slug_value} "
-                f"(generation {(state.get('generation_id') or '')[:12]})",
+                f"cleanup plan {plan_op} belongs to an interrupted/unknown "
+                "publication; preserved — run scripts/vcr_publication.py "
+                "recover first",
                 flush=True,
             )
-        except (GenerationError, StaleBaseError, ValueError, yaml.YAMLError, OSError) as exc:
-            print(
-                f"cleanup reconciliation for {model_slug_value} refused: {exc}",
-                file=sys.stderr,
-                flush=True,
-            )
-    return reconciled
+    return reconciled, unresolved
 
 
 def release_published_staging(
@@ -621,6 +690,7 @@ def release_published_staging(
     published_generation_id: str,
     *,
     published_parent_base: str | None,
+    plan_path: Path | None = None,
 ) -> None:
     """Release exactly the published takes from staging (R4-F04/R5-F04).
 
@@ -764,6 +834,9 @@ def release_published_staging(
             atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
     if staged_dir.is_dir() and not any(staged_dir.iterdir()):
         staged_dir.rmdir()
+    if plan_path is not None:
+        # Reconciliation complete: retire the cleanup plan.
+        plan_path.unlink(missing_ok=True)
 
 
 def _publish_staged(
@@ -774,6 +847,7 @@ def _publish_staged(
     required_ids: set[str],
     *,
     cleanup_hook: Callable[[], None] | None = None,
+    promotion_fault_hook: Callable[[str], None] | None = None,
 ) -> None:
     """Validate the merged candidate view and promote it as one generation.
 
@@ -854,6 +928,23 @@ def _publish_staged(
                     else (auth_binding.get("token") if isinstance(auth_binding, dict) else None)
                 ),
             }
+        # R7-F01: persist the cleanup reconciliation PLAN before the
+        # publication commit point, bound to the exact publication op_id.
+        # The plan alone never authorizes cleanup — qualification against
+        # the promotion journal/marker happens in recover_pending_cleanups.
+        cleanup_plan = {
+            "schema": "cleanup-plan/v1",
+            "op_id": op,
+            "model": model,
+            "model_slug": model_slug_value,
+            "parent_base": staged_base,
+            "candidate_collection_digest": compute_collection_digest(view),
+            "scenarios": published_scenarios,
+        }
+        atomic_write_text(
+            journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
+            json.dumps(cleanup_plan, sort_keys=True) + "\n",
+        )
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -883,6 +974,7 @@ def _publish_staged(
             validated_digest=digest,
             base_generation_id=base_id,
             op_id=op,
+            fault_hook=promotion_fault_hook,
         )
     finally:
         discard_candidate_view(view)
@@ -919,6 +1011,7 @@ def _publish_staged(
             published_scenarios,
             receipt.generation_id,
             published_parent_base=receipt.base_generation_id,
+            plan_path=journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
         )
         # Cleanup fully reconciled: retire the durable recovery state.
         cleanup_state_path.unlink(missing_ok=True)

@@ -565,3 +565,55 @@ weryfikują marker przeciwko rzeczywistemu digestowi zawartości. Playback w
 `accepted_generation_id` do `playback-manifest.json` — dowód nigdy nie powstaje
 dla zmieszanego drzewa. Zwykłe CI weryfikuje wyłącznie accepted generację;
 staging nie może obejść żadnej wymaganej bramki.
+
+### R6/R7 — zastępowanie scenariuszy, odzyskiwanie i porzucone materiały (#14, aktualne)
+
+**Autoryzacja zastępowania jest per-scenariusz** (`replace-intent v3`):
+`--replace-staged-scenario S` tworzy token autoryzacji wyłącznie dla `S`.
+Autoryzacja `B` nie unieważnia operacji `A`; ponowna autoryzacja `A`
+unieważnia wyłącznie markery `A` (pending/installed/completed). Intent
+nieczytelny, w schema pre-v3 (model-wide `op`) lub uszkodzony jest odmawiany
+typed (nagranie nie startuje); operator migruje lub usuwa pliku intencji
+ręcznie — nic nie jest normalizowane po cichu.
+
+**Przygotowanie i instalacja**: przy żywej autoryzacji commit zapisuje
+najpierw pełny materiał kasety jako `.prepared-<scenario>.yaml` w stagingu,
+następnie marker instalacji (byte SHA + response identity, powiązany z
+tokenem), potem manifest i atomic rename. Granice przerwania: przed
+prepared-write → ponowny transport (seed nigdy nie jest odtwarzany jako
+nowe nagranie); po prepared-write, niezależnie od miejsca przerwania
+(marker/manifest/rename) → kolejne wywołanie nagrywania kończy instalację z
+zachowanego materiału i odtwarza odpowiedź **bez nowego transportu**; po
+completion → replay completed. Brak zgodności byte/response identity z
+evidence → typed `StaleStagingError` (materiał zachowany do ręcznej
+decyzji). Wszystkie odmowy zapisują billed response do rejestru odrzuceń
+z pełnymi metadata (koszt/model/finish) — rozliczenie (#13) nie traci
+pozycji.
+
+**Completed autoryzacja**: po zapisanym completion autoryzacja pozostaje
+completed nawet gdy staged kaseta lub manifest entry zniknie — kolejne
+nagranie bez świeżej autoryzacji jest typed odrzucane (zero transportu).
+Świeża autoryzacja zastępuje scenariusz zgodnie z polityką (stare bytes
+archiwizowane do rejestru odrzuceń z pełnymi metadata).
+
+**Publikacja i cleanup**: plan czyszczenia (per-scenariuszowa tożsamość:
+byte SHA, response identity, token autoryzacji) jest trwały **przed**
+punktem commit publikacji i powiązany z `op_id` publikacji. Plan sam nigdy
+nie autoryzuje czyszczenia — kwalifikacja następuje przeciw journal/marker
+publikacji: op COMMITTED (marker) → reconcile (manifest najpierw, released
+bytes, orphan tylko przy pełnej zgodności bytes — plik o tej samej nazwie a
+innych bytes jest zachowany); ROLLED_BACK lub nowszy marker op → plan
+wycofany bez czyszczenia; STAGED/PROMOTING/unknown → plan zachowany, a
+`prepare_staged_model` dla tego modelu zwraca typed odmowę (pozostałe
+modele nie są blokowane). Recovery uruchamia produkcyjne `prepare`
+(automatyczne) oraz `scripts/vcr_publication.py recover` dla interrupted
+promocji. Stan cleanup `*.cleanup-plan.json` jest wycofywany po
+pomyślnym reconcile; powtórne uruchomienie jest idempotentne.
+
+**Porzucone materiały**: pliki w stagingu bez manifest entry (orphan) są
+zachowywane byte-identycznie przez seeding i recovery — seeding nigdy nie
+nadpisuje istniejącego pliku. Kwalifikacja orphan wymaga świadomej decyzji
+operatora (dodanie manifest entry lub jawne usunięcie). `--restart-staging`
+usunięte staged + intent i podnosi epoch (retires in-flight); in-flight
+nagranie po restartzie ląduje w rejestrze odrzuceń i jest rozliczone w
+#13.

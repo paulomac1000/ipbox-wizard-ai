@@ -3083,14 +3083,14 @@ def test_r6_f04_interrupted_cleanup_recovered_by_production_invocation(
     generation_after_promote = verify_generation(root).generation_id
     assert generation_after_promote != generation_zero, "promotion landed"
     # The durable cleanup state exists and holds the reconciliation identity.
-    cleanup_states = list(journals_dir_for(root).glob("*.cleanup.json"))
+    cleanup_states = list(journals_dir_for(root).glob("*.cleanup-plan.json"))
     assert len(cleanup_states) == 1, "durable cleanup state must be persisted"
     state = json.loads(cleanup_states[0].read_text(encoding="utf-8"))
     assert state["model_slug"] == slug
     assert state["scenarios"]["scen_r1"]["auth"], "auth identity captured"
     # Fresh production invocation recovers the unfinished cleanup.
     prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
-    assert not list(journals_dir_for(root).glob("*.cleanup.json")), (
+    assert not list(journals_dir_for(root).glob("*.cleanup-plan.json")), (
         "recovered cleanup state must be retired"
     )
     staged_r1_bytes = (staged_dir / "scen_r1.yaml").read_bytes()
@@ -3155,3 +3155,148 @@ def test_r6_f04_interrupted_cleanup_recovered_by_production_invocation(
     _publish_staged(tmp_path, root, MODEL, slug, {"scen_b", "scen_r1"})
     assert Cassette.load(root / slug / "scen_b.yaml").meta.request_id == "post-recovery-b"
     assert Cassette.load(root / slug / "scen_r1.yaml").meta.request_id == "snapshot-take"
+
+
+# ------------------------------------------------------ R7-F01: plan before commit point
+@pytest.mark.parametrize(
+    "fault_boundary",
+    [
+        "after_plan_before_moves",
+        "after_moves_before_verify",
+        "after_verify_before_marker",
+        "after_marker_rename_before_committed",
+        "after_marker_before_receipt",
+        "after_receipt_before_cleanup",
+    ],
+)
+def test_r7_f01_cleanup_plan_survives_every_promotion_boundary(
+    tmp_path, monkeypatch, fault_boundary: str
+) -> None:
+    """The cleanup PLAN is durable before the commit point; a fresh
+    production invocation qualifies it against the ACTUAL promotion outcome
+    at every existing fault boundary."""
+    import scripts.record_model as record_model_module
+    from scripts.record_model import _publish_staged, prepare_staged_model
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    monkeypatch.setattr(record_model_module, "validate_model", lambda *a, **kw: [])
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    record_with_tag("boundary-take")
+    generation_zero = verify_generation(root).generation_id
+
+    def fault(boundary: str):
+        if boundary == fault_boundary:
+            raise RuntimeError(f"injected interruption at {boundary}")
+
+    with pytest.raises(RuntimeError, match="injected interruption"):
+        _publish_staged(
+            tmp_path,
+            root,
+            MODEL,
+            slug,
+            {"scen_r1"},
+            cleanup_hook=lambda: (_ for _ in ()).throw(
+                RuntimeError("injected interruption at cleanup")
+            ),
+            promotion_fault_hook=fault,
+        )
+    plans = list(journals_dir_for(root).glob("*.cleanup-plan.json"))
+    assert len(plans) == 1, "the cleanup PLAN is durable before the commit point"
+    plan_op = json.loads(plans[0].read_text(encoding="utf-8"))["op_id"]
+    marker = yaml.safe_load((root / "_generation.yaml").read_text(encoding="utf-8"))
+    marker_op = marker.get("op_id")
+
+    if marker_op == plan_op:
+        # COMMITTED boundary: fresh production invocation qualifies the plan
+        # against the marker and releases exactly the published scenarios.
+        prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+        assert not list(journals_dir_for(root).glob("*.cleanup-plan.json")), (
+            "qualified committed plan must be retired after reconciliation"
+        )
+        accepted = Cassette.load(root / slug / "scen_r1.yaml")
+        assert accepted.meta.request_id == "boundary-take", (
+            f"boundary {fault_boundary}: accepted holds the published take"
+        )
+    else:
+        # INTERRUPTED pre-commit boundary: prepare refuses (typed) and the
+        # publication recovery rolls the promotion back; the next prepare
+        # retires the rolled-back plan and preserves staged survivors.
+        with pytest.raises(GenerationError, match="unresolved"):
+            prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+        assert plans[0].exists(), "unresolved plan is preserved"
+        from tests.llm.vcr.publication import recover as publication_recover
+
+        publication_recover(root, default_coordination_root(root))
+        prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+        assert not list(journals_dir_for(root).glob("*.cleanup-plan.json")), (
+            "rolled-back plan must be retired after publication recovery"
+        )
+        # R5-F04 survivor semantics: staged bytes committed BEFORE the
+        # publication boundary are preserved (not rolled back, not released).
+        staged_take = Cassette.load(staged_dir / "scen_r1.yaml")
+        assert staged_take.meta.request_id == "boundary-take", (
+            f"boundary {fault_boundary}: the staged survivor is preserved"
+        )
+        assert verify_generation(root).generation_id == generation_zero, (
+            f"boundary {fault_boundary}: accepted generation unchanged"
+        )
+
+
+# ------------------------------------------------------ R7-F02: qualification refusals
+def test_r7_f02_unqualified_cleanup_plan_typed_refusal(tmp_path, monkeypatch) -> None:
+    """Malformed plan and interrupted/unknown publication: typed refusal for
+    prepare on this model; unrelated models unaffected; nothing destroyed."""
+    from scripts.record_model import prepare_staged_model
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    orphan_bytes = b"model: x\norphan: precious\n"
+    staged_dir = _record_scope(root) / slug
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    (staged_dir / "scen_r1.yaml").write_bytes(orphan_bytes)
+    journals_root = journals_dir_for(root)
+    journals_root.mkdir(parents=True, exist_ok=True)
+    (journals_root / "malformed.cleanup-plan.json").write_text("{not-json", encoding="utf-8")
+    with pytest.raises(GenerationError, match="unresolved"):
+        prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert (staged_dir / "scen_r1.yaml").read_bytes() == orphan_bytes, (
+        "unqualified state must be preserved, never silently normalized"
+    )
+
+
+# ------------------------------------------------------ R7-F03: prepared material recovery
+def test_r7_f03_interrupted_rename_recovers_prepared_material(tmp_path, monkeypatch) -> None:
+    """Interruption between manifest persistence and the cassette rename:
+    resume finalises the durable prepared bytes WITHOUT a second transport."""
+    import tests.llm.vcr.recorder as recorder_module
+    from scripts.record_model import write_replace_intent
+
+    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    write_replace_intent(tmp_path, root, model_slug(MODEL), "scen_r1")
+    original_replace = os.replace
+    replace_calls = {"count": 0}
+
+    def failing_replace(src, dst):
+        replace_calls["count"] += 1
+        if replace_calls["count"] == 3:  # cassette install rename
+            raise OSError("injected interruption before cassette rename")
+        return original_replace(src, dst)
+
+    monkeypatch.setattr(recorder_module.os, "replace", failing_replace)
+    with pytest.raises(OSError):
+        record_with_tag("prepared-take")
+    monkeypatch.setattr(recorder_module.os, "replace", original_replace)
+    staged = _record_scope(root) / model_slug(MODEL) / "scen_r1.yaml"
+    prepared = staged.parent / ".prepared-scen_r1.yaml"
+    assert prepared.exists(), "prepared recording material must be durable"
+    # Resume: the prepared bytes are reconciled and replayed — zero transport.
+    counter = {"calls": 0, "fail": False}
+    resumed, _ = _record_with_transport_counter(tmp_path, root, "scen_r1", "resume-run", counter)
+    assert resumed.request_id == "prepared-take", (
+        "the recovered take must be the original prepared response"
+    )
+    assert counter["calls"] == 0, "no second provider call after prepared recovery"
+    assert Cassette.load(staged).meta.request_id == "prepared-take"
+    assert not prepared.exists(), "prepared material is consumed by finalisation"

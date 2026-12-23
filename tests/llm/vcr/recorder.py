@@ -518,6 +518,45 @@ class VCRRecorder:
                 "recording bytes; recover the take or discard the "
                 "completion explicitly before recording again"
             )
+        prepared_file = staged_path.parent / f".prepared-{scenario_id}.yaml"
+        staged_bytes_probe = (
+            hashlib.sha256(staged_path.read_bytes()).hexdigest() if staged_path.exists() else None
+        )
+        if (
+            isinstance(installed_binding, dict)
+            and installed_binding.get("auth") == auth_token
+            and installed_binding.get("cassette_sha256") is not None
+            and staged_bytes_probe != installed_binding.get("cassette_sha256")
+            and prepared_file.exists()
+        ):
+            # R7-F03: an interrupted commit left the durable PREPARED bytes:
+            # reconcile them into staging (verify full byte+response identity
+            # against the marker first) instead of paying for a new take.
+            prepared_bytes_sha = hashlib.sha256(prepared_file.read_bytes()).hexdigest()
+            if prepared_bytes_sha != installed_binding.get("cassette_sha256"):
+                raise StaleStagingError(
+                    f"prepared recording material for {scenario_id!r} does "
+                    "not match its installation evidence; discard it "
+                    "explicitly before recording again"
+                )
+            prepared_cassette = Cassette.load(prepared_file)
+            if response_identity(prepared_cassette.response) != installed_binding.get(
+                "response_identity"
+            ):
+                raise StaleStagingError(
+                    f"prepared recording identity for {scenario_id!r} does "
+                    "not match its installation evidence; discard it "
+                    "explicitly before recording again"
+                )
+            with record_lock(self.config.cassettes_root, self.config.model_slug):
+                fresh_recovery = CassetteManifest.load(
+                    self.config.staged_manifest_path, self.config.model
+                )
+                fresh_recovery.update(prepared_cassette, staged_path.name)
+                fresh_recovery.save(self.config.staged_manifest_path)
+                os.replace(prepared_file, staged_path)
+            self.staged_manifest = fresh_recovery
+            installed_usable = True
         if installed_usable or completed_usable:
             # R4-F01/R5-F02: durable authorization-bound evidence — installed
             # marker or completion binding — is the ONLY licence to replay a
@@ -945,6 +984,13 @@ class VCRRecorder:
             # by byte+response identity without a fresh transport, while a
             # seeded cassette (different bytes) never qualifies. Completion
             # consumption is the final mutation.
+            prepared_path = staged_path.parent / f".prepared-{scenario_id}.yaml"
+            if intent_still_active:
+                # R7-F03: persist the PREPARED RECORDING MATERIAL (the full
+                # cassette bytes, not just its hash) before any evidence or
+                # staged mutation — an interruption anywhere later leaves a
+                # locally recoverable copy of the billed response.
+                prepared_path.write_bytes(cassette.to_yaml().encode("utf-8"))
             if intent_still_active and not self._mark_replacement_installed_locked(
                 scenario_id,
                 admission_token,
@@ -960,6 +1006,7 @@ class VCRRecorder:
                 temporary.write_text(cassette.to_yaml(), encoding="utf-8")
                 fresh.save(self.config.staged_manifest_path)
                 os.replace(temporary, staged_path)
+                prepared_path.unlink(missing_ok=True)
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
