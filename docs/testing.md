@@ -602,9 +602,10 @@ punktem commit publikacji i powiązany z `op_id` publikacji. Plan sam nigdy
 nie autoryzuje czyszczenia — kwalifikacja następuje przeciw journal/marker
 publikacji: op COMMITTED (marker) → reconcile (manifest najpierw, released
 bytes, orphan tylko przy pełnej zgodności bytes — plik o tej samej nazwie a
-innych bytes jest zachowany); ROLLED_BACK lub nowszy marker op → plan
-wycofany bez czyszczenia; STAGED/PROMOTING/unknown → plan zachowany, a
-`prepare_staged_model` dla tego modelu zwraca typed odmowę (pozostałe
+innych bytes jest zachowany); journal STAGED (brak moves), ROLLED_BACK
+lub COMMITTED z nowszym markerem op → plan wycofany bez czyszczenia; journal PROMOTING (przerwany commit) lub
+nieczytelny plan → plan zachowany, a `prepare_staged_model` dla tego
+modelu zwraca typed odmowę (pozostałe
 modele nie są blokowane). Recovery uruchamia produkcyjne `prepare`
 (automatyczne) oraz `scripts/vcr_publication.py recover` dla interrupted
 promocji. Stan cleanup `*.cleanup-plan.json` jest wycofywany po

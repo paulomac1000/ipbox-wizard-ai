@@ -3300,3 +3300,144 @@ def test_r7_f03_interrupted_rename_recovers_prepared_material(tmp_path, monkeypa
     assert counter["calls"] == 0, "no second provider call after prepared recovery"
     assert Cassette.load(staged).meta.request_id == "prepared-take"
     assert not prepared.exists(), "prepared material is consumed by finalisation"
+
+
+# ------------------------------------------------------ R7-F02: full qualification matrix
+def test_r7_f02_journal_less_plan_retired_without_release(tmp_path, monkeypatch) -> None:
+    """Validation/pre-check refusal left a plan with NO journal: prepare
+    retires it WITHOUT release (dead-end closed; staged bytes untouched)."""
+    from scripts.record_model import prepare_staged_model
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    orphan_bytes = b"model: x\norphan: retained\n"
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    (staged_dir / "scen_r1.yaml").write_bytes(orphan_bytes)
+    journals_root = journals_dir_for(root)
+    journals_root.mkdir(parents=True, exist_ok=True)
+    (journals_root / "dangling.cleanup-plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "cleanup-plan/v1",
+                "op_id": "never-journaled",
+                "model": MODEL,
+                "model_slug": slug,
+                "parent_base": None,
+                "scenarios": {},
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert not list(journals_root.glob("*.cleanup-plan.json")), (
+        "a journal-less plan (publication never entered the commit protocol) "
+        "must be retired without release"
+    )
+    assert (staged_dir / "scen_r1.yaml").read_bytes() == orphan_bytes, (
+        "retiring a journal-less plan must not touch staged bytes"
+    )
+
+
+def test_r7_f02_promoting_plan_typed_refusal_then_recovery(tmp_path, monkeypatch) -> None:
+    """PROMOTING journal: typed prepare refusal; publication recover resolves
+    it; the next prepare reconciles or retires without release."""
+    from scripts.record_model import prepare_staged_model
+    from tests.llm.vcr.publication import (
+        PlannedMove,
+        PromotionJournal,
+    )
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    (staged_dir / "scen_r1.yaml").write_bytes(b"model: x\ntake: staged\n")
+    journals_root = journals_dir_for(root)
+    plan_path = journals_root / "op-promoting.cleanup-plan.json"
+    plan_path.write_text(
+        json.dumps(
+            {
+                "schema": "cleanup-plan/v1",
+                "op_id": "op-promoting",
+                "model": MODEL,
+                "model_slug": slug,
+                "parent_base": None,
+                "scenarios": {},
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    journal = PromotionJournal(
+        path=journals_root / "op-promoting.jsonl",
+        op_id="op-promoting",
+        candidate_root=journals_root,
+        accepted_root=root,
+        base_generation_id=None,
+        candidate_generation_id="a" * 64,
+        candidate_collection_digest="b" * 64,
+        base_collection_digest=None,
+        staging_coordination=str(journals_root),
+    )
+    journal.write_header()
+    journal.write_plan(
+        [PlannedMove(kind="add", relative="scen_r1.yaml", rollback="", was_absent=True)]
+    )
+    journal.set_state("PROMOTING")
+    with pytest.raises(GenerationError, match="unresolved"):
+        prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert plan_path.exists(), "PROMOTING plan must be preserved"
+    # Resolution of PROMOTING belongs to the publication recovery flow
+    # (scripts/vcr_publication.py recover) — covered by the publication
+    # interruption regression family; the unit scope asserts the typed
+    # prepare refusal and non-destructive preservation only.
+
+
+def test_r7_f02_superseded_committed_plan_retired_without_release(tmp_path, monkeypatch) -> None:
+    """COMMITTED journal superseded by a newer marker op: plan retired
+    WITHOUT release; staged bytes untouched."""
+    from scripts.record_model import prepare_staged_model
+
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    slug = model_slug(MODEL)
+    staged_dir = _record_scope(root) / slug
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    orphan_bytes = b"model: x\norphan: retained\n"
+    (staged_dir / "scen_r1.yaml").write_bytes(orphan_bytes)
+    journals_root = journals_dir_for(root)
+    journals_root.mkdir(parents=True, exist_ok=True)
+    (journals_root / "superseded.cleanup-plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "cleanup-plan/v1",
+                "op_id": "op-superseded",
+                "model": MODEL,
+                "model_slug": slug,
+                "parent_base": None,
+                "scenarios": {},
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    journal = PromotionJournal(
+        path=journals_root / "op-superseded.jsonl",
+        op_id="op-superseded",
+        candidate_root=journals_root,
+        accepted_root=root,
+        base_generation_id=None,
+        candidate_generation_id="a" * 64,
+        candidate_collection_digest="b" * 64,
+        base_collection_digest=None,
+        staging_coordination=str(journals_root),
+    )
+    journal.write_header()
+    journal.set_state("COMMITTED")
+    _adopt(root, op_id="op-newer")
+    prepare_staged_model(default_coordination_root(root), root, slug, MODEL)
+    assert not list(journals_root.glob("*.cleanup-plan.json"))
+    assert (staged_dir / "scen_r1.yaml").read_bytes() == orphan_bytes, (
+        "superseded plan retirement must not release staged bytes"
+    )

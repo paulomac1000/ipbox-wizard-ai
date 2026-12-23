@@ -578,12 +578,17 @@ def recover_pending_cleanups(
 
     - marker ``op_id == plan.op_id`` → the publication COMMITTED → release
       exactly the planned scenarios, then retire the plan;
-    - journal state ``ROLLED_BACK`` (or a different, newer marker op) → the
-      publication did not land → retire the plan WITHOUT any destructive
-      release (staged survivors stay);
-    - journal ``STAGED``/``PROMOTING`` or unknown → the publication is
-      INTERRUPTED/unknown → the plan is preserved and the model slug is
-      reported unresolved (typed refusal for prepare on that model).
+    - journal ``STAGED`` (no moves applied) or ``ROLLED_BACK`` → the
+      publication provably never landed → retire the plan WITHOUT release
+      (staged bytes untouched);
+    - journal ``COMMITTED`` with a newer marker op → superseded by a newer
+      committed publication → retire the plan WITHOUT release (byte gates
+      protect every scenario);
+    - journal ``PROMOTING`` or an unreadable plan file → genuinely
+      interrupted/ambiguous → the plan is preserved and the affected model
+      is reported unresolved (typed prepare refusal; the operator resolves
+      it via scripts/vcr_publication.py recover for PROMOTING, or explicit
+      plan removal for unreadable files).
 
     Returns ``(reconciled_count, unresolved_model_slugs)``.
     """
@@ -663,20 +668,32 @@ def recover_pending_cleanups(
                     flush=True,
                 )
                 unresolved.add(plan_slug)
-        elif journal_state == "ROLLED_BACK":
-            # Provably rolled back: the publication did not land. Retire the
-            # plan and release nothing (staged survivors stay).
-            plan_path.unlink(missing_ok=True)
-            unresolved.discard(plan_slug)
-            print(f"retired rolled-back cleanup plan {plan_op}", flush=True)
-        else:
-            # INTERRUPTED/unknown: preserve the plan; typed refusal applies
-            # to the affected model's prepare.
+        elif journal_state == "PROMOTING":
+            # Genuinely interrupted at the commit boundary: the installed
+            # tree may or may not hold the planned take. Preserve the plan
+            # and report unresolved — scripts/vcr_publication.py recover
+            # resolves PROMOTING (commit-finalize or verified rollback),
+            # after which the next prepare reconciles or retires it.
+            if model_slug_value is not None:
+                unresolved.add(model_slug_value)
             unresolved.add(plan_slug)
             print(
-                f"cleanup plan {plan_op} belongs to an interrupted/unknown "
-                "publication; preserved — run scripts/vcr_publication.py "
-                "recover first",
+                f"cleanup plan {plan_op} belongs to an interrupted "
+                "publication (PROMOTING); preserved — run "
+                "scripts/vcr_publication.py recover first",
+                flush=True,
+            )
+        else:
+            # Provably never landed (STAGED: no moves applied; ROLLED_BACK:
+            # verified rollback; no journal: publication never entered the
+            # commit protocol) or provably superseded (COMMITTED journal
+            # with a newer marker op): retire the plan WITHOUT any release —
+            # byte-identity gates protect every scenario. No dead-end: the
+            # staged bytes are untouched either way.
+            plan_path.unlink(missing_ok=True)
+            unresolved.discard(plan_slug)
+            print(
+                f"retired non-committed cleanup plan {plan_op} (journal {journal_state})",
                 flush=True,
             )
     return reconciled, unresolved
