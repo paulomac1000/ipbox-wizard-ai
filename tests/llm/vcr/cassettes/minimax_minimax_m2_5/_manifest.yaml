@@ -1,5 +1,5 @@
 model: minimax/minimax-m2.5
-generated_at: '2026-12-21T15:44:13.002780+00:00'
+generated_at: '2026-12-23T13:02:24.131152+00:00'
 entries:
   01_basic_linear:
     file: 01_basic_linear.yaml
@@ -7,7 +7,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a38c01041dcde8fc909051de14670c665b46c9d9e1cb05f57d7b266f2d52d024
+    fingerprint: canonical-source_f355bbc55e71a50d744b93325823a03f0b99be5018c73e79fd2309b16985be16
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:31:36.484583+00:00'
     returned_model: minimax/minimax-m2.5
@@ -18,7 +18,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_91da597838b8307ca392104d2e36eaa4693daaa7f6d3813bb255db48b0ec896b
+    fingerprint: canonical-source_c25ef28ae5966142b79a04d4aa8649d3ef91bb073b39e6ae9eef5ecb603b6d25
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:31:45.065919+00:00'
     returned_model: minimax/minimax-m2.5
@@ -29,7 +29,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_5006a8a82c24ff384b9ebc0af62997d07ae914fb070c02f1fd34ebe2809e22fb
+    fingerprint: canonical-source_b43359d45c01232d7704f7743c819ebb74854a44023c41193544bcba69501658
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:31:52.728389+00:00'
     returned_model: minimax/minimax-m2.5
@@ -40,7 +40,7 @@ entries:
     transport_payload_hash: 6e309f252504d25d00410b0b625d985b7d10cdf80c260f887f67cbf452e970ff
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_aa53758c02c287c77f2b96bb696b0315148944848ba637f9918648d68aae6fc1
+    fingerprint: canonical-source_dc9fe6dbef251cd2d2bb82afb9cae86c1f1f919821833f70c8e57118f601f1a7
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:31:58.389575+00:00'
     returned_model: minimax/minimax-m2.5
@@ -51,7 +51,7 @@ entries:
     transport_payload_hash: 6e309f252504d25d00410b0b625d985b7d10cdf80c260f887f67cbf452e970ff
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_277a1109066ef9e9c85ee96c40028b68d974e35e4010c1d8a19025d5b009bb0e
+    fingerprint: canonical-source_7e7ec3463852de67190c216b3b4820fd3761087ac592b67dd3445ae7de4f68c1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:03.726602+00:00'
     returned_model: minimax/minimax-m2.5
@@ -62,7 +62,7 @@ entries:
     transport_payload_hash: 6e309f252504d25d00410b0b625d985b7d10cdf80c260f887f67cbf452e970ff
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9183f019bd81f01979569f3a285a07490171c8e48d09ad73edc5b062d4f66dff
+    fingerprint: canonical-source_085e231c5e22c8be031ab85826fdd2eaf566f64c6b81f02f5128c98e08acd352
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:09.113566+00:00'
     returned_model: minimax/minimax-m2.5
@@ -73,7 +73,7 @@ entries:
     transport_payload_hash: c0198012b46a46a303b8769b183fa68bc38980cddc6429d76a5fe1ef7ae51277
     response_content_sha256: 8143d854b88c75a84fc6d01807b0ad1ffed5c32b496e703c7ab3701f236c000f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7f61de1253c22b495bcf9d5a119ea7cdab2c17b23972e5abfb2cf4167666beb9
+    fingerprint: canonical-source_4c2070433ffe1e8cfa6354d21e8b698c06171015309dbaff180cf1c43ff86e20
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:16.530371+00:00'
     returned_model: minimax/minimax-m2.5
@@ -84,7 +84,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_f2e76e7d0ad27382c8cadf763b9a349cd54a8a603f6448b1a0e6119a92aa1188
+    fingerprint: canonical-source_5a19bda1125dd44115f38c6c80bc438307ac6ebd4038bb2352026d244c98cd92
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:27.803347+00:00'
     returned_model: minimax/minimax-m2.5
@@ -95,7 +95,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_27cde562c26a6887737d1a72dca6ec366116c90febde7be497bfcaaf8a96d088
+    fingerprint: canonical-source_ea5d2cb949adc3bf3090a57a0bf9e97c186e393fa9e960e4ff80285167265309
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:36.402158+00:00'
     returned_model: minimax/minimax-m2.5
@@ -106,7 +106,7 @@ entries:
     transport_payload_hash: 08e7f0201d77363c61002ffe6eb0f9b8aa4b41974d14b39ebd13bf70ebdbcd81
     response_content_sha256: bcc91da5bd96ae02cf4958e11b5a0f544fc7a929bd5d07925409e3e2bc83a4b5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_a8275a3d5bfdb67382424ca51d7395b0871169598a06da00f02350172ef8e4d2
+    fingerprint: canonical-source_848302b7e3d85fd5ca0edab4d4fca8c5f3ab5b47acc7ab5fb946a8174e7edbb2
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:42.185059+00:00'
     returned_model: minimax/minimax-m2.5
@@ -117,7 +117,7 @@ entries:
     transport_payload_hash: 589eca9688ab03680e4f52b1d41d34f02802def45fcab1128670589f1085915c
     response_content_sha256: 55bc000bfe1568dd1d70b70a25d9f1c09ed276da968057bc416f64a0504dbcc2
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4230e8cfda1aa7f9649c178ea579c613ed1a3f2aca4de424a5ebda5cbfe4aaa0
+    fingerprint: canonical-source_27f2a22920f38819a152e9e35f0d68eeabe23fc4965625dbed2085698ad1e357
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:32:53.828703+00:00'
     returned_model: minimax/minimax-m2.5
@@ -128,7 +128,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_b19b20bb9a9019f1fae08560600e90543fad903b3fa7d0d4ef9607dbae1bd655
+    fingerprint: canonical-source_b7b0db53ebfb84887ebae1f27ac2c50cbd1ee9acffe0f0b6670f51cb06fdadd6
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:02.281720+00:00'
     returned_model: minimax/minimax-m2.5
@@ -139,7 +139,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cdb2f5ac0ff3c66faaf029a23c30bb4f1886d9e7ea45d50a8dc871f6bfc75392
+    fingerprint: canonical-source_e41db1e7cc93c346a6eb6031198d863f0bd5d1aa0a1a78d316aaa02e24c9d526
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:10.772532+00:00'
     returned_model: minimax/minimax-m2.5
@@ -150,7 +150,7 @@ entries:
     transport_payload_hash: 5e1cf65147152075b7ec08216f9566441c480e0001d66550d9ad8d775284b64b
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7e83edb3a3691f478b11212a57a263ddf77cf4c1832fd3a90ee1334c97bada63
+    fingerprint: canonical-source_953cb74459143ce78ae77c239168bb334dd3ff28287e7342fd8698812b224f3b
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:16.196438+00:00'
     returned_model: minimax/minimax-m2.5
@@ -161,7 +161,7 @@ entries:
     transport_payload_hash: 5e1cf65147152075b7ec08216f9566441c480e0001d66550d9ad8d775284b64b
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_12c7c903f771d3f53a41e623fbf4eb87a86b603a26a7a2cca77c7b43543f1615
+    fingerprint: canonical-source_5eadda81b11b920d40b54615c7429e3fee0c1177dfcf0d4a5047e563dec509dd
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:24.944788+00:00'
     returned_model: minimax/minimax-m2.5
@@ -172,7 +172,7 @@ entries:
     transport_payload_hash: 5e1cf65147152075b7ec08216f9566441c480e0001d66550d9ad8d775284b64b
     response_content_sha256: 56efdff6c512e2cc34dc3dac996968703fa88becf9c3a6bd94ea843852836215
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9e573cb39625355498b17d4e932673790052f6fa798022027784c19a53862138
+    fingerprint: canonical-source_64005537a39c7c496e0cb9565581e21bedd805395cb9caef008f72e7923c5aa1
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:33.438808+00:00'
     returned_model: minimax/minimax-m2.5
@@ -183,7 +183,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_005afa5f9d41875c1471ce019c5518931c771bf95e06b9ef31622eb66811a9cd
+    fingerprint: canonical-source_17949ccd2150ac1fc9867a2d9d80fd40ff6e671f15e068efd2b63b13b59b24da
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:44.193070+00:00'
     returned_model: minimax/minimax-m2.5
@@ -194,7 +194,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_6392f61af62bf4d3aeed8c3e818be9c1746fb573cd8e43384d639165032cbe76
+    fingerprint: canonical-source_ec3c0260c9725d7ac6e8893e444d9a50b3d29f1bc5851e26d93b30b2be5faa3c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:33:52.143642+00:00'
     returned_model: minimax/minimax-m2.5
@@ -205,7 +205,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_c66393a0297758e172d7a0226e860d304ac53eff1f863aa4943244f33444033c
+    fingerprint: canonical-source_fb47d068baedfb8608080da601702dbc7b009096387781018c3585689f5b754b
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:00.689049+00:00'
     returned_model: minimax/minimax-m2.5
@@ -216,7 +216,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_d557ffb13658b423df04d3e9f5c73553a08dd7a7b191aa4824bb2972cd54f047
+    fingerprint: canonical-source_9c1bb1a3d215915c1270ef63f1353dd9ed9e12dd0a5200c13f0138cac1152224
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:08.229717+00:00'
     returned_model: minimax/minimax-m2.5
@@ -227,7 +227,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e7cb69e03d001a9964f4d232e6c2a789ab3a665c1555577d9443598d1d426749
+    fingerprint: canonical-source_af2425359fb3c0526741fc87a8590fd6a13ce2f09612ec5036d877d245ffd208
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:17.358765+00:00'
     returned_model: minimax/minimax-m2.5
@@ -238,7 +238,7 @@ entries:
     transport_payload_hash: fda2aa65b082066e3931bf58230c916df2c6d3e5b7acd17f529af3d23773d09a
     response_content_sha256: b7bbaf6797f6a3b377d8413e74add43ac4de19e8d0543337b0564ef7a2f87882
     provenance_status: VERIFIED
-    fingerprint: canonical-source_58c8486bb95983925d8c0c09fc808bf6757258917201465da3b62b6d2b309be7
+    fingerprint: canonical-source_d7256825b3b3ef229d5c15bb4648dc73d87690d6b0dc1d392566565783d8d7da
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:23.556045+00:00'
     returned_model: minimax/minimax-m2.5
@@ -249,7 +249,7 @@ entries:
     transport_payload_hash: b1b85f4bd2400ebc236547ff38c53ee0f9a8946f2205351269144c1f4464b6ff
     response_content_sha256: 26568a8359646f5c4248ffc913a1268086355d720891d404ef4fc6d704d27c6e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9988816a63ceb4f685d8709ac78d9bb7eba9d0c6ac57edfaf45df54ae89adddf
+    fingerprint: canonical-source_568ac5296a7190814a8e6fa6e6eb39b4ce0db9cc1183dd4951d9568b0412da42
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:30.282789+00:00'
     returned_model: minimax/minimax-m2.5
@@ -260,7 +260,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ccfc98eeff24f995b9410f89cd16ba1fba5e40aedf1710f363f5c22af5ba7b4e
+    fingerprint: canonical-source_7db224c33ae3db9ec7639a823005010687356b73508f425b43661174caa0e253
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:38.043312+00:00'
     returned_model: minimax/minimax-m2.5
@@ -271,7 +271,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_44dc7170dcc85902b86de09035cb2a641dea8f0b566b6dbfa0f8bad0f7586e72
+    fingerprint: canonical-source_4e01845346b104d3fcada257b2ba4feb16199c135588095acb16315adba150c0
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:48.500611+00:00'
     returned_model: minimax/minimax-m2.5
@@ -282,7 +282,7 @@ entries:
     transport_payload_hash: 8d292cf4d50b65f2e098b205fdbbe670de79b91665ffe91329e33f1947555ae2
     response_content_sha256: 7a9d16a513d4d83fd7925010212c44a15d736824897e44726bee50998b6fdd5e
     provenance_status: VERIFIED
-    fingerprint: canonical-source_53662644b5102ed3a629fadf9050b1dfcc8f393edf309194964cddd3215bac0a
+    fingerprint: canonical-source_66f7e238b34051914f49974f38e0ad13d07ce5657fdf9803e2f36316f8db2e45
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:34:55.866487+00:00'
     returned_model: minimax/minimax-m2.5
@@ -293,7 +293,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_cf3233603e4a59ef5e9bfbf679766d7e9dbbf4657ec1ade1783a691ee15ce3c9
+    fingerprint: canonical-source_2ba74ff66356a76d020bde747d168da2373f501fa8a645175e3c7ba7e7beb325
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:04.722225+00:00'
     returned_model: minimax/minimax-m2.5
@@ -304,7 +304,7 @@ entries:
     transport_payload_hash: 5813d0585b295dc9e5757908bae690d491f2107150b159dd027b25f24d90b2e3
     response_content_sha256: 9f4796f4925fceb8ec90562c32902c325ee07ea7bd26b768aa5f02f130104cc0
     provenance_status: VERIFIED
-    fingerprint: canonical-source_54f92ad2c2ce5a1d80a0ceda27882c5f92b2f5200b97f67bca691b666f49a318
+    fingerprint: canonical-source_1f480669eb8357824752414ceec8c1ca406ec08b5e0c7d1f884a163cb3dc160c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:11.481451+00:00'
     returned_model: minimax/minimax-m2.5
@@ -315,7 +315,7 @@ entries:
     transport_payload_hash: 838121b7553658a85a3a646fc0f5a30b8338e01a23163f71245d26d53c2aac54
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9ae150979dee7571db999e538a3aade4f26b0f4e0822e6ba2a642091197390f1
+    fingerprint: canonical-source_f6e554a5a61fbc92e0bac49797d9fc0302740b958e9e17ccbd6590871b9c9a1c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:17.651408+00:00'
     returned_model: minimax/minimax-m2.5
@@ -326,7 +326,7 @@ entries:
     transport_payload_hash: 2eac7f514b557770d35b120cc9e4ab7cd2d5674e288eaa68d5be9d2b99c76d1a
     response_content_sha256: 6d2acc76a0c088ce0469a1396fd666548fadef86b7b969c2866a92b4995f8cc9
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ce073cfac25f9e8ab8f49224ba71e982b25b2d98fb08e11f0d2b7a9efc4f8248
+    fingerprint: canonical-source_6bd585d0005536322a7964fe9a72f731b9ec670db3f9a0d9f357d698b24f905b
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:25.601267+00:00'
     returned_model: minimax/minimax-m2.5
@@ -337,7 +337,7 @@ entries:
     transport_payload_hash: 6e309f252504d25d00410b0b625d985b7d10cdf80c260f887f67cbf452e970ff
     response_content_sha256: 29195c8819809729cd17099e0c45bfd4159f51c7205fdaabc545b62c9ecd3fef
     provenance_status: VERIFIED
-    fingerprint: canonical-source_27f21f1ec217b64d25ba7092f43880a83bdbb92e8ef01b60cdcdfc60f8918102
+    fingerprint: canonical-source_a1c270d9f30dd65e30cd85da8895f9ab85680bd5109667271d390744e3434aea
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:32.647568+00:00'
     returned_model: minimax/minimax-m2.5
@@ -348,7 +348,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_82d5e437749292947d278eb9cf980c8d2dfa147bc6783b59c948761d77bdad87
+    fingerprint: canonical-source_69eab0222f718e09fe32ca8a63d24fb79bcf1f8c7511162049be5e7d4bd68936
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:44.803158+00:00'
     returned_model: minimax/minimax-m2.5
@@ -359,7 +359,7 @@ entries:
     transport_payload_hash: 838121b7553658a85a3a646fc0f5a30b8338e01a23163f71245d26d53c2aac54
     response_content_sha256: 4de8eac311f3df9b03b18a8005a483f081b6d1e5ff4f2a44a9b5110c88a8cec1
     provenance_status: VERIFIED
-    fingerprint: canonical-source_4ce0314306bc185c5e62d480fceea570ad138635d22ce2fa2487e5c2459a40de
+    fingerprint: canonical-source_86c3678d0533595d8a95280660351339df1d2ba4f4a0ae9c21c545c4bf2c5d98
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:35:51.758490+00:00'
     returned_model: minimax/minimax-m2.5
@@ -370,7 +370,7 @@ entries:
     transport_payload_hash: de26f15b02e2f27480cf8c8c5ec52c3098eb577b149a1f9f944adaf8a90e5f74
     response_content_sha256: 9ceda08b03082d6b4c752366fec4de84d0e93544381572ad8938b9725cc4f228
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1f38e89f434b1b57d7aaf78853d415aa6d321e3c2e285f0a87be3d8ae3632831
+    fingerprint: canonical-source_4570a30de520b6baebf67bf12c337b6b0e503becacbd77e164f76320cbafd033
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:02.036079+00:00'
     returned_model: minimax/minimax-m2.5
@@ -381,7 +381,7 @@ entries:
     transport_payload_hash: fec4364f10618383ec0f269cfd80f17d654423fd64d14c6a44f9fdac18334d82
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_9ea8ecc7f6dfe3717df94eea6b5da335468b98fbabf283ed8a338e120bd7f0fc
+    fingerprint: canonical-source_960108f6cf4d9a290e1c57f09822fe3ce04472307a905f1f50b409c36b8cba05
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:11.488374+00:00'
     returned_model: minimax/minimax-m2.5
@@ -392,7 +392,7 @@ entries:
     transport_payload_hash: 0936608c3e9fba51342d5c5c997fb432e1d1c5ba0158e5042c3fabaaace30a82
     response_content_sha256: 6af79d07db65463566e3b2b022df3c7301047e5f5a8273fa622691a3a29a9872
     provenance_status: VERIFIED
-    fingerprint: canonical-source_8298223592d30a916967d2291045499ba7da18c7b98aecccd658fe9650ae4202
+    fingerprint: canonical-source_03a6ee8b75d2e209ad85fdd3505b485f680d0b6a4a0cb2d7e9c3267d0a9dd2af
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:20.006037+00:00'
     returned_model: minimax/minimax-m2.5
@@ -403,7 +403,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1d38b99fb3636a093e81020864275df0629a783a95104fe93726bed20bf957be
+    fingerprint: canonical-source_d3fac462d330aa061b21a4ca22741b22d32d1c470173efdd70d2d1939186747e
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:29.643317+00:00'
     returned_model: minimax/minimax-m2.5
@@ -414,7 +414,7 @@ entries:
     transport_payload_hash: 6c7f70a86e826d21393761ee89e8bc60296117658398303ce3033e2d6b5a7c77
     response_content_sha256: 400479067616e53ac649b16b704ac4f6e741bfd7c7ee8c9c1f106bb109af9276
     provenance_status: VERIFIED
-    fingerprint: canonical-source_41206b436e420a032d0a6d16957ae91381d572d2aeb97bc515bf4a227c4cc241
+    fingerprint: canonical-source_5dd59389480e26f115703feef85eb6ca1f29aca7672bd1de18089412bee38f21
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:35.927759+00:00'
     returned_model: minimax/minimax-m2.5
@@ -425,7 +425,7 @@ entries:
     transport_payload_hash: e2dfd04e8b42afdb134508f3af80d81d1a364c1abfbe558bf686da91e31386c2
     response_content_sha256: dd8a343b9fe5db6e548632815fee374d4498d01a98c019e48e5882dd46e02ab5
     provenance_status: VERIFIED
-    fingerprint: canonical-source_e73c93b597aa2e47aaa972c59c1335d7b080cd0018928fc33bfdd728fba9ac02
+    fingerprint: canonical-source_a80e6b3947901aaa544150e11cfdf5bbda21f7c2853a2739beba1fdc7ae151f7
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:43.518732+00:00'
     returned_model: minimax/minimax-m2.5
@@ -436,7 +436,7 @@ entries:
     transport_payload_hash: 1eb2f38eb2eed86f8e6dc643ef6a352ebdead78458f98188c97a1bc77f6e2ff9
     response_content_sha256: 784a2e103cab28d03a561ab2c81e7028746ebc592316c292098151def6905d54
     provenance_status: VERIFIED
-    fingerprint: canonical-source_22cc073a6959a07f1ed7625bf81684404daa98b1d7932ce8ae9f580d92e94b93
+    fingerprint: canonical-source_0e392dfe7899d3d5327eaea26cffce0398cc08e047a1ca1ddc3d6b583dd6708c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:50.025199+00:00'
     returned_model: minimax/minimax-m2.5
@@ -447,7 +447,7 @@ entries:
     transport_payload_hash: 25764da626b73bc59b9ef67b9684988b198ee3857c9653b7749a0e62cf1f6a61
     response_content_sha256: 22ddd2edfaa3edf5f9431bcd35771f32526f0ce0fdfcf3e730bf2c0e57e1db30
     provenance_status: VERIFIED
-    fingerprint: canonical-source_1abedb71725a609fc46a06313bd426e418b23879df9be36f792707255344e693
+    fingerprint: canonical-source_e92c94d72da244a5a7be3bfbd6f71523acadc8e140e1d03c08e41bca3f94804b
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:36:57.027159+00:00'
     returned_model: minimax/minimax-m2.5
@@ -458,7 +458,7 @@ entries:
     transport_payload_hash: 99d05c8e0ca5fdfd2b4415b3c783a90dcc8cc2c9983a4856c64efc71776d5785
     response_content_sha256: 99b2f189388fda07de706c70957f550635d6e871ca1e523e864c095c440a44d8
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2df5cb947e0e2a041333c33c710d11dbab568f636a48034444151dc56d08b2e9
+    fingerprint: canonical-source_9174a4e1adfb6d7732828e9ce8ceb8122fa34200027eb8d91310822013bd2672
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:05.135698+00:00'
     returned_model: minimax/minimax-m2.5
@@ -469,7 +469,7 @@ entries:
     transport_payload_hash: fec4364f10618383ec0f269cfd80f17d654423fd64d14c6a44f9fdac18334d82
     response_content_sha256: c932b79cdf47b28856930b4e46613a630f949b0e3c57e9c10069de33d542b0ce
     provenance_status: VERIFIED
-    fingerprint: canonical-source_2225a355de151e6b5f78c9a36904de556fa332b05676912d534ad605b316f234
+    fingerprint: canonical-source_174db0880e1543193cae4735ff00ca87e748f2c240a8057e1042315de2c1e572
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:13.928769+00:00'
     returned_model: minimax/minimax-m2.5
@@ -480,7 +480,7 @@ entries:
     transport_payload_hash: 35a5787db5282507866c95c83be0cb8b056aadda3fcdf88a16d30ec324a3e739
     response_content_sha256: 5f94439c056ff1dbd18538f654bd9094b121802083d74735ec323ba3b0a4504d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_544faea3d9eaaf4e59da30872be077199622f090d7f6b7643d18318787a0f11f
+    fingerprint: canonical-source_25e35c8a7046fa3f696eb010bc4a95566923d1a9e81593c9ffd60eae7dcbe129
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:19.923426+00:00'
     returned_model: minimax/minimax-m2.5
@@ -491,7 +491,7 @@ entries:
     transport_payload_hash: fbc1b6516035978cb5b3f5bff9fe3f3d67e7378f31ff9d3a7059574912b40195
     response_content_sha256: aeb79d94d17fee64015f60f5f071b0e5910d5f3a31cec90d312ecdddc092bc2d
     provenance_status: VERIFIED
-    fingerprint: canonical-source_ea4eac2d3a8f5c2e3db5602e8dbbf408a793501858fde72ed601394ac44ac9f4
+    fingerprint: canonical-source_e3234017b191033bd37777a7f49fcaec7440f927c3b20df8ea98a18d8898041c
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:27.988601+00:00'
     returned_model: minimax/minimax-m2.5
@@ -502,7 +502,7 @@ entries:
     transport_payload_hash: 5e1cf65147152075b7ec08216f9566441c480e0001d66550d9ad8d775284b64b
     response_content_sha256: 4a26ca26e09003913a6d2a8dc1c4313085c01858c427bf53be00f155acb8fe5f
     provenance_status: VERIFIED
-    fingerprint: canonical-source_7aa6c5b2801e583b59321dd23e21902ef668d000dd6ac37f6428f7488cb476d6
+    fingerprint: canonical-source_eaee950373889bd833783e44e2d1754fcde7c370bfa8e50f763def455f1198b5
     engine_source_hash: ff47227c24484098a6618627e8cec98cd903bdef87c9d2537cb926876d350665
     recorded_at: '2026-07-25T23:37:35.074538+00:00'
     returned_model: minimax/minimax-m2.5

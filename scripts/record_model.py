@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -11,7 +12,8 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+import uuid
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,6 +25,9 @@ DEFAULT_CASSETTE_ROOT = ROOT / "tests/llm/vcr/cassettes"
 CASSETTE_ROOT = DEFAULT_CASSETTE_ROOT
 PAID_RUN_CONFIRMATION = "RUN_PAID_BENCHMARK"
 sys.path.insert(0, str(ROOT))
+
+from dataclasses import dataclass  # noqa: E402
+from typing import Any  # noqa: E402
 
 from python_helper.report_metadata import engine_source_hash  # noqa: E402
 from scripts.local_env import load_local_env  # noqa: E402
@@ -42,18 +47,24 @@ from tests.llm.vcr.cassette import CassetteManifest  # noqa: E402
 from tests.llm.vcr.publication import (  # noqa: E402
     GenerationError,
     GenerationInvalidError,
+    LockUnavailableError,
     StaleBaseError,
     atomic_write_text,
     collection_completeness,
     compute_collection_digest,
     coordination_root_for,
     discard_candidate_view,
+    journals_dir_for,
+    list_journals,
     new_op_id,
     promote,
+    publication_lock,
     read_generation,
     record_lock,
     record_scope_dir_for,
+    require_no_legacy_record_scope,
     stage_candidate_view,
+    verify_generation,
 )
 
 
@@ -213,16 +224,21 @@ def paid_cost_since(
     return _finite_nonnegative("whole session cost", accepted + staged + rejected)
 
 
-def _read_replace_scenarios(
-    coordination: Path, cassette_root: Path, model_slug_value: str
-) -> set[str]:
+def _read_replace_scenarios(cassette_root: Path, model_slug_value: str) -> set[str]:
+    """Scenarios with a live replacement authorization (intent v3)."""
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
     try:
         payload = json.loads(intent_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return set()
-    scenarios = payload.get("scenarios")
-    return {str(item) for item in scenarios} if isinstance(scenarios, list) else set()
+    authorizations = payload.get("authorizations")
+    if not isinstance(authorizations, dict):
+        return set()
+    return {
+        str(scenario_id)
+        for scenario_id, binding in authorizations.items()
+        if isinstance(binding, dict) and binding.get("token")
+    }
 
 
 def _record_scope_dir(cassette_root: Path) -> Path:
@@ -278,12 +294,12 @@ def _replace_intent_path(cassette_root: Path, model_slug_value: str) -> Path:
 def write_replace_intent(
     coordination: Path, cassette_root: Path, model_slug_value: str, scenario_id: str
 ) -> int:
-    """Record explicit replacement intent for one scenario (#14/F14-04).
+    """Authorize a replacement for EXACTLY one scenario (R5-F01).
 
-    Discarding a seeded stale scenario must not make the scenario
-    un-re-recordable: the intent tells the recorder (CLI and direct path
-    alike) to bypass both the staged and the accepted cassette and record
-    fresh into staging. The accepted root stays untouched until promotion.
+    The authorization token is scenario-specific: authorizing scenario B
+    never invalidates scenario A's in-flight operation, installed take or
+    completion. Re-authorizing the SAME scenario supersedes only its own
+    earlier authorization (pending/installed/completed markers cleared).
     """
     scenario_id = _validated_scenario_id(scenario_id)
     intent_path = _replace_intent_path(cassette_root, model_slug_value)
@@ -291,14 +307,21 @@ def write_replace_intent(
         try:
             payload = json.loads(intent_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            payload = {"scenarios": []}
-        scenarios = payload.get("scenarios")
-        if not isinstance(scenarios, list):
-            scenarios = []
-        if scenario_id not in scenarios:
-            scenarios.append(scenario_id)
-        payload["scenarios"] = sorted(scenarios)
-        intent_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {"schema": "replace-intent/v3"}
+        if not isinstance(payload, dict):
+            payload = {"schema": "replace-intent/v3"}
+        authorizations = payload.get("authorizations")
+        if not isinstance(authorizations, dict):
+            authorizations = {}
+        authorizations[scenario_id] = {"token": uuid.uuid4().hex}
+        payload["authorizations"] = authorizations
+        payload["schema"] = "replace-intent/v3"
+        # re-authorization supersedes ONLY this scenario's earlier markers
+        for section in ("pending", "installed", "completed"):
+            section_map = payload.get(section)
+            if isinstance(section_map, dict) and scenario_id in section_map:
+                del section_map[scenario_id]
+                payload[section] = section_map
         atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
     print(f"replacement intent recorded for staged scenario {scenario_id}")
     return 0
@@ -312,16 +335,36 @@ def _write_staged_base(cassette_root: Path, model_slug_value: str, base_id: str 
     )
 
 
-def _read_staged_base(cassette_root: Path, model_slug_value: str) -> str | None:
+@dataclass(frozen=True)
+class StagedBaseBinding:
+    """Typed staged-base sidecar state (F14-R04).
+
+    ``absent`` and ``malformed`` are never equivalent to an explicit
+    ``first`` record: only a durably written binding may authorise a
+    publication.
+    """
+
+    state: str  # absent | first | bound | malformed
+    base_generation_id: str | None
+    path: Path
+
+
+def read_staged_base_binding(cassette_root: Path, model_slug_value: str) -> StagedBaseBinding:
     path = _staged_base_path(cassette_root, model_slug_value)
     if not path.exists():
-        return None
+        return StagedBaseBinding("absent", None, path)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        return None
-    base_id = payload.get("base_generation_id")
-    return str(base_id) if base_id else None
+        return StagedBaseBinding("malformed", None, path)
+    if not isinstance(payload, dict) or "base_generation_id" not in payload:
+        return StagedBaseBinding("malformed", None, path)
+    base_id = payload["base_generation_id"]
+    if base_id is None:
+        return StagedBaseBinding("first", None, path)
+    if isinstance(base_id, str) and base_id:
+        return StagedBaseBinding("bound", base_id, path)
+    return StagedBaseBinding("malformed", None, path)
 
 
 def prepare_staged_model(
@@ -333,10 +376,25 @@ def prepare_staged_model(
     """Initialize (or resume) the staged candidate directory for one model.
 
     Seeding copies the accepted model generation and records the base
-    generation identity; manifest entries without a cassette file are
+    generation identity;     manifest entries without a cassette file are
     dropped, so the documented delete-and-re-record repair queues the
     scenario for recording instead of blocking the recorder.
     """
+    # R3-05: unqualified legacy staged state fails closed, never moves.
+    require_no_legacy_record_scope(cassette_root)
+    # R6-F04/R7-F02: reconcile interrupted publication cleanups BEFORE
+    # seeding, so the resumed staged state reflects released published
+    # bytes. An unresolved (interrupted/unknown) plan for THIS model is a
+    # typed refusal — the operator must qualify it via the publication
+    # recovery first; unrelated models are not blocked.
+    _reconciled, unresolved_models = recover_pending_cleanups(cassette_root, model_slug_value)
+    if model_slug_value in unresolved_models:
+        raise GenerationError(
+            f"an interrupted/unknown publication cleanup plan is unresolved "
+            f"for {model_slug_value}; qualify it with "
+            "scripts/vcr_publication.py recover (or resolve the plan "
+            "explicitly) before recording — unrelated models are unaffected"
+        )
     # Seeding is part of the staging lifecycle: under the exclusive model
     # lock so it cannot race a concurrent recorder's staged writes.
     with record_lock(cassette_root, model_slug_value):
@@ -356,15 +414,75 @@ def _seed_staged_model_locked(
             path.name != "_manifest.yaml" for path in staged.glob("*.yaml")
         )
     if has_work:
-        return staged  # resume staged work exactly as persisted
+        # R3-02: survivors stay authoritative, but the accepted inventory
+        # still fills gaps so the staged candidate can become a complete,
+        # publishable generation without any transport.
+        accepted = cassette_root / model_slug_value
+        staged_manifest_path = staged / "_manifest.yaml"
+        if accepted.is_dir() and (accepted / "_manifest.yaml").exists():
+            accepted_manifest = CassetteManifest.load(accepted / "_manifest.yaml", model)
+            manifest = (
+                CassetteManifest.load(staged_manifest_path, model)
+                if staged_manifest_path.exists()
+                else CassetteManifest(model=model)
+            )
+            filled = 0
+            preserved_orphans: list[str] = []
+            for scenario_id, entry in accepted_manifest.entries.items():
+                if scenario_id in manifest.entries:
+                    continue
+                target = staged / entry.file
+                if target.exists():
+                    # R6-F01: an existing file WITHOUT a manifest entry is
+                    # retained paid material (an unqualified orphan). Its
+                    # bytes must never be overwritten merely because its
+                    # manifest entry is missing — the orphan stays and the
+                    # typed recovery outcome is reported to the operator.
+                    preserved_orphans.append(entry.file)
+                    continue
+                source = accepted / entry.file
+                if not source.exists():
+                    continue
+                shutil.copy2(source, target)
+                manifest.entries[scenario_id] = entry
+                filled += 1
+            if filled:
+                manifest.save(staged_manifest_path)
+                print(
+                    f"staged candidate filled {filled} missing accepted "
+                    "scenario(s); survivors preserved",
+                    flush=True,
+                )
+            if preserved_orphans:
+                print(
+                    "R6-F01 preserved orphan staged file(s) with no manifest "
+                    f"entry: {', '.join(sorted(preserved_orphans))}. They are "
+                    "retained paid recording material; reconcile them "
+                    "explicitly (verify identity, then add manifest entries "
+                    "or discard deliberately) before publication.",
+                    flush=True,
+                )
+        return staged
     if not staged.exists():
         _bump_staging_epoch(cassette_root, model_slug_value)
     staged.mkdir(parents=True, exist_ok=True)
     _write_staged_base(cassette_root, model_slug_value, _current_base_id(cassette_root))
     accepted = cassette_root / model_slug_value
     if accepted.is_dir():
-        shutil.copytree(accepted, staged, dirs_exist_ok=True)
+        # F14-R03: seeding must preserve already-scoped staged work (e.g.
+        # migrated v0.8.0 recordings): accepted bytes fill gaps only, the
+        # staged manifest keeps its extra entries and stays authoritative.
+        for accepted_path in accepted.iterdir():
+            target = staged / accepted_path.name
+            if accepted_path.name == "_manifest.yaml" or target.exists():
+                continue
+            if accepted_path.is_dir():
+                shutil.copytree(accepted_path, target)
+            else:
+                shutil.copy2(accepted_path, target)
         staged_manifest_path = staged / "_manifest.yaml"
+        if not staged_manifest_path.exists() and (accepted / "_manifest.yaml").exists():
+            shutil.copy2(accepted / "_manifest.yaml", staged_manifest_path)
         if staged_manifest_path.exists():
             manifest = CassetteManifest.load(staged_manifest_path, model)
             dropped = [
@@ -435,6 +553,8 @@ def _model_from_manifest(manifest_path: Path) -> str:
 
 def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: str) -> int:
     staged = _staged_model_dir(cassette_root, model_slug_value)
+    # R3-05: unqualified legacy staged state fails closed, never moves.
+    require_no_legacy_record_scope(cassette_root)
     # Exclusive model lock: restart never races a recording or a publication.
     with record_lock(cassette_root, model_slug_value):
         # Epoch bump BEFORE delete: a kill between bump and delete still
@@ -450,12 +570,469 @@ def restart_staging(coordination: Path, cassette_root: Path, model_slug_value: s
     return 0
 
 
+def _published_snapshot_problems(
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    published_scenarios: dict[str, dict[str, str]],
+) -> list[str]:
+    """Qualify the ACTUAL accepted data + plan identities (R9-F02).
+
+    ``verify_generation`` recomputes the accepted collection digest (not just
+    the marker structure) and every planned scenario's bytes/response
+    identity must correspond to the real committed snapshot before any
+    destructive release.
+    """
+    try:
+        verify_generation(cassette_root)
+    except GenerationInvalidError as exc:
+        return [f"accepted generation fails verification: {exc}"]
+    manifest_path = cassette_root / model_slug_value / "_manifest.yaml"
+    if not manifest_path.exists():
+        return ["accepted model manifest is missing"]
+    try:
+        manifest = CassetteManifest.load(manifest_path, model)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        return [f"accepted model manifest is unreadable: {exc}"]
+    problems: list[str] = []
+    for scenario_id, identity in sorted(published_scenarios.items()):
+        entry = manifest.entries.get(scenario_id)
+        if entry is None:
+            problems.append(f"scenario {scenario_id} is absent from the accepted manifest")
+            continue
+        file_path = cassette_root / model_slug_value / entry.file
+        if not file_path.exists():
+            problems.append(f"scenario {scenario_id} cassette file is absent")
+            continue
+        actual_bytes = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        if actual_bytes != identity.get("bytes"):
+            problems.append(f"scenario {scenario_id} accepted bytes disagree with the plan")
+        if entry.response_content_sha256 != identity.get("response"):
+            problems.append(f"scenario {scenario_id} accepted response identity disagrees")
+    return problems
+
+
+def recover_pending_cleanups(
+    cassette_root: Path, model_slug_value: str | None = None
+) -> tuple[int, set[str]]:
+    """Qualify and reconcile publication cleanup plans (R7-F01/F02, R8-F01).
+
+    The cleanup plan is persisted while the publisher holds the root
+    publication lock and remains protected until its outcome is reconciled.
+    Observing the plan therefore happens under NON-BLOCKING acquisition of
+    that same publication lock: a held lock means a cooperating publisher
+    (or recovery) is live, so every plan is preserved, never retired — the
+    absence of a journal does not prove that the owner has stopped. The
+    flock authority is qualified liveness; no PID/age heuristic is used.
+
+    With the lock free (no live publisher) qualification uses the actual
+    committed operation and its identities:
+
+    - valid marker ``op_id == plan.op_id`` → reconcile only when the journal
+      is COMMITTED (or PROMOTING interrupted after the marker commit point)
+      AND marker/base/digest/generation identities match the plan and
+      journal; any disagreement preserves the plan unresolved;
+    - journal ``STAGED``/``ROLLED_BACK`` → provably never landed → retire
+      WITHOUT release; no journal (dead publisher before commit protocol)
+      → abandoned pre-commit → retire WITHOUT release unless the marker is
+      invalid (an unreadable marker is never proof of anything);
+    - journal ``COMMITTED`` with a newer valid marker op → superseded →
+      retire WITHOUT release;
+    - journal ``PROMOTING``, invalid generation marker, inconsistent
+      state, malformed/unreadable plan → preserved + unresolved for the
+      owning model (typed prepare refusal).
+
+    Unresolved state is never cleared because another plan for the same
+    model was reconciled. Returns ``(reconciled_count, unresolved_slugs)``.
+    """
+    journals_root = journals_dir_for(cassette_root)
+    if not journals_root.is_dir():
+        return 0, set()
+    plan_paths = sorted(journals_root.glob("*.cleanup-plan.json"))
+    if not plan_paths:
+        return 0, set()
+    unresolved: set[str] = set()
+
+    def _plan_slug(plan_path: Path) -> str | None:
+        try:
+            payload = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        slug = payload.get("model_slug") if isinstance(payload, dict) else None
+        return slug if isinstance(slug, str) else None
+
+    lock = publication_lock(cassette_root, timeout=0)
+    try:
+        lock.__enter__()
+    except LockUnavailableError:
+        # A live cooperating writer (publisher or publication recovery) owns
+        # the outcome; never retire its plan.
+        for plan_path in plan_paths:
+            slug = _plan_slug(plan_path)
+            if slug is not None:
+                unresolved.add(slug)
+            elif model_slug_value is not None:
+                unresolved.add(model_slug_value)
+        return 0, unresolved
+    try:
+        try:
+            marker = read_generation(cassette_root)
+            marker_state = "valid" if marker is not None else "absent"
+        except GenerationInvalidError:
+            marker = None
+            marker_state = "invalid"
+        verified_marker = None
+        if marker_state == "valid":
+            try:
+                verified_marker = verify_generation(cassette_root)
+            except GenerationInvalidError:
+                verified_marker = None
+        journals_by_op = {journal.op_id: journal for journal in list_journals(cassette_root)}
+        reconciled = 0
+        for plan_path in plan_paths:
+            try:
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                print(
+                    f"cleanup plan {plan_path.name} is unreadable; preserved for operator",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            if not isinstance(plan, dict) or plan.get("schema") != "cleanup-plan/v1":
+                print(
+                    f"cleanup plan {plan_path.name} has an unknown schema; preserved",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            plan_op = plan.get("op_id")
+            plan_model = plan.get("model")
+            plan_slug = plan.get("model_slug")
+            scenarios = plan.get("scenarios")
+            if not (
+                isinstance(plan_op, str)
+                and isinstance(plan_model, str)
+                and isinstance(plan_slug, str)
+                and isinstance(scenarios, dict)
+            ):
+                print(
+                    f"cleanup plan {plan_path.name} is malformed; preserved for operator",
+                    flush=True,
+                )
+                if model_slug_value is not None:
+                    unresolved.add(model_slug_value)
+                continue
+            journal = journals_by_op.get(plan_op)
+            journal_state = journal.state if journal is not None else None
+
+            if marker_state == "valid" and marker is not None and marker.op_id == plan_op:
+                applicable = (
+                    verified_marker is not None
+                    and journal_state in ("COMMITTED", "PROMOTING")
+                    and marker.base_generation_id == plan.get("parent_base")
+                    and marker.collection_digest == plan.get("candidate_collection_digest")
+                    and journal is not None
+                    and journal.candidate_generation_id == marker.generation_id
+                )
+                snapshot_problems = (
+                    _published_snapshot_problems(cassette_root, plan_model, plan_slug, scenarios)
+                    if applicable
+                    else ["unqualified generation/journal identities"]
+                )
+                if not applicable or snapshot_problems:
+                    unresolved.add(plan_slug)
+                    print(
+                        f"cleanup plan {plan_op} matches marker op but accepted "
+                        "data/committed identities disagree ("
+                        + "; ".join(snapshot_problems[:3])
+                        + "); preserved unresolved",
+                        flush=True,
+                    )
+                    continue
+                try:
+                    with record_lock(cassette_root, plan_slug):
+                        release_published_staging(
+                            cassette_root,
+                            plan_model,
+                            plan_slug,
+                            scenarios,
+                            marker.generation_id,
+                            published_parent_base=plan.get("parent_base"),
+                            plan_path=plan_path,
+                        )
+                    reconciled += 1
+                    print(
+                        f"reconciled committed-publication cleanup for {plan_slug} "
+                        f"(generation {marker.generation_id[:12]})",
+                        flush=True,
+                    )
+                except (
+                    GenerationError,
+                    StaleBaseError,
+                    ValueError,
+                    yaml.YAMLError,
+                    OSError,
+                ) as exc:
+                    print(
+                        f"cleanup reconciliation for {plan_slug} refused: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    unresolved.add(plan_slug)
+            elif journal_state == "PROMOTING":
+                unresolved.add(plan_slug)
+                print(
+                    f"cleanup plan {plan_op} belongs to an interrupted "
+                    "publication (PROMOTING); preserved — run "
+                    "scripts/vcr_publication.py recover first",
+                    flush=True,
+                )
+            elif journal_state in ("STAGED", "ROLLED_BACK"):
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired non-committed cleanup plan {plan_op} (journal {journal_state})",
+                    flush=True,
+                )
+            elif journal_state == "COMMITTED":
+                if marker_state != "valid" or marker is None:
+                    unresolved.add(plan_slug)
+                    print(
+                        f"cleanup plan {plan_op} has a committed journal but the "
+                        "generation marker is absent/invalid; preserved unresolved",
+                        flush=True,
+                    )
+                    continue
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired superseded cleanup plan {plan_op} (newer committed publication)",
+                    flush=True,
+                )
+            elif marker_state == "invalid":
+                unresolved.add(plan_slug)
+                print(
+                    f"cleanup plan {plan_op}: generation marker is invalid; "
+                    "cannot prove abandonment — preserved unresolved",
+                    flush=True,
+                )
+            elif journal_state is None:
+                # Publication lock is free (no live publisher) and the
+                # publication never entered the commit protocol: genuinely
+                # abandoned pre-promotion attempt → retire WITHOUT release.
+                plan_path.unlink(missing_ok=True)
+                print(
+                    f"retired abandoned pre-promotion cleanup plan {plan_op}",
+                    flush=True,
+                )
+            else:
+                unresolved.add(plan_slug)
+                print(
+                    f"cleanup plan {plan_op} has an unknown journal state "
+                    f"{journal_state!r}; preserved unresolved",
+                    flush=True,
+                )
+    finally:
+        lock.__exit__(None, None, None)
+    return reconciled, unresolved
+
+
+def release_published_staging(
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    published_scenarios: dict[str, dict[str, str]],
+    published_generation_id: str,
+    *,
+    published_parent_base: str | None,
+    plan_path: Path | None = None,
+) -> None:
+    """Release exactly the published takes from staging (R4-F04/R5-F04).
+
+    ``published_scenarios`` maps each published scenario to its FULL
+    snapshot identity: ``{"bytes": <sha256 of cassette bytes>,
+    "response": <response identity>, "auth": <authorization token>}``,
+    captured at candidate materialization (before promotion).
+
+    Recovery contract, in durable order (each step idempotent):
+
+    1. the reduced staged manifest is persisted FIRST (atomic) — released
+       bytes become unreachable through staging at this point;
+    2. released files are unlinked (missing_ok);
+    3. orphan cassettes are released ONLY when their exact bytes match a
+       published take's bytes — never by filename;
+    4. the base sidecar is rebound only on proven ancestry (the recorded
+       binding IS the published parent);
+    5. the intent loses only entries whose authorization token AND
+       recording identities match the published snapshot for THEIR OWN
+       scenario; newer authorizations survive untouched.
+    """
+    staged_dir = _staged_model_dir(cassette_root, model_slug_value)
+    manifest_path = staged_dir / "_manifest.yaml"
+    staged_manifest = (
+        CassetteManifest.load(manifest_path, model)
+        if manifest_path.exists()
+        else CassetteManifest(model=model)
+    )
+    published_bytes = {identity["bytes"] for identity in published_scenarios.values()}
+    kept_entries: dict[str, Any] = {}
+    for scenario_id, entry in staged_manifest.entries.items():
+        snapshot = published_scenarios.get(scenario_id)
+        staged_file = staged_dir / entry.file
+        identical = (
+            snapshot is not None
+            and staged_file.exists()
+            and hashlib.sha256(staged_file.read_bytes()).hexdigest() == snapshot["bytes"]
+        )
+        if identical:
+            continue
+        kept_entries[scenario_id] = entry
+    # (1) manifest FIRST — the recovery contract's ordering guarantee.
+    staged_manifest.entries = kept_entries
+    if kept_entries or not published_scenarios:
+        staged_manifest.save(manifest_path)
+    else:
+        manifest_path.unlink(missing_ok=True)
+    # (2) release published bytes; (3) release orphans ONLY by exact byte
+    # identity with a published take (same filename with different bytes is
+    # preserved — it is someone's unqualified work).
+    print(
+        sorted(path.name for path in staged_dir.glob("*")) if staged_dir.is_dir() else "gone",
+        "| kept:",
+        sorted(entry.file for entry in kept_entries.values()),
+        "| released_scenarios:",
+        list(published_scenarios),
+    )
+    if staged_dir.is_dir():
+        kept_files = {entry.file for entry in kept_entries.values()}
+        for leftover in sorted(staged_dir.glob("*.yaml")):
+            if leftover.name == "_manifest.yaml" or leftover.name in kept_files:
+                continue
+            if hashlib.sha256(leftover.read_bytes()).hexdigest() in published_bytes:
+                leftover.unlink(missing_ok=True)
+    # (4) ancestry-proven rebind only.
+    binding = read_staged_base_binding(cassette_root, model_slug_value)
+    ancestry_ok = (
+        binding.state == "bound" and binding.base_generation_id == published_parent_base
+    ) or (binding.state == "first" and published_parent_base is None)
+    if ancestry_ok:
+        _write_staged_base(cassette_root, model_slug_value, published_generation_id)
+    # (5) intent scrub — per-scenario authorization + recording identity.
+    intent_path = _replace_intent_path(cassette_root, model_slug_value)
+    if intent_path.exists():
+        try:
+            payload = json.loads(intent_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            payload = None
+        if isinstance(payload, dict):
+            original_completed = payload.get("completed")
+            original_completed = (
+                dict(original_completed) if isinstance(original_completed, dict) else {}
+            )
+            released_scenarios = set()
+            for scenario_id, binding in original_completed.items():
+                snapshot = published_scenarios.get(scenario_id)
+                if (
+                    isinstance(binding, dict)
+                    and snapshot is not None
+                    and binding.get("auth") == snapshot.get("auth")
+                    and binding.get("sha") == snapshot.get("response")
+                ):
+                    # Completed take of the published authorization.
+                    released_scenarios.add(scenario_id)
+            snapshot_installed = payload.get("installed")
+            snapshot_installed = snapshot_installed if isinstance(snapshot_installed, dict) else {}
+            for scenario_id, marker in snapshot_installed.items():
+                snapshot = published_scenarios.get(scenario_id)
+                if (
+                    isinstance(marker, dict)
+                    and snapshot is not None
+                    and marker.get("auth") == snapshot.get("auth")
+                    and marker.get("cassette_sha256") == snapshot.get("bytes")
+                ):
+                    # Installed-only take (completion interrupted) whose
+                    # bytes were published by this receipt.
+                    released_scenarios.add(scenario_id)
+            completed = payload.get("completed")
+            if isinstance(completed, dict):
+                payload["completed"] = {
+                    scenario: entry_binding
+                    for scenario, entry_binding in completed.items()
+                    if scenario not in released_scenarios
+                }
+            pending = payload.get("pending")
+            if isinstance(pending, dict):
+                payload["pending"] = {
+                    scenario: marker
+                    for scenario, marker in pending.items()
+                    if scenario not in released_scenarios
+                }
+            installed = payload.get("installed")
+            if isinstance(installed, dict):
+                payload["installed"] = {
+                    scenario: marker
+                    for scenario, marker in installed.items()
+                    if scenario not in released_scenarios
+                }
+            scenarios = payload.get("scenarios")
+            if isinstance(scenarios, list):
+                payload["scenarios"] = [
+                    scenario for scenario in scenarios if scenario not in released_scenarios
+                ]
+            authorizations = payload.get("authorizations")
+            if isinstance(authorizations, dict):
+                payload["authorizations"] = {
+                    scenario: auth_binding
+                    for scenario, auth_binding in authorizations.items()
+                    if scenario not in released_scenarios
+                }
+            atomic_write_text(intent_path, json.dumps(payload, sort_keys=True) + "\n")
+    if staged_dir.is_dir() and not any(staged_dir.iterdir()):
+        staged_dir.rmdir()
+    if plan_path is not None:
+        # Reconciliation complete: retire the cleanup plan.
+        plan_path.unlink(missing_ok=True)
+
+
 def _publish_staged(
     coordination: Path,
     cassette_root: Path,
     model: str,
     model_slug_value: str,
     required_ids: set[str],
+    *,
+    cleanup_hook: Callable[[], None] | None = None,
+    promotion_fault_hook: Callable[[str], None] | None = None,
+) -> None:
+    """Publish one model under the root publication lock (R8-F01).
+
+    Holding the publication lock from BEFORE the cleanup plan is persisted
+    through its outcome reconciliation is the qualified liveness authority:
+    a concurrent recovery observing a plan cannot retire it while this
+    publisher can still legally progress (flock, not PID/age guessing).
+    """
+    with publication_lock(cassette_root):
+        _publish_staged_locked(
+            coordination,
+            cassette_root,
+            model,
+            model_slug_value,
+            required_ids,
+            cleanup_hook=cleanup_hook,
+            promotion_fault_hook=promotion_fault_hook,
+        )
+
+
+def _publish_staged_locked(
+    coordination: Path,
+    cassette_root: Path,
+    model: str,
+    model_slug_value: str,
+    required_ids: set[str],
+    *,
+    cleanup_hook: Callable[[], None] | None = None,
+    promotion_fault_hook: Callable[[str], None] | None = None,
 ) -> None:
     """Validate the merged candidate view and promote it as one generation.
 
@@ -465,28 +1042,117 @@ def _publish_staged(
     would silently revert a newer accepted generation.
     """
     staged_dir = _staged_model_dir(cassette_root, model_slug_value)
-    staged_base = _read_staged_base(cassette_root, model_slug_value)
+    staged_base_binding = read_staged_base_binding(cassette_root, model_slug_value)
     current_base = _current_base_id(cassette_root)
-    if staged_base != current_base:
-        # The binding must exist and match: a missing, corrupt or stale
-        # sidecar means this staged work cannot be proven to descend from
-        # the accepted generation — publishing it could revert a newer one.
-        # (A None binding is legitimate only for a markerless base, where
-        # promote's explicit FIRST adoption rules apply.)
+    # F14-R04: the binding state is typed. A missing or malformed sidecar is
+    # never equivalent to an explicit first-generation binding.
+    if staged_base_binding.state == "absent":
         raise StaleBaseError(
-            "staged candidate base binding missing, stale or corrupt "
+            "staged candidate base binding is missing; this staged work cannot "
+            "be proven to descend from the accepted generation — run "
+            "--restart-staging to re-seed the staged work"
+        )
+    if staged_base_binding.state == "malformed":
+        raise StaleBaseError(
+            "staged candidate base binding is malformed; discard the corrupt "
+            f"sidecar {staged_base_binding.path.name} and re-seed the staged work"
+        )
+    staged_base = staged_base_binding.base_generation_id
+    if staged_base != current_base:
+        # The binding must exist and match: a stale binding means this staged
+        # work cannot be proven to descend from the accepted generation —
+        # publishing it could revert a newer one. (A None binding is
+        # legitimate only as an explicit first-generation record.)
+        raise StaleBaseError(
+            "staged candidate base binding stale "
             f"(recorded={staged_base[:12] if staged_base else None}, "
             f"accepted={current_base[:12] if current_base else None}); "
             "run --restart-staging to re-seed the staged work from the "
             "current accepted generation"
         )
-    op = new_op_id()
-    view = stage_candidate_view(
-        cassette_root,
-        coordination,
-        op,
-        {model_slug_value: staged_dir},
-    )
+    # R9-F03: candidate material + intent/completion evidence are
+    # captured as ONE consistent snapshot under the model lock (lock order
+    # publication_lock -> record_lock) so a concurrent authorized recorder
+    # commit cannot mix its authorization into another publication's
+    # cleanup plan. The lock is released before validation/promotion.
+    with record_lock(cassette_root, model_slug_value):
+        op = new_op_id()
+        view = stage_candidate_view(
+            cassette_root,
+            coordination,
+            op,
+            {model_slug_value: staged_dir},
+        )
+        # R5-F04: capture the published-snapshot identity at candidate
+        # materialization, BEFORE promotion — never from mutable live metadata
+        # afterwards. Full per-scenario identity: cassette bytes, response
+        # identity and the authorizing token.
+        intent_snapshot_path = _replace_intent_path(cassette_root, model_slug_value)
+        intent_snapshot: dict[str, Any] = {}
+        if intent_snapshot_path.exists():
+            try:
+                loaded_snapshot = json.loads(intent_snapshot_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_snapshot, dict):
+                    intent_snapshot = loaded_snapshot
+            except (OSError, json.JSONDecodeError):
+                intent_snapshot = {}
+        published_scenarios: dict[str, dict[str, str]] = {}
+        published_manifest_path = view / model_slug_value / "_manifest.yaml"
+        if published_manifest_path.exists():
+            published_manifest = CassetteManifest.load(published_manifest_path, model)
+            snapshot_completed = intent_snapshot.get("completed")
+            snapshot_completed = snapshot_completed if isinstance(snapshot_completed, dict) else {}
+            snapshot_installed = intent_snapshot.get("installed")
+            snapshot_installed = snapshot_installed if isinstance(snapshot_installed, dict) else {}
+            for scenario_id, entry in published_manifest.entries.items():
+                file_path = view / model_slug_value / entry.file
+                completed_binding = snapshot_completed.get(scenario_id)
+                installed_binding = snapshot_installed.get(scenario_id)
+                bytes_sha = hashlib.sha256(file_path.read_bytes()).hexdigest()
+                response_id = entry.response_content_sha256
+                # R10-F01: a live authorization token authorizes recording;
+                # it does NOT prove ownership of the copied recording.
+                # Qualify the published snapshot's completion identity ONLY
+                # from evidence that binds this exact take: completed binding
+                # with matching response identity, or installed binding with
+                # matching bytes and response identity. Otherwise no
+                # completion may be consumed by cleanup.
+                proven_auth: str | None = None
+                if (
+                    isinstance(completed_binding, dict)
+                    and completed_binding.get("sha") == response_id
+                    and isinstance(completed_binding.get("auth"), str)
+                ):
+                    proven_auth = completed_binding["auth"]
+                elif (
+                    isinstance(installed_binding, dict)
+                    and installed_binding.get("cassette_sha256") == bytes_sha
+                    and installed_binding.get("response_identity") == response_id
+                    and isinstance(installed_binding.get("auth"), str)
+                ):
+                    proven_auth = installed_binding["auth"]
+                published_scenarios[scenario_id] = {
+                    "bytes": bytes_sha,
+                    "response": response_id,
+                    "auth": proven_auth,
+                }
+            # R7-F01: persist the cleanup reconciliation PLAN before the
+            # publication commit point, bound to the exact publication op_id.
+            # The plan alone never authorizes cleanup — qualification against
+            # the promotion journal/marker happens in recover_pending_cleanups.
+            cleanup_plan = {
+                "schema": "cleanup-plan/v1",
+                "op_id": op,
+                "model": model,
+                "model_slug": model_slug_value,
+                "parent_base": staged_base,
+                "candidate_collection_digest": compute_collection_digest(view),
+                "scenarios": published_scenarios,
+            }
+            atomic_write_text(
+                journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
+                json.dumps(cleanup_plan, sort_keys=True) + "\n",
+            )
     try:
         # Canonical validation of the changed model inside the merged view.
         candidate_errors = validate_model(model, cassette_root=str(view))
@@ -516,17 +1182,59 @@ def _publish_staged(
             validated_digest=digest,
             base_generation_id=base_id,
             op_id=op,
+            fault_hook=promotion_fault_hook,
+            lock_already_held=True,
         )
     finally:
         discard_candidate_view(view)
     # Cleanup only after the promotion receipt is persisted, under the model
-    # lock so a concurrent recorder cannot be racing the removal.
+    # lock so a concurrent recorder cannot be racing the removal. The
+    # release is bound to the published snapshot (F14-R02): staged bytes
+    # committed after the snapshot survive; no epoch bump retires in-flight
+    # recording work.
+    # R5-F04: the composition boundary sits BETWEEN promotion and the
+    # cleanup lock section — promotion is committed (its lock released), a
+    # concurrent recorder may commit here, and cleanup must still preserve
+    # that work.
+    # R6-F04: persist the durable cleanup reconciliation state FIRST, bound
+    # to the publication receipt — an interruption before/during cleanup is
+    # then recoverable by a fresh production invocation without repeating
+    # promotion.
+    cleanup_state = {
+        "schema": "cleanup-recovery/v1",
+        "model": model,
+        "model_slug": model_slug_value,
+        "generation_id": receipt.generation_id,
+        "parent_base": receipt.base_generation_id,
+        "scenarios": published_scenarios,
+    }
+    cleanup_state_path = journals_dir_for(cassette_root) / (f"{receipt.op_id}.cleanup.json")
+    atomic_write_text(cleanup_state_path, json.dumps(cleanup_state, sort_keys=True) + "\n")
+    if cleanup_hook is not None:
+        cleanup_hook()
     with record_lock(cassette_root, model_slug_value):
-        # Epoch bump BEFORE delete (interruption-safe retirement order).
-        _bump_staging_epoch(cassette_root, model_slug_value)
-        shutil.rmtree(staged_dir, ignore_errors=True)
-        _staged_base_path(cassette_root, model_slug_value).unlink(missing_ok=True)
-        _replace_intent_path(cassette_root, model_slug_value).unlink(missing_ok=True)
+        snapshot_problems = _published_snapshot_problems(
+            cassette_root, model, model_slug_value, published_scenarios
+        )
+        if snapshot_problems:
+            # R9-F02: destructive cleanup requires qualified accepted data;
+            # preserve staging and the durable plan for truthful recovery.
+            raise GenerationError(
+                "published snapshot cannot be qualified for cleanup release: "
+                + "; ".join(snapshot_problems[:5])
+                + "; staging and cleanup plan preserved"
+            )
+        release_published_staging(
+            cassette_root,
+            model,
+            model_slug_value,
+            published_scenarios,
+            receipt.generation_id,
+            published_parent_base=receipt.base_generation_id,
+            plan_path=journals_dir_for(cassette_root) / f"{op}.cleanup-plan.json",
+        )
+        # Cleanup fully reconciled: retire the durable recovery state.
+        cleanup_state_path.unlink(missing_ok=True)
     print(
         f"published generation {receipt.generation_id[:12]} "
         f"(kind={receipt.publication_kind}, complete={receipt.complete}, "
@@ -768,7 +1476,7 @@ def main() -> int:
         cassette = model_dir / f"{path.stem}.yaml"
         env["IPBOX_SCENARIO"] = path.stem
         staged_cassette = staged_dir / f"{path.stem}.yaml"
-        replace_intents = _read_replace_scenarios(coordination, cassette_root, model_slug)
+        replace_intents = _read_replace_scenarios(cassette_root, model_slug)
         if staged_cassette.exists() and path.stem not in replace_intents:
             playback_env = env.copy()
             playback_env.pop("OPENROUTER_API_KEY", None)

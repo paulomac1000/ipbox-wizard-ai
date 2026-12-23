@@ -565,3 +565,82 @@ weryfikują marker przeciwko rzeczywistemu digestowi zawartości. Playback w
 `accepted_generation_id` do `playback-manifest.json` — dowód nigdy nie powstaje
 dla zmieszanego drzewa. Zwykłe CI weryfikuje wyłącznie accepted generację;
 staging nie może obejść żadnej wymaganej bramki.
+
+### R6/R7 — zastępowanie scenariuszy, odzyskiwanie i porzucone materiały (#14, aktualne)
+
+**Autoryzacja zastępowania jest per-scenariusz** (`replace-intent v3`):
+`--replace-staged-scenario S` tworzy token autoryzacji wyłącznie dla `S`.
+Autoryzacja `B` nie unieważnia operacji `A`; ponowna autoryzacja `A`
+unieważnia wyłącznie markery `A` (pending/installed/completed). Intent
+nieczytelny, w schema pre-v3 (model-wide `op`) lub uszkodzony jest odmawiany
+typed (nagranie nie startuje); operator migruje lub usuwa pliku intencji
+ręcznie — nic nie jest normalizowane po cichu.
+
+**Przygotowanie i instalacja**: przy żywej autoryzacji commit zapisuje
+najpierw pełny materiał kasety jako `.prepared-<scenario>.yaml` w stagingu,
+następnie marker instalacji (byte SHA + response identity, powiązany z
+tokenem), potem manifest i atomic rename. Granice przerwania: przed
+prepared-write → ponowny transport (seed nigdy nie jest odtwarzany jako
+nowe nagranie); po prepared-write, niezależnie od miejsca przerwania
+(marker/manifest/rename) → kolejne wywołanie nagrywania kończy instalację z
+zachowanego materiału i odtwarza odpowiedź **bez nowego transportu**; po
+completion → replay completed. Brak zgodności byte/response identity z
+evidence → typed `StaleStagingError` (materiał zachowany do ręcznej
+decyzji). Wszystkie odmowy zapisują billed response do rejestru odrzuceń
+z pełnymi metadata (koszt/model/finish) — rozliczenie (#13) nie traci
+pozycji.
+
+**Completed autoryzacja**: po zapisanym completion autoryzacja pozostaje
+completed nawet gdy staged kaseta lub manifest entry zniknie — kolejne
+nagranie bez świeżej autoryzacji jest typed odrzucane (zero transportu).
+Świeża autoryzacja zastępuje scenariusz zgodnie z polityką (stare bytes
+archiwizowane do rejestru odrzuceń z pełnymi metadata).
+
+**Publikacja i cleanup (R8-F01)**: plan czyszczenia (per-scenariuszowa
+tożsamość: byte SHA, response identity, token autoryzacji + op_id,
+parent_base, collection digest) jest trwały **przed** punktem commit
+publikacji, a wydawca trzyma przez cały interwał plan → promote →
+reconcile **root publication lock** (flock). Kwalifikacja planu w
+`recover_pending_cleanups` odbywa się wyłącznie pod nieblokującym
+przejęciem tego samego locka: zajęty lock = żywy wydawca/recovery → plan
+zachowany i `prepare_staged_model` tego modelu zwraca typed odmowę; brak
+journalu NIE dowodzi, że właściciel przestał (bez heurystyk PID/wiek).
+Przy wolnym locku: op COMMITTED (marker) i zgodne tożsamości
+marker/journal/plan → reconcile (manifest najpierw, released bytes,
+orphan tylko przy pełnej zgodności bytes); STAGED (brak moves) lub
+ROLLED_BACK → plan wycofany bez czyszczenia; COMMITTED journal z nowszym
+ważnym markerem → plan wycofany jako superseded; brak journalu przy wolnym
+locku (porzucona próba pre-promotion) → plan wycofany bez czyszczenia;
+PROMOTING, nieważny marker, niezgodne tożsamości lub nieczytelny plan →
+plan zachowany + typed odmowa (tylko dla właściciela planu; niezwiązane
+modele nie są blokowane). `scripts/vcr_publication.py recover` rozwiązuje
+PROMOTING. Stan cleanup `*.cleanup-plan.json` znika po reconcile;
+powtórne uruchomienie jest idempotentne.
+
+**Materiał prepared (R8-F02/F03, R9-F01)**: kolejność dowodów w recovery:
+marker instalacji → manifest → rename kasety → **na końcu** sidecar
+własności; przerwanie samego recovery (marker persistence albo sidecar
+retirement) pozostawia kwalifikowalny stan (prepared+sidecar lub
+sidecar-only z zainstalowanymi bytes), więc świeży recorder wznawia bez
+transportu. Sidecar-only stan jest reconcile'owany tylko przy dokładnej
+zgodności bytes/response/markera.  przerwane nagranie zostawia w stagingu
+`.prepared-<scenariusz>.yaml` z sidecarem własności
+`.prepared-<scenariusz>.json` (schema `prepared-recording/v1`: scenariusz,
+token autoryzacji, epoch lifecycle, spec/transport hash, byte SHA,
+response identity), zapisywane przed markerem instalacji. Fresh recorder
+kwalifikuje materiał i przed jakąkolwiek mutacją manifestu/kasety
+**ponownie waliduje pod model lock**: bieżącą autoryzację scenariusza,
+epoch, obecność i tożsamość materiału, evidence instalacji, stan staged i
+first-committer fence. Nieaktualne recovery (restart, nowa autoryzacja,
+instalacja przez innego posiadacza) → typed `StaleStagingError` bez
+rezurekcji stagingu i bez transportu. Materiał niekompletny/niekwalifikowany
+nigdy nie jest nadpisywany; nowa próba zwraca typed odmowę, a pliki
+pozostają do decyzji operatora.
+
+**Porzucone materiały**: pliki w stagingu bez manifest entry (orphan) są
+zachowywane byte-identycznie przez seeding i recovery — seeding nigdy nie
+nadpisuje istniejącego pliku. Kwalifikacja orphan wymaga świadomej decyzji
+operatora (dodanie manifest entry lub jawne usunięcie). `--restart-staging`
+usunięte staged + intent i podnosi epoch (retires in-flight); in-flight
+nagranie po restartzie ląduje w rejestrze odrzuceń i jest rozliczone w
+#13.
