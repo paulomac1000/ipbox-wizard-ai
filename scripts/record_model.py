@@ -1100,24 +1100,41 @@ def _publish_staged_locked(
         published_manifest_path = view / model_slug_value / "_manifest.yaml"
         if published_manifest_path.exists():
             published_manifest = CassetteManifest.load(published_manifest_path, model)
-            snapshot_authorizations = intent_snapshot.get("authorizations")
-            snapshot_authorizations = (
-                snapshot_authorizations if isinstance(snapshot_authorizations, dict) else {}
-            )
             snapshot_completed = intent_snapshot.get("completed")
             snapshot_completed = snapshot_completed if isinstance(snapshot_completed, dict) else {}
+            snapshot_installed = intent_snapshot.get("installed")
+            snapshot_installed = snapshot_installed if isinstance(snapshot_installed, dict) else {}
             for scenario_id, entry in published_manifest.entries.items():
                 file_path = view / model_slug_value / entry.file
-                auth_binding = snapshot_authorizations.get(scenario_id)
                 completed_binding = snapshot_completed.get(scenario_id)
+                installed_binding = snapshot_installed.get(scenario_id)
+                bytes_sha = hashlib.sha256(file_path.read_bytes()).hexdigest()
+                response_id = entry.response_content_sha256
+                # R10-F01: a live authorization token authorizes recording;
+                # it does NOT prove ownership of the copied recording.
+                # Qualify the published snapshot's completion identity ONLY
+                # from evidence that binds this exact take: completed binding
+                # with matching response identity, or installed binding with
+                # matching bytes and response identity. Otherwise no
+                # completion may be consumed by cleanup.
+                proven_auth: str | None = None
+                if (
+                    isinstance(completed_binding, dict)
+                    and completed_binding.get("sha") == response_id
+                    and isinstance(completed_binding.get("auth"), str)
+                ):
+                    proven_auth = completed_binding["auth"]
+                elif (
+                    isinstance(installed_binding, dict)
+                    and installed_binding.get("cassette_sha256") == bytes_sha
+                    and installed_binding.get("response_identity") == response_id
+                    and isinstance(installed_binding.get("auth"), str)
+                ):
+                    proven_auth = installed_binding["auth"]
                 published_scenarios[scenario_id] = {
-                    "bytes": hashlib.sha256(file_path.read_bytes()).hexdigest(),
-                    "response": entry.response_content_sha256,
-                    "auth": (
-                        completed_binding.get("auth")
-                        if isinstance(completed_binding, dict)
-                        else (auth_binding.get("token") if isinstance(auth_binding, dict) else None)
-                    ),
+                    "bytes": bytes_sha,
+                    "response": response_id,
+                    "auth": proven_auth,
                 }
             # R7-F01: persist the cleanup reconciliation PLAN before the
             # publication commit point, bound to the exact publication op_id.

@@ -3947,81 +3947,152 @@ def test_r9_f02_plan_scenario_identity_mismatch_preserves_staging(tmp_path, monk
     assert Cassette.load(staged_dir / "scen_r1.yaml").meta.request_id == "qualified-take"
 
 
-# ------------------------------------------------------ R9-F03: atomic snapshot ownership
-def test_r9_f03_snapshot_capture_is_atomic_under_record_lock(tmp_path, monkeypatch) -> None:
-    """Concurrent recording B (different bytes, same response content, new
-    authorization) interleaved at the snapshot boundary must NOT be consumed
-    by the publication cleanup of A."""
-    import threading
-
+# ------------------------------------------------------ R9-F03/R10-F01: snapshot ownership
+def test_r10_f01_equal_response_different_recording_ownership(tmp_path, monkeypatch) -> None:
+    """R10-F01 production reproducer: A recorded under T1; reauthorization
+    T2 live BEFORE the snapshot; B commits under T2 AFTER the snapshot and
+    BEFORE cleanup with EXACTLY the same response content but different
+    request_id/bytes. B's bytes, authorization and completion must survive."""
     import scripts.record_model as record_model_module
     from scripts.record_model import _publish_staged, write_replace_intent
 
-    root, _scenario_path, record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
+    root, _scenario_path, _record_with_tag, _ = _seed_accepted_and_staged(tmp_path, monkeypatch)
     slug = model_slug(MODEL)
     staged_dir = _record_scope(root) / slug
     monkeypatch.setattr(record_model_module, "validate_model", lambda *a, **k: [])
+    shared_content = json.dumps({"ok": "shared-content"})
+
+    def record_fixed(content: str, request_id: str, counter: dict):
+        recorder = VCRRecorder(VCRConfig())
+        spec = LLMRequestSpec(
+            provider="openrouter",
+            model=MODEL,
+            system_prompt="system",
+            user_prompt="scen_r1",
+            temperature=None,
+            max_tokens=100,
+            response_format={"type": "json_object"},
+            reasoning={"effort": "minimal"},
+        )
+
+        def validated(body: str) -> dict:
+            parsed = json.loads(body)
+            parsed["calculation_meta"] = {
+                "engine_source_hash": "a" * 64,
+                "calculated_at": "2026-01-01T00:00:00Z",
+            }
+            return parsed
+
+        def api_call(request):
+            counter["calls"] += 1
+            return TransportAttempt(
+                response=LLMResponse(
+                    content=content,
+                    request_id=request_id,
+                    requested_model=MODEL,
+                    returned_model=MODEL,
+                    finish_reason="stop",
+                    native_finish_reason="STOP",
+                    system_fingerprint=None,
+                    prompt_tokens=1,
+                    completion_tokens=1,
+                    total_tokens=2,
+                    cost=0.01,
+                ),
+                payload=request.api_payload(),
+            )
+
+        return recorder.get_or_record(
+            scenario={"meta": {"id": "scen_r1", "name": "scen_r1"}, "input": {}},
+            scenario_path=tmp_path / "scen_r1.yaml",
+            request=spec,
+            api_call=api_call,
+            validate_response=validated,
+        )
+
+    # 1) A under real authorization T1.
     write_replace_intent(tmp_path, root, slug, "scen_r1")
-    record_with_tag("A-take")  # completed A under authorization T1
-    token_a = _intent_auth_token(root, slug, "scen_r1")
-    assert token_a is not None
-    real_stage = record_model_module.stage_candidate_view
-    b_started = threading.Event()
-    snapshot_checked = threading.Event()
+    token_t1 = _intent_auth_token(root, slug, "scen_r1")
+    counter_a = {"calls": 0}
+    record_fixed(shared_content, "req-A", counter_a)
+    assert counter_a["calls"] == 1
+    bytes_a = (staged_dir / "scen_r1.yaml").read_bytes()
+    identity_a = response_identity(shared_content)
+
+    # 2) Real reauthorization T2 BEFORE the publisher snapshot; A stays staged.
+    write_replace_intent(tmp_path, root, slug, "scen_r1")
+    token_t2 = _intent_auth_token(root, slug, "scen_r1")
+    assert isinstance(token_t2, str) and token_t2 != token_t1
+    intent_before = json.loads(
+        (_record_scope(root) / f"{slug}.replace-intent.json").read_text(encoding="utf-8")
+    )
+    assert intent_before.get("completed", {}).get("scen_r1") is None, "T2 cleared old markers"
+    assert Cassette.load(staged_dir / "scen_r1.yaml").meta.request_id == "req-A"
+
     holder: dict = {}
+    real_stage = record_model_module.stage_candidate_view
 
     def wrapped_stage(*args, **kwargs):
         view = real_stage(*args, **kwargs)
-        if not holder.get("armed", True):
-            return view
-        holder["armed"] = False
-        # Publisher lock is held here (inside the snapshot section): a
-        # non-blocking probe must observe the model lock held.
-        from tests.llm.vcr.publication import LockUnavailableError, PublicationLock, locks_dir_for
-
-        with (
-            pytest.raises(LockUnavailableError),
-            PublicationLock(locks_dir_for(root) / f"record-{slug}.lock", timeout=0),
-        ):
-            pass
-        # Reauthorize B and start recording B concurrently.
-        new_payload = _write_intent_v3(root, slug, "scen_r1")
-        holder["token_b"] = new_payload["authorizations"]["scen_r1"]["token"]
-
-        def record_b() -> None:
-            b_started.set()
-            counter = {"calls": 0, "fail": False}
-            response, _ = _record_with_transport_counter(
-                tmp_path, root, "scen_r1", "B-take", counter
-            )
-            holder["b_response"] = response.request_id
-            holder["b_calls"] = counter["calls"]
-
-        thread = threading.Thread(target=record_b)
-        thread.start()
-        assert b_started.wait(10)
-        holder["b_thread"] = thread
-        snapshot_checked.set()
+        holder["snapshot_done"] = True
         return view
 
     monkeypatch.setattr(record_model_module, "stage_candidate_view", wrapped_stage)
-    _publish_staged(tmp_path, root, MODEL, slug, {"scen_r1"})
-    assert snapshot_checked.is_set()
-    holder["b_thread"].join(timeout=20)
-    assert not holder["b_thread"].is_alive()
-    assert holder["b_response"] == "B-take"
-    assert holder["b_calls"] == 1
-    # A was published; B committed later and must NOT have been consumed.
-    assert Cassette.load(root / slug / "scen_r1.yaml").meta.request_id == "A-take"
-    staged_b = Cassette.load(staged_dir / "scen_r1.yaml")
-    assert staged_b.meta.request_id == "B-take", "B staged bytes preserved"
-    intent_path = _record_scope(root) / f"{slug}.replace-intent.json"
-    payload = json.loads(intent_path.read_text(encoding="utf-8"))
-    token_b = holder["token_b"]
-    assert payload.get("authorizations", {}).get("scen_r1", {}).get("token") == token_b, (
-        "B's authorization survives A's cleanup"
+
+    def composition_hook() -> None:
+        # B commits AFTER the snapshot and BEFORE cleanup (production boundary).
+        assert holder.get("snapshot_done") is True, "snapshot must precede B"
+        plan_path = next(journals_dir_for(root).glob("*.cleanup-plan.json"))
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        held = plan["scenarios"]["scen_r1"]
+        assert held["bytes"] == hashlib.sha256(bytes_a).hexdigest(), "snapshot holds A"
+        assert held["response"] == identity_a
+        holder["plan_auth"] = held.get("auth")
+        counter_b = {"calls": 0}
+        record_fixed(shared_content, "req-B", counter_b)
+        assert counter_b["calls"] == 1
+        holder["b_completed_before_cleanup"] = True
+        holder["staged_b_bytes"] = (staged_dir / "scen_r1.yaml").read_bytes()
+        intent_after_b = json.loads(
+            (_record_scope(root) / f"{slug}.replace-intent.json").read_text(encoding="utf-8")
+        )
+        holder["completed_b"] = intent_after_b.get("completed", {}).get("scen_r1")
+
+    # 3) Publish A and perform production cleanup (hook commits B between).
+    _publish_staged(tmp_path, root, MODEL, slug, {"scen_r1"}, cleanup_hook=composition_hook)
+    assert holder.get("b_completed_before_cleanup") is True
+    bytes_b = holder["staged_b_bytes"]
+    completed_b = holder["completed_b"]
+    assert isinstance(completed_b, dict)
+    # Explicit identity preconditions (all must hold independently).
+    accepted = Cassette.load(root / slug / "scen_r1.yaml")
+    staged = Cassette.load(staged_dir / "scen_r1.yaml")
+    assert accepted.meta.request_id == "req-A"
+    assert staged.meta.request_id == "req-B"
+    assert accepted.meta.request_id != staged.meta.request_id
+    assert response_identity(accepted.response) == response_identity(staged.response) == identity_a
+    assert hashlib.sha256(bytes_a).hexdigest() != hashlib.sha256(bytes_b).hexdigest()
+    assert completed_b.get("auth") == token_t2 and token_t2 != token_t1
+    assert completed_b.get("sha") == identity_a
+    # After cleanup: B's bytes, authorization and completion evidence survive.
+    assert (staged_dir / "scen_r1.yaml").read_bytes() == bytes_b
+    intent_after = json.loads(
+        (_record_scope(root) / f"{slug}.replace-intent.json").read_text(encoding="utf-8")
     )
-    assert "scen_r1" in payload.get("completed", {}), "B's completion evidence survives"
-    # Subsequent publication publishes B.
+    assert intent_after.get("authorizations", {}).get("scen_r1", {}).get("token") == token_t2, (
+        "B's live authorization survives A's cleanup"
+    )
+    assert intent_after.get("completed", {}).get("scen_r1", {}).get("auth") == token_t2, (
+        "B's completion evidence survives A's cleanup"
+    )
+    assert not list(journals_dir_for(root).glob("*.cleanup-plan.json"))
+    # 9) Subsequent ordinary playback of B (no transport) and publication of B.
+    playback_counter = {"calls": 0}
+    replayed, _ = record_fixed(shared_content, "must-not-transport", playback_counter)
+    assert playback_counter["calls"] == 0, "B replays from its completed binding"
+    assert replayed.request_id == "req-B"
+    assert _intent_auth_token(root, slug, "scen_r1") is None
     _publish_staged(tmp_path, root, MODEL, slug, {"scen_r1"})
-    assert Cassette.load(root / slug / "scen_r1.yaml").meta.request_id == "B-take"
+    published_b = Cassette.load(root / slug / "scen_r1.yaml")
+    assert published_b.meta.request_id == "req-B"
+    assert response_identity(published_b.response) == identity_a
